@@ -226,6 +226,20 @@ void main() {
       expect(basket.basket("haw")!.items, {99: 300, 10: 100});
     });
 
+    test('already there, buys now', () async {
+      final basket = await hawaiiBasket();
+      final there = (
+        traveling: CountryName.HAWAII,
+        landsAt: utc('12:00:00').subtract(const Duration(days: 4)),
+        ticket: TravelTicket.private,
+        flightTicket: TravelTicket.private,
+        reductionPercent: 0.0,
+      );
+
+      final view = basket.view("haw", stocks, flight: there, feePercent: 10, now: now)!;
+      expect(view.trip.back.from, now.add(const Duration(minutes: 89)));
+    });
+
     test('view without a flight', () async {
       final basket = await hawaiiBasket();
 

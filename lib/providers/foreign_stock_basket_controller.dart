@@ -218,15 +218,19 @@ class ForeignStockBasketController extends ChangeNotifier {
     ];
   }
 
-  DateTime _arrival(CountryName country, BasketFlight flight, DateTime now) => countryArrival(
-    country: country,
-    traveling: flight.traveling,
-    landsAt: flight.landsAt,
-    ticket: flight.ticket,
-    flightTicket: flight.flightTicket,
-    reductionPercent: flight.reductionPercent,
-    now: now,
-  ).arrival;
+  DateTime _arrival(CountryName country, BasketFlight flight, DateTime now) {
+    final trip = countryArrival(
+      country: country,
+      traveling: flight.traveling,
+      landsAt: flight.landsAt,
+      ticket: flight.ticket,
+      flightTicket: flight.flightTicket,
+      reductionPercent: flight.reductionPercent,
+      now: now,
+    );
+    // Already there: buying now
+    return trip.landed && trip.leg == TripLeg.toThisCountry ? now : trip.arrival;
+  }
 
   Future<void> _save(String countryCode, Map<int, int> items, Map<int, int> alternatives, DateTime? now) async {
     final basket = Basket(

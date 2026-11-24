@@ -119,7 +119,14 @@ bool savedForThisTrip({
 
 enum TripLeg { home, toTorn, toThisCountry, elsewhere }
 
-typedef CountryArrival = ({TripLeg leg, DateTime arrival, DateTime back, bool landed});
+typedef CountryArrival = ({
+  TripLeg leg,
+  DateTime arrival,
+  DateTime back,
+  DateTime backInTorn,
+  DateTime leavesTorn,
+  bool landed,
+});
 
 /// Earliest arrival to [country]
 CountryArrival countryArrival({
@@ -137,21 +144,49 @@ CountryArrival countryArrival({
   );
   final there = oneWay(country, ticket);
   if (traveling == CountryName.TORN && !landsAt.isAfter(now)) {
-    return (leg: TripLeg.home, arrival: now.add(there), back: now.add(there * 2), landed: false);
+    final back = now.add(there * 2);
+    return (leg: TripLeg.home, arrival: now.add(there), back: back, backInTorn: back, leavesTorn: now, landed: false);
   }
 
   final secondsLeft = landsAt.difference(now).inSeconds;
   final landed = secondsLeft <= 0;
   final start = now.add(Duration(seconds: landed ? 0 : secondsLeft));
   if (traveling == CountryName.TORN) {
-    return (leg: TripLeg.toTorn, arrival: start.add(there), back: start.add(there * 2), landed: landed);
+    final back = start.add(there * 2);
+    return (
+      leg: TripLeg.toTorn,
+      arrival: start.add(there),
+      back: back,
+      backInTorn: back,
+      leavesTorn: start,
+      landed: landed,
+    );
   }
   if (traveling == country) {
     final thereNow = oneWay(country, flightTicket ?? ticket);
-    return (leg: TripLeg.toThisCountry, arrival: landsAt, back: start.add(thereNow * 2), landed: landed);
+    final backInTorn = start.add(thereNow);
+    // Already there: next round trip
+    final nextTrip = backInTorn.add(there);
+    return (
+      leg: TripLeg.toThisCountry,
+      arrival: landed ? nextTrip : landsAt,
+      back: landed ? nextTrip : start.add(thereNow * 2),
+      backInTorn: backInTorn,
+      leavesTorn: start,
+      landed: landed,
+    );
   }
-  final arrival = start.add(oneWay(traveling, flightTicket ?? ticket) + there);
-  return (leg: TripLeg.elsewhere, arrival: arrival, back: arrival.add(there), landed: landed);
+  final leavesTorn = start.add(oneWay(traveling, flightTicket ?? ticket));
+  final arrival = leavesTorn.add(there);
+  final back = arrival.add(there);
+  return (
+    leg: TripLeg.elsewhere,
+    arrival: arrival,
+    back: back,
+    backInTorn: back,
+    leavesTorn: leavesTorn,
+    landed: landed,
+  );
 }
 
 /// Flight ticket, else the usual one

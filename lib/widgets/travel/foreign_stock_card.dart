@@ -106,9 +106,9 @@ class ForeignStockCardState extends State<ForeignStockCard> {
   String _codeName = "";
 
   DateTime _earliestArrival = DateTime.now();
-  int _travelSeconds = 0;
 
   DateTime _earliestBackToTorn = DateTime.now();
+  DateTime _leavesTorn = DateTime.now();
 
   late Stream _browserHasClosed;
   late StreamSubscription _browserHasClosedSubscription;
@@ -442,12 +442,13 @@ class ForeignStockCardState extends State<ForeignStockCard> {
     final delayDeparture = leaveAt != null && leaveAt.isAfter(now);
 
     if (delayDeparture) {
-      _delayedDepartureTime = leaveAt;
-      whenToTravel = "Travel at ${_timeFormatter(leaveAt)}";
-      if (leaveAt.difference(now).inHours > 24) {
-        whenToTravel += " on ${_dateFormatter(leaveAt)}";
+      final delay = leaveAt.difference(now);
+      _delayedDepartureTime = _leavesTorn.add(delay);
+      whenToTravel = "Travel at ${_timeFormatter(_delayedDepartureTime)}";
+      if (_delayedDepartureTime.difference(now).inHours > 24) {
+        whenToTravel += " on ${_dateFormatter(_delayedDepartureTime)}";
       }
-      final delayedArrival = leaveAt.add(Duration(seconds: _travelSeconds));
+      final delayedArrival = _earliestArrival.add(delay);
       arrivalTime = "You will be there at ${_timeFormatter(delayedArrival)}";
       if (delayedArrival.difference(now).inHours > 24) {
         arrivalTime += " on ${_dateFormatter(delayedArrival)}";
@@ -1257,8 +1258,8 @@ class ForeignStockCardState extends State<ForeignStockCard> {
         ),
       );
 
-      // Calculate return time for delayed departure: departure time + round trip travel time
-      final DateTime earliestBackToTornDelayed = _delayedDepartureTime.add(Duration(seconds: _travelSeconds * 2));
+      // Same trip, shifted by the delay
+      final DateTime earliestBackToTornDelayed = _earliestBackToTorn.add(_delayedDepartureTime.difference(_leavesTorn));
 
       final delayedChecks = _buildAllBarChecks(
         returnTime: earliestBackToTornDelayed,
@@ -1556,11 +1557,11 @@ class ForeignStockCardState extends State<ForeignStockCard> {
       now: now,
     );
     _earliestArrival = trip.arrival;
-    _earliestBackToTorn = trip.back;
+    _earliestBackToTorn = trip.backInTorn;
+    _leavesTorn = trip.leavesTorn;
     _flyingToThisCountry = trip.leg == TripLeg.toThisCountry;
     _flyingElsewhere = trip.leg == TripLeg.toTorn || trip.leg == TripLeg.elsewhere;
     if (_flyingToThisCountry && trip.landed) _landedInWidgetCountry = true;
-    if (trip.leg == TripLeg.home) _travelSeconds = trip.arrival.difference(now).inSeconds;
 
     final arrival = _timeFormatter(trip.arrival);
     final back = _timeFormatter(trip.back);

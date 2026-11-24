@@ -208,37 +208,50 @@ void main() {
 
     test('from Torn, leaving now', () {
       final trip = from(CountryName.TORN, const Duration(hours: -3));
-      expect((trip.leg, trip.arrival, trip.back), (TripLeg.home, after(39), after(78)));
+      expect((trip.leg, trip.arrival, trip.back, trip.leavesTorn), (TripLeg.home, after(39), after(78), now));
     });
 
     test('flying back to Torn adds what is left of the flight', () {
       final trip = from(CountryName.TORN, const Duration(minutes: 10, seconds: 30));
+      const lands = Duration(seconds: 30);
       expect(
-        (trip.leg, trip.arrival, trip.back),
-        (TripLeg.toTorn, after(49).add(const Duration(seconds: 30)), after(88).add(const Duration(seconds: 30))),
+        (trip.leg, trip.arrival, trip.back, trip.leavesTorn),
+        (TripLeg.toTorn, after(49).add(lands), after(88).add(lands), after(10).add(lands)),
       );
     });
 
     test('flying there', () {
       final flying = from(CountryName.CANADA, const Duration(minutes: 10));
       expect(
-        (flying.leg, flying.arrival, flying.back, flying.landed),
-        (TripLeg.toThisCountry, after(10), after(88), false),
+        (flying.leg, flying.arrival, flying.back, flying.backInTorn, flying.landed),
+        (TripLeg.toThisCountry, after(10), after(88), after(49), false),
+      );
+    });
+
+    test('already there', () {
+      final landed = from(CountryName.CANADA, const Duration(days: -4));
+      expect(
+        (landed.leg, landed.arrival, landed.back, landed.backInTorn, landed.leavesTorn, landed.landed),
+        (TripLeg.toThisCountry, after(78), after(78), after(39), now, true),
       );
 
-      final landed = from(CountryName.CANADA, const Duration(minutes: -5));
-      expect((landed.arrival, landed.back, landed.landed), (after(-5), after(78), true));
+      // Back by private, 27 minutes, then out by standard
+      final private = from(CountryName.CANADA, const Duration(days: -4), flightTicket: TravelTicket.private);
+      expect((private.arrival, private.back, private.backInTorn), (after(66), after(66), after(27)));
     });
 
     test('from elsewhere', () {
       final visiting = from(CountryName.MEXICO, const Duration(minutes: -5));
       expect(
-        (visiting.leg, visiting.arrival, visiting.back, visiting.landed),
-        (TripLeg.elsewhere, after(63), after(102), true),
+        (visiting.leg, visiting.arrival, visiting.back, visiting.leavesTorn, visiting.landed),
+        (TripLeg.elsewhere, after(63), after(102), after(24), true),
       );
 
       final flying = from(CountryName.MEXICO, const Duration(minutes: 10));
-      expect((flying.arrival, flying.back, flying.landed), (after(73), after(112), false));
+      expect(
+        (flying.arrival, flying.back, flying.leavesTorn, flying.landed),
+        (after(73), after(112), after(34), false),
+      );
 
       // Back from Mexico by private, 17 minutes
       final private = from(CountryName.MEXICO, const Duration(minutes: -5), flightTicket: TravelTicket.private);
