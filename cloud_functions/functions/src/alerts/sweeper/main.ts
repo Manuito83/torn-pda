@@ -3,7 +3,7 @@ import { hostname } from "os";
 import { join } from "path";
 import { randomBytes } from "crypto";
 import { logger } from "firebase-functions/v2";
-import { SUBSCRIBER_QUERIES, checkInMain, readPassInputs, sweepGroups } from "../pass";
+import { SUBSCRIBER_QUERIES, TORN_WAIT_MS, checkInMain, readPassInputs, sweepGroups } from "../pass";
 import { inTime } from "../../shared/helpers";
 import { apnsProvider } from "../../live_activities/apns";
 import { COLLECTION, ControlWatch, firestoreLease } from "./control";
@@ -39,7 +39,7 @@ async function main() {
       const threads = passControl.threads > 1 ? passControl.threads : 0;
       await pool.startPass(threads);
       const inputs = await inTime(readPassInputs(), READ_WAIT_MS, "Pass inputs timeout");
-      return sweepGroups(groups, { ...inputs, apns }, run, effects, READ_WAIT_MS, threads > 0 ? pool.check : checkInMain);
+      return sweepGroups(groups, { ...inputs, apns, tornWaitMs: TORN_WAIT_MS }, run, effects, READ_WAIT_MS, threads > 0 ? pool.check : checkInMain);
     },
   });
   for (const signal of ["SIGTERM", "SIGINT"] as const) {

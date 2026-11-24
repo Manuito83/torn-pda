@@ -5,7 +5,7 @@ import { logger } from "firebase-functions/v2";
 import { FieldValue } from "firebase-admin/firestore";
 import * as apn from "@parse/node-apn";
 import { sendTravelPushToStart } from "./apns";
-import { PassEffects, mayAct } from "../alerts/effects";
+import { PassEffects, inPhase, mayAct, readOnce } from "../alerts/effects";
 
 // NOTE: Travel Live Activities only use a push-to-start token (no updates)
 
@@ -26,7 +26,7 @@ export async function handleTravelLiveActivity(
 
   // If API shows no travel, clean up the stored timestamp and exit
   const laStatusRef = admin.database().ref(`live_activities/travel_status/${uid}`);
-  const laStatusSnapshot = await laStatusRef.once("value");
+  const laStatusSnapshot = await readOnce(effects, laStatusRef);
   const activeLA = laStatusSnapshot.val(); // Null or { arrivalTimestamp }
 
   // If we are not travelling (Torn API)
@@ -103,7 +103,7 @@ export async function handleTravelLiveActivity(
       }
 
       const pushSentSuccessfully = mayAct(effects, "send", "la travel start")
-        ? await sendTravelPushToStart(apns, pushToStartToken, contentState)
+        ? await inPhase(effects, "apns", sendTravelPushToStart(apns, pushToStartToken, contentState))
         : true;
 
       if (pushSentSuccessfully) {

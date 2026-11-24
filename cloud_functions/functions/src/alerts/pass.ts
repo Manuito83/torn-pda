@@ -26,7 +26,7 @@ import { verifiedUpdate } from "../players/verified_players";
 import { sendCityShopRestockNotification } from "../city_shops/city_shops";
 import { CityShopItem } from "../city_shops/types";
 import { logSharedFlight } from "../territory_map/flights";
-import { PassEffects, countTornErrors, countsLine, mayAct, passEffects } from "./effects";
+import { PassEffects, countTornErrors, countsLine, inPhase, mayAct, passEffects, playerHash } from "./effects";
 import { inTraceSample, traceBefore, traceLine } from "./trace";
 import { inTime } from "../shared/helpers";
 import { tornKey } from "../shared/keys";
@@ -36,11 +36,16 @@ import { handleTravelLiveActivity } from "../live_activities/travel";
 import { handleRacingLiveActivity } from "../live_activities/racing";
 import { handleWidgetPush } from "../widgets/push";
 
+export const TORN_WAIT_MS = 15 * 1000;
+const SLOW_PLAYER_MS = 20 * 1000;
+
 export interface PassInputs {
   stockMarket: any;
   foreignStocks: Record<string, any>;
   // Unset skips Live Activity and widget pushes
   apns?: apn.Provider;
+  // Unset means no Torn timeout
+  tornWaitMs?: number;
 }
 
 export interface ProfileResult {
@@ -60,6 +65,7 @@ export interface PassContext {
   stockMarket: any;
   cityItems: Record<string, CityShopItem>;
   apns?: apn.Provider;
+  tornWaitMs?: number;
 }
 
 export type ProfileCheck = (
@@ -114,17 +120,30 @@ const LIVE_PUSHES: {
 const subscribedChannels = (subscriber: any) =>
   [...ALERT_CHECKS, ...LIVE_PUSHES].filter((channel) => channel.on(subscriber)).map((channel) => channel.name);
 
-export const checkInMain: ProfileCheck = (subscriber, context, keyTracking, effects) =>
-  sendNotificationForProfile(
-    subscriber,
-    context.foreignStocks,
-    context.stockMarket,
-    false,
-    context.cityItems,
-    keyTracking,
-    effects,
-    context.apns
-  );
+export const checkInMain: ProfileCheck = async (subscriber, context, keyTracking, effects) => {
+  const startedMs = Date.now();
+  const slowest = { phase: "other", ms: 0 };
+  effects?.running?.set(subscriber.uid, startedMs);
+  try {
+    return await sendNotificationForProfile(
+      subscriber,
+      context.foreignStocks,
+      context.stockMarket,
+      false,
+      context.cityItems,
+      keyTracking,
+      effects && { ...effects, slowest },
+      context.apns,
+      context.tornWaitMs
+    );
+  } finally {
+    if (effects?.running?.get(subscriber.uid) === startedMs) effects.running.delete(subscriber.uid);
+    const tookMs = Date.now() - startedMs;
+    if (tookMs > SLOW_PLAYER_MS) {
+      logger.info(`Slow player ${playerHash(subscriber.uid)}: ${(tookMs / 1000).toFixed(1)}s, slowest step ${slowest.phase}`);
+    }
+  }
+};
 
 export interface SubscriberQuery {
   label: "iOS" | "Android Low" | "Android High";
@@ -231,7 +250,7 @@ export async function sweepSubscribers(
   tracePercent = 0
 ): Promise<{ blocks: number; tornErrors: Record<string, number> }> {
   const effects = passEffects("functions", true, true, undefined, tracePercent);
-  const result = await sweepGroups([{ label, subscribers }], inputs, async (calls) => {
+  const result = await sweepGroups([{ label, subscribers }], { ...inputs, tornWaitMs: TORN_WAIT_MS }, async (calls) => {
     const batchSize = 500;
     for (let i = 0; i < calls.length; i += batchSize) {
       await Promise.all(calls.slice(i, i + batchSize).map((call) => call()));
@@ -271,7 +290,13 @@ export async function sweepGroups(
   const settle = !effects || (effects.send && effects.write);
   let blocks = 0;
   const tornErrors: any[] = [];
-  const context: PassContext = { foreignStocks: inputs.foreignStocks, stockMarket: inputs.stockMarket, cityItems, apns: inputs.apns };
+  const context: PassContext = {
+    foreignStocks: inputs.foreignStocks,
+    stockMarket: inputs.stockMarket,
+    cityItems,
+    apns: inputs.apns,
+    tornWaitMs: inputs.tornWaitMs,
+  };
 
   const calls: (() => Promise<void>)[] = [];
   const trackings: [string, KeyTracking | undefined][] = [];
@@ -327,7 +352,8 @@ export async function sendNotificationForProfile(
   cityItems: Record<string, CityShopItem> = {},
   keyTracking?: KeyTracking,
   effects?: PassEffects,
-  apns?: apn.Provider
+  apns?: apn.Provider,
+  tornWaitMs?: number
 ): Promise<ProfileResult | undefined> {
   const notificationsToSend: NotificationParams[] = [];
   const firestoreUpdates: { [key: string]: any } = {};
@@ -350,10 +376,17 @@ export async function sendNotificationForProfile(
   };
 
   try {
-    userStats = await getUsersStat(subscriber.apiKey);
+    userStats = await inPhase(
+      effects,
+      "torn",
+      getUsersStat(subscriber.apiKey, tornWaitMs).catch((e) => {
+        if (e?.name !== "TimeoutError") throw e;
+        return { error: { error: "Torn timeout" } };
+      })
+    );
     checkedAt = Date.now();
     if (keyTracking) {
-      allPromises.push(trackKeyResult(subscriber, userStats, keyTracking));
+      allPromises.push(inPhase(effects, "firestore", trackKeyResult(subscriber, userStats, keyTracking)));
     }
 
     if (!userStats.error) {
@@ -383,7 +416,7 @@ export async function sendNotificationForProfile(
 
       // 4. Perform a single Firestore update for this user
       if (Object.keys(firestoreUpdates).length > 0) {
-        allPromises.push(updatePlayer(subscriber.uid, firestoreUpdates, effects));
+        allPromises.push(inPhase(effects, "firestore", updatePlayer(subscriber.uid, firestoreUpdates, effects)));
       }
 
       // 5. Send all collected notifications in parallel
@@ -391,7 +424,7 @@ export async function sendNotificationForProfile(
         allPromises.push(
           ...notificationsToSend
             .filter((params) => mayAct(effects, "send", params.channelId))
-            .map((params) => sendNotificationToUser(params))
+            .map((params) => inPhase(effects, "fcm", sendNotificationToUser(params)))
         );
       }
 

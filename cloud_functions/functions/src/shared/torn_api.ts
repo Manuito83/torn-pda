@@ -12,8 +12,8 @@ export function isApiKey(apiKey: unknown): apiKey is string {
   return typeof apiKey === "string" && apiKey !== "";
 }
 
-export async function getUsersStat(apiKey: string) {
-  return getUserSelections(apiKey, "profile,bars,travel,icons,cooldowns,newmessages,newevents,workstats", "PDA-Alerts");
+export async function getUsersStat(apiKey: string, timeoutMs?: number) {
+  return getUserSelections(apiKey, "profile,bars,travel,icons,cooldowns,newmessages,newevents,workstats", "PDA-Alerts", timeoutMs);
 }
 
 export async function getUserSelections(apiKey: string, selections: string, comment: string, timeoutMs?: number) {

@@ -6,7 +6,7 @@ import {
   ControlSource, LeaseStore, SweeperControl, SweeperLease, claimFor, controlFrom, functionsSweep, leaseUntil,
 } from "../../../src/alerts/sweeper/control";
 import {
-  Clock, Sweeper, liveWait, paced, passSummary, spreadWindowMs, systemClock,
+  Clock, Sweeper, drainWindowMs, liveWait, paced, passSummary, spreadWindowMs, systemClock,
 } from "../../../src/alerts/sweeper/loop";
 import { DocChange, Listen, SubscriberStore } from "../../../src/alerts/sweeper/store";
 
@@ -59,6 +59,8 @@ interface Options {
   failPass?: boolean;
   beforeCall?: (uid: string) => void;
   afterPass?: () => void;
+  // Started outside the pass and left running
+  abandon?: { uid: string; ends: Promise<void> };
 }
 
 function sweeper(place: ReturnType<typeof world>, holder: string, options: Options = {}) {
@@ -70,6 +72,7 @@ function sweeper(place: ReturnType<typeof world>, holder: string, options: Optio
   };
   const store = new SubscriberStore(QUERIES, listen, clock.now, () => false);
   const passes: { at: number; effects: PassEffects }[] = [];
+  let abandoned = false;
   const s = new Sweeper({
     holder,
     clock,
@@ -79,15 +82,30 @@ function sweeper(place: ReturnType<typeof world>, holder: string, options: Optio
     pass: async (groups, run, effects) => {
       passes.push({ at: w.t, effects });
       if (options.failPass) throw new Error("Pass inputs timeout");
-      const calls = groups.flatMap((g) =>
-        g.subscribers.map((subscriber) => async () => {
-          options.beforeCall?.(subscriber.uid);
-          if (mayAct(effects, "send", "Alerts energy")) w.sent.push(subscriber.uid);
-          if (mayAct(effects, "write", "players")) w.written.push(subscriber.uid);
-          effects.onPlayerUpdate?.(subscriber.uid, { energyLastCheckFull: true });
-        })
-      );
-      await run(calls);
+      const calls = groups
+        .flatMap((g) => g.subscribers)
+        .map((subscriber) => {
+          const hangs = subscriber.uid === options.abandon?.uid && !abandoned;
+          if (hangs) abandoned = true;
+          return {
+            hangs,
+            call: async () => {
+              const startedMs = w.t;
+              effects.running?.set(subscriber.uid, startedMs);
+              try {
+                options.beforeCall?.(subscriber.uid);
+                if (mayAct(effects, "send", "Alerts energy")) w.sent.push(subscriber.uid);
+                if (mayAct(effects, "write", "players")) w.written.push(subscriber.uid);
+                if (hangs) await options.abandon?.ends;
+                effects.onPlayerUpdate?.(subscriber.uid, { energyLastCheckFull: true });
+              } finally {
+                if (effects.running?.get(subscriber.uid) === startedMs) effects.running.delete(subscriber.uid);
+              }
+            },
+          };
+        });
+      for (const { hangs, call } of calls) if (hangs) void call();
+      await run(calls.filter(({ hangs }) => !hangs).map(({ call }) => call));
       w.t += options.passMs ?? 0;
       options.afterPass?.();
       return { tornErrors: options.tornErrors ?? {} };
@@ -320,6 +338,91 @@ test("a failed tick frees the lease", async () => {
   assert.equal(leaseWhileResting, null);
 });
 
+test("a player still running is skipped until its call ends", async () => {
+  const place = world(LIVE);
+  let finish = () => undefined as void;
+  const ends = new Promise<void>((resolve) => (finish = resolve));
+  const a = sweeper(place, "a", { abandon: { uid: "i0", ends } });
+  await goLive(place, a);
+  assert.deepEqual(place.w.sent, ["i0", "a0"]);
+  assert.deepEqual([...a.s.running.keys()], ["i0"]);
+
+  await a.s.tick();
+  assert.deepEqual(place.w.sent, ["i0", "a0", "a0"]);
+
+  finish();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(a.s.running.size, 0);
+  await a.s.tick();
+  assert.deepEqual(place.w.sent, ["i0", "a0", "a0", "i0", "a0"]);
+});
+
+test("a player running for over 5 min is checked again", async () => {
+  const place = world(LIVE);
+  const a = sweeper(place, "a", { abandon: { uid: "i0", ends: new Promise<void>(() => undefined) } });
+  await goLive(place, a);
+  const sentOfI0 = () => place.w.sent.filter((uid) => uid === "i0").length;
+  for (let minute = 1; minute < 5; minute++) {
+    await a.s.tick();
+    place.w.t += MIN;
+  }
+  assert.equal(sentOfI0(), 1);
+  await a.s.tick();
+  place.w.t += MIN;
+  await a.s.tick();
+  assert.equal(sentOfI0(), 2);
+});
+
+test("a stop ends the wait for running players within 35 s", async () => {
+  const place = world(LIVE);
+  let stoppedAt = 0;
+  const a = sweeper(place, "a", {
+    passMs: 20000,
+    abandon: { uid: "i0", ends: new Promise<void>(() => undefined) },
+    beforeCall: () => {
+      if (stoppedAt === 0) {
+        stoppedAt = place.w.t;
+        a.s.stop();
+      }
+    },
+    afterPass: () => (place.w.control = { ...place.w.control, owner: "functions" }),
+  });
+  await goLive(place, a);
+  assert.equal(place.w.lease, null);
+  assert.equal(a.s.running.size, 1);
+  assert.ok(place.w.t - stoppedAt <= 35000 + 500, `took ${place.w.t - stoppedAt} ms`);
+});
+
+test("the lease waits for running players", async () => {
+  for (const answers of [true, false]) {
+    const place = world(LIVE);
+    let finish = () => undefined as void;
+    const ends = new Promise<void>((resolve) => (finish = resolve));
+    const a = sweeper(place, "a", {
+      abandon: { uid: "i0", ends },
+      afterPass: () => (place.w.control = { ...place.w.control, owner: "functions" }),
+    });
+    let polls = 0;
+    let leaseWhileWaiting: SweeperLease | null | undefined;
+    const sleep = place.clock.sleep;
+    place.clock.sleep = async (ms) => {
+      if (ms === 500 && a.s.running.size > 0) {
+        leaseWhileWaiting = place.w.lease;
+        if (answers && ++polls === 3) {
+          finish();
+          await new Promise((resolve) => setImmediate(resolve));
+        } else if (!answers) polls++;
+      }
+      return sleep(ms);
+    };
+    await goLive(place, a);
+    assert.equal(place.w.lease, null);
+    assert.equal(leaseWhileWaiting?.holder, "a");
+    assert.equal(a.s.running.size, answers ? 0 : 1);
+    assert.equal(polls, answers ? 3 : 60);
+  }
+});
+
 test("Torn errors or a long pass go back to 180 s", async () => {
   const cases: [Options, RegExp][] = [
     [{ tornErrors: { "8": 1 } }, /1 IP blocks \(code 8\)/],
@@ -358,7 +461,7 @@ async function sweep(players: number, intervalMs: number, concurrency: number, l
     lastEndMs = Date.now();
   });
   let finished: { atMs: number; inFlight: number } | undefined;
-  const run = paced(spreadWindowMs(intervalMs, 0.8), concurrency, systemClock, () => started++ < stopAfter);
+  const run = paced(spreadWindowMs(intervalMs, 0.8), concurrency, systemClock, () => started++ < stopAfter, drainWindowMs(intervalMs, 0.8));
   run(calls).then(() => (finished = { atMs: Date.now(), inFlight }));
   while (!finished) {
     mock.timers.tick(10);
@@ -382,6 +485,50 @@ test("rate bound pass follows the even spread", async () => {
   assert.ok(pass.starts.every((at, i) => at >= Math.floor((i * windowMs) / 1000)));
   assert.ok(pass.starts[999] <= windowMs);
   assert.ok(pass.atMs <= 180000 * 0.8, `finished at ${pass.atMs}`);
+});
+
+test("a call that never ends does not hold the pass past the deadline", async () => {
+  mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  const windowMs = spreadWindowMs(60000, 0.8);
+  const drainMs = drainWindowMs(60000, 0.8);
+  const calls: (() => Promise<void>)[] = [async () => undefined, () => new Promise<void>(() => undefined), async () => undefined];
+  let endedMs: number | undefined;
+  paced(windowMs, 10, systemClock, () => true, drainMs)(calls).then(() => (endedMs = Date.now()));
+  while (endedMs === undefined) {
+    mock.timers.tick(100);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  mock.timers.reset();
+  assert.ok(endedMs >= windowMs + drainMs && endedMs <= windowMs + drainMs + 100, `ended at ${endedMs}`);
+});
+
+test("the lease limit cuts the drain short", async () => {
+  mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  const calls: (() => Promise<void>)[] = [async () => undefined, () => new Promise<void>(() => undefined)];
+  let endedMs: number | undefined;
+  paced(1000, 10, systemClock, () => true, 30000, () => 5000)(calls).then(() => (endedMs = Date.now()));
+  while (endedMs === undefined) {
+    mock.timers.tick(100);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  mock.timers.reset();
+  assert.ok(endedMs >= 5000 && endedMs <= 5100, `ended at ${endedMs}`);
+});
+
+test("after a stop the drain counts from the cut and ends within 35 s", async () => {
+  for (const [drainMs, expectedMs] of [[30000, 34000], [60000, 38000]]) {
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+    const calls: (() => Promise<void>)[] = [() => new Promise<void>(() => undefined), ...Array.from({ length: 4 }, () => async (): Promise<void> => undefined)];
+    let endedMs: number | undefined;
+    const stopAtMs = 3000;
+    paced(10000, 10, systemClock, () => Date.now() < stopAtMs, drainMs, () => stopAtMs + 35000)(calls).then(() => (endedMs = Date.now()));
+    while (endedMs === undefined) {
+      mock.timers.tick(100);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    mock.timers.reset();
+    assert.ok(endedMs >= expectedMs && endedMs <= expectedMs + 100, `ended at ${endedMs}`);
+  }
 });
 
 test("a stopped pass waits for the calls in flight", async () => {

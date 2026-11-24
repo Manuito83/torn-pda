@@ -4,12 +4,13 @@ import { logger } from "firebase-functions/v2";
 import { Worker, parentPort } from "worker_threads";
 import type { PassContext, ProfileCheck, ProfileResult } from "../pass";
 import type { KeyTracking } from "../../players/key_failures";
-import { passEffects } from "../effects";
+import { passEffects, playerHash } from "../effects";
 import { apnsProvider } from "../../live_activities/apns";
 
 const TIMESTAMP = "__sweeperTimestamp";
 const REMOVE = "__sweeperDelete";
 const CLOSE_WAIT_MS = 5000;
+const PLAYER_WAIT_MS = 30 * 1000;
 const DEATHS_IN_ROW = 3;
 
 interface CheckRequest {
@@ -32,6 +33,8 @@ interface CheckReply {
 interface Thread {
   worker: Worker;
   pending: Map<number, (reply: CheckReply | undefined) => void>;
+  // Given up on, may still answer
+  late: Map<number, (reply: CheckReply | undefined) => void>;
   // Exit and its last log lines
   done: Promise<unknown>;
   context?: PassContext;
@@ -81,7 +84,12 @@ export class ThreadPool {
   private deathsInRow = 0;
   private broken = false;
 
-  constructor(private readonly file: string, private readonly inMain: ProfileCheck, private readonly workerData?: unknown) {}
+  constructor(
+    private readonly file: string,
+    private readonly inMain: ProfileCheck,
+    private readonly workerData?: unknown,
+    private readonly playerWaitMs = PLAYER_WAIT_MS
+  ) {}
 
   async startPass(size: number) {
     if (size !== this.size) {
@@ -122,7 +130,7 @@ export class ThreadPool {
       },
       tracking: keyTracking && { since: keyTracking.failingSince.get(subscriber.uid) },
     };
-    const reply = await new Promise<CheckReply | undefined>((resolve, reject) => {
+    const answer = new Promise<CheckReply | undefined>((resolve, reject) => {
       thread.pending.set(id, resolve);
       try {
         thread.worker.postMessage(request);
@@ -131,20 +139,49 @@ export class ThreadPool {
         reject(e);
       }
     });
-    if (!reply) return { tornError: { error: "sweeper thread failed" }, ipBlock: false };
+    const running = effects?.running;
+    const startedMs = Date.now();
+    running?.set(subscriber.uid, startedMs);
+    const release = () => {
+      if (running?.get(subscriber.uid) === startedMs) running.delete(subscriber.uid);
+    };
+    let gaveUp = false;
+    let timer: NodeJS.Timeout | undefined;
+    const slow = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => {
+        thread.pending.delete(id);
+        gaveUp = true;
+        // Thread may still send
+        thread.late.set(id, (lateReply) => {
+          try {
+            for (const [uid, updates] of lateReply?.updates ?? []) effects?.onPlayerUpdate?.(uid, decode(updates));
+          } finally {
+            release();
+          }
+        });
+        logger.warn(`Sweeper player ${playerHash(subscriber.uid)} got no answer in ${this.playerWaitMs / 1000}s`);
+        resolve(undefined);
+      }, this.playerWaitMs);
+    });
+    try {
+      const reply = await Promise.race([answer, slow]).finally(() => clearTimeout(timer));
+      if (!reply) return { tornError: { error: "sweeper thread failed" }, ipBlock: false };
 
-    if (effects) {
-      addCounts(effects.sends, reply.sends);
-      addCounts(effects.writes, reply.writes);
-      for (const [uid, updates] of reply.updates) effects.onPlayerUpdate?.(uid, decode(updates));
+      if (effects) {
+        addCounts(effects.sends, reply.sends);
+        addCounts(effects.writes, reply.writes);
+        for (const [uid, updates] of reply.updates) effects.onPlayerUpdate?.(uid, decode(updates));
+      }
+      if (keyTracking && reply.tracking) {
+        keyTracking.responses += reply.tracking.responses;
+        keyTracking.deleted += reply.tracking.deleted;
+        if (reply.tracking.rejected) keyTracking.rejected.push(subscriber);
+      }
+      if (reply.error) throw Object.assign(new Error(reply.error.message), { name: reply.error.name });
+      return reply.result;
+    } finally {
+      if (!gaveUp) release();
     }
-    if (keyTracking && reply.tracking) {
-      keyTracking.responses += reply.tracking.responses;
-      keyTracking.deleted += reply.tracking.deleted;
-      if (reply.tracking.rejected) keyTracking.rejected.push(subscriber);
-    }
-    if (reply.error) throw Object.assign(new Error(reply.error.message), { name: reply.error.name });
-    return reply.result;
   };
 
   private pick(): Thread {
@@ -160,7 +197,7 @@ export class ThreadPool {
     const worker = new Worker(this.file, { workerData: this.workerData });
     const ended = (stream: NodeJS.EventEmitter) => new Promise((resolve) => stream.once("end", resolve));
     const exited = new Promise((resolve) => worker.once("exit", resolve));
-    const thread: Thread = { worker, pending: new Map(), done: Promise.all([exited, ended(worker.stdout), ended(worker.stderr)]) };
+    const thread: Thread = { worker, pending: new Map(), late: new Map(), done: Promise.all([exited, ended(worker.stdout), ended(worker.stderr)]) };
     this.threads[index] = thread;
     let gone = false;
     const lost = (why: string) => {
@@ -178,14 +215,16 @@ export class ThreadPool {
           (this.broken ? "" : ", a new thread starts with the next player")
         );
       }
-      for (const resolve of thread.pending.values()) resolve(undefined);
+      for (const resolve of [...thread.pending.values(), ...thread.late.values()]) resolve(undefined);
       thread.pending.clear();
+      thread.late.clear();
     };
     worker.on("message", (reply: CheckReply) => {
       thread.answered = true;
       this.deathsInRow = 0;
-      const resolve = thread.pending.get(reply.id);
+      const resolve = thread.pending.get(reply.id) ?? thread.late.get(reply.id);
       thread.pending.delete(reply.id);
+      thread.late.delete(reply.id);
       resolve?.(reply);
     });
     worker.once("error", (e) => lost(`${e}`));

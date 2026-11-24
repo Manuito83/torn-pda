@@ -4,7 +4,7 @@ import * as admin from "firebase-admin";
 import { logger } from "firebase-functions/v2";
 import * as apn from "@parse/node-apn";
 import { sendWidgetPush } from "../live_activities/apns";
-import { PassEffects, mayAct } from "../alerts/effects";
+import { PassEffects, inPhase, mayAct, readOnce } from "../alerts/effects";
 
 const TIME_TOLERANCE_SECONDS = 120;
 const MIN_MILLIS_BETWEEN_PUSHES = 10 * 60 * 1000;
@@ -97,12 +97,14 @@ export async function handleWidgetPush(userStats: any, subscriber: any, apns: ap
     const now = Math.floor(Date.now() / 1000);
     const snapshot = buildWidgetSnapshot(userStats, now);
     const stateRef = admin.database().ref(`widget_push/${subscriber.uid}`);
-    const state = (await stateRef.once("value")).val();
+    const state = (await readOnce(effects, stateRef)).val();
 
     if (state?.sig && !widgetDataChanged(state.sig, snapshot, now)) return;
     if (Date.now() - (state?.last || 0) < MIN_MILLIS_BETWEEN_PUSHES) return;
 
-    const result = mayAct(effects, "send", "widget") ? await sendWidgetPush(apns, subscriber.widget_push_token) : "sent";
+    const result = mayAct(effects, "send", "widget")
+      ? await inPhase(effects, "apns", sendWidgetPush(apns, subscriber.widget_push_token))
+      : "sent";
     if (result === "sent") {
       if (mayAct(effects, "write", "rtdb widget_push")) await stateRef.set({ sig: snapshot, last: Date.now() });
     } else if (result === "invalid-token" && mayAct(effects, "write", "players")) {

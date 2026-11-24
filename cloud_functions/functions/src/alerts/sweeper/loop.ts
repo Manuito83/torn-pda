@@ -3,12 +3,20 @@ import type { RunCalls, SweepGroup } from "../pass";
 import { PassEffects, countsLine, passEffects, tornErrorsLine } from "../effects";
 import { ControlSource, DEFAULT_INTERVAL_S, LeaseStore, SweeperControl, leaseUntil } from "./control";
 import { SubscriberStore } from "./store";
+import { inTime } from "../../shared/helpers";
 
 const OWNER_WAIT_MS = 2 * 60 * 1000;
 const IDLE_MS = 30 * 1000;
 const LEASE_MARGIN_MS = 10 * 1000;
 // Leaves room for the slowest calls
 const SPREAD_SHARE = 0.75;
+const DRAIN_MS = 30 * 1000;
+const DRAIN_SHARE = 0.6;
+const WAITING_LOG_MS = 10 * 1000;
+const RUNNING_WAIT_MS = 30 * 1000;
+const RUNNING_POLL_MS = 500;
+const RUNNING_MAX_MS = 5 * 60 * 1000;
+const STOP_BUDGET_MS = 35 * 1000;
 
 export interface Clock {
   now(): number;
@@ -24,27 +32,54 @@ export function spreadWindowMs(intervalMs: number, maxPassRatio: number): number
   return intervalMs * maxPassRatio * SPREAD_SHARE;
 }
 
+export function drainWindowMs(intervalMs: number, maxPassRatio: number): number {
+  const slackMs = intervalMs * maxPassRatio - spreadWindowMs(intervalMs, maxPassRatio);
+  return Math.max(0, Math.min(DRAIN_MS, DRAIN_SHARE * slackMs));
+}
+
 // Even starts, at most concurrency in flight
-export function paced(windowMs: number, concurrency: number, clock: Clock, keepGoing: () => boolean): RunCalls {
+export function paced(
+  windowMs: number,
+  concurrency: number,
+  clock: Clock,
+  keepGoing: () => boolean,
+  drainMs: number,
+  latestMs: () => number = () => Infinity
+): RunCalls {
   return async (calls) => {
     const gapMs = calls.length > 0 ? windowMs / calls.length : 0;
     const startMs = clock.now();
-    const inFlight = new Set<Promise<void>>();
+    const inFlight = new Map<Promise<void>, number>();
+    const oldestS = () => Math.round((clock.now() - Math.min(...inFlight.values())) / 1000);
+    let cut = false;
     for (let i = 0; i < calls.length; i++) {
       const waitMs = startMs + i * gapMs - clock.now();
       if (waitMs > 0) await clock.sleep(waitMs);
-      while (inFlight.size >= concurrency) await Promise.race(inFlight);
+      while (inFlight.size >= concurrency) await Promise.race(inFlight.keys());
       if (!keepGoing()) {
         logger.warn(`Sweeper pass cut short: ${calls.length - i} of ${calls.length} players not checked`);
+        cut = true;
         break;
       }
       const call: Promise<void> = Promise.resolve()
         .then(calls[i])
         .catch((e) => logger.warn(`Sweeper call failed: ${e}`))
         .finally(() => inFlight.delete(call));
-      inFlight.add(call);
+      inFlight.set(call, clock.now());
     }
-    await Promise.all(inFlight);
+    const deadlineMs = (cut ? clock.now() : Math.max(startMs + windowMs, clock.now())) + drainMs;
+    while (inFlight.size > 0) {
+      const leftMs = Math.min(deadlineMs, latestMs()) - clock.now();
+      if (leftMs <= 0) {
+        logger.warn(`Sweeper pass closed with ${inFlight.size} players still running, oldest ${oldestS()}s`);
+        return;
+      }
+      await inTime(Promise.all(inFlight.keys()), Math.min(leftMs, WAITING_LOG_MS), "waiting").catch(() => {
+        if (inFlight.size > 0 && leftMs > WAITING_LOG_MS) {
+          logger.info(`Sweeper waiting on ${inFlight.size} players, oldest ${oldestS()}s`);
+        }
+      });
+    }
   };
 }
 
@@ -122,6 +157,8 @@ export class Sweeper {
   private ownerSeenMs = 0;
   private stopping = false;
   private lastNote = "";
+  private stopByMs = Infinity;
+  readonly running = new Map<string, number>();
   private wakeStop: () => void = () => undefined;
   private readonly stopped = new Promise<void>((resolve) => (this.wakeStop = resolve));
 
@@ -143,6 +180,7 @@ export class Sweeper {
   }
 
   stop() {
+    this.stopByMs = Math.min(this.stopByMs, this.deps.clock.now() + STOP_BUDGET_MS);
     this.stopping = true;
     this.wakeStop();
   }
@@ -200,16 +238,35 @@ export class Sweeper {
     const intervalMs = control.interval_s * 1000;
     const leaseEndMs = live ? leaseUntil(startMs, control) : Infinity;
     const effects = passEffects("sweeper", live, live, (uid, updates) => store.apply(uid, updates), control.trace_percent);
-    const groups = store.groups();
+    effects.running = this.running;
+    let skipped = 0;
+    let again = 0;
+    const groups = store.groups().map((group) => {
+      const subscribers = group.subscribers.filter((subscriber) => {
+        const sinceMs = this.running.get(subscriber.uid);
+        if (sinceMs === undefined) return true;
+        if (startMs - sinceMs < RUNNING_MAX_MS) return false;
+        again++;
+        return true;
+      });
+      skipped += group.subscribers.length - subscribers.length;
+      return { ...group, subscribers };
+    });
+    if (skipped > 0) logger.warn(`Sweeper skipped ${skipped} players still running from the last pass`);
+    if (again > 0) logger.warn(`Sweeper checks ${again} players again, running for over ${RUNNING_MAX_MS / 60000} min`);
+    const windowMs = spreadWindowMs(intervalMs, control.max_pass_ratio);
+    const drainMs = drainWindowMs(intervalMs, control.max_pass_ratio);
     const run = paced(
-      spreadWindowMs(intervalMs, control.max_pass_ratio),
+      windowMs,
       control.concurrency,
       clock,
       () =>
         !this.stopping &&
         store.problem() === undefined &&
         sameMode(this.deps.control.current(), control) &&
-        clock.now() < leaseEndMs - LEASE_MARGIN_MS
+        clock.now() < leaseEndMs - LEASE_MARGIN_MS - drainMs,
+      drainMs,
+      () => Math.min(leaseEndMs - LEASE_MARGIN_MS, this.stopByMs)
     );
     const { tornErrors } = await this.deps.pass(groups, run, effects, control);
 
@@ -284,12 +341,25 @@ export class Sweeper {
 
   private async releaseLease() {
     if (this.heldSinceMs === 0) return;
+    await this.waitForRunning();
     this.heldSinceMs = 0;
     try {
       await this.deps.lease.release(this.deps.holder);
     } catch (e) {
       logger.warn(`Sweeper could not release the lease: ${e}`);
     }
+  }
+
+  // Calls cut loose still send
+  private async waitForRunning() {
+    if (this.running.size === 0) return;
+    const { clock } = this.deps;
+    logger.info(`Sweeper waiting on ${this.running.size} running players before it lets go`);
+    await this.renewLease();
+    if (this.heldSinceMs === 0) return;
+    const untilMs = clock.now() + RUNNING_WAIT_MS;
+    while (this.running.size > 0 && clock.now() < Math.min(untilMs, this.stopByMs)) await clock.sleep(RUNNING_POLL_MS);
+    if (this.running.size > 0) logger.warn(`Sweeper let go with ${this.running.size} players still running`);
   }
 
   private note(text: string) {

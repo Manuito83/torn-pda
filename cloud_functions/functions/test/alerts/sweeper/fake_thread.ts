@@ -17,6 +17,8 @@ serveChecks(async (subscriber, _context, keyTracking, effects) => {
   Atomics.add(shared, 2 + n, 1);
   Atomics.store(shared, 2 + players + n, threadId);
   if (subscriber.crash) process.exit(1);
+  if (subscriber.hang) await new Promise(() => undefined);
+  if (subscriber.late) await new Promise((resolve) => setTimeout(resolve, workerData.lateMs));
 
   await new Promise((resolve) => setTimeout(resolve, workerData.latencyMs));
   if (keyTracking) keyTracking.responses++;

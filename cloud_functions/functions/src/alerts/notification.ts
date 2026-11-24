@@ -3,7 +3,10 @@ import { logger } from "firebase-functions/v2";
 
 // Using non-ESM string-strip-html@8.5.0
 import { stripHtml } from "string-strip-html";
-import { isDiscreetNow } from "../shared/helpers";
+import { inTime, isDiscreetNow } from "../shared/helpers";
+
+// Caps the SDK's own retries
+const FCM_SEND_WAIT_MS = 20 * 1000;
 
 export interface NotificationParams {
   token: string;
@@ -1420,7 +1423,7 @@ export async function sendNotificationToUser({
   };
 
   try {
-    return await admin.messaging().send(payload);
+    return await inTime(admin.messaging().send(payload), FCM_SEND_WAIT_MS, "FCM timeout");
   } catch (error: any) {
     const message = (error && error.message) ? error.message : String(error);
     if (

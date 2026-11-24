@@ -4,7 +4,7 @@ import { generateKeyPairSync } from "crypto";
 import { join } from "path";
 import { Timestamp } from "firebase-admin/firestore";
 import { ProfileCheck, SubscriberQuery, sweepGroups } from "../../../src/alerts/pass";
-import { PassEffects, mayAct } from "../../../src/alerts/effects";
+import { PassEffects, mayAct, passEffects } from "../../../src/alerts/effects";
 import { ControlSource, SweeperControl, controlFrom } from "../../../src/alerts/sweeper/control";
 import { Sweeper } from "../../../src/alerts/sweeper/loop";
 import { Listen, SubscriberStore } from "../../../src/alerts/sweeper/store";
@@ -26,6 +26,9 @@ interface Options {
   latencyMs?: number;
   concurrency?: number;
   crash?: string;
+  hang?: string;
+  late?: string;
+  playerWaitMs?: number;
   failAtStart?: boolean;
   onCheck?: (count: number, control: { current: SweeperControl }) => void;
 }
@@ -40,12 +43,18 @@ async function shadowPass(options: Options = {}) {
     effects?.onPlayerUpdate?.(subscriber.uid, { energyLastCheckFull: true });
     return undefined;
   };
-  const pool = new ThreadPool(join(__dirname, "fake_thread.js"), inMain, {
-    shared: shared.buffer,
-    players,
-    latencyMs: options.latencyMs ?? 5,
-    failAtStart: options.failAtStart,
-  });
+  const pool = new ThreadPool(
+    join(__dirname, "fake_thread.js"),
+    inMain,
+    {
+      shared: shared.buffer,
+      players,
+      latencyMs: options.latencyMs ?? 5,
+      lateMs: 800,
+      failAtStart: options.failAtStart,
+    },
+    options.playerWaitMs
+  );
   const control = { current: controlFrom({ owner: "functions", threads: 3, concurrency: options.concurrency ?? 7 }) as SweeperControl };
   const source: ControlSource = { current: () => control.current, changed: () => new Promise(() => undefined), back: async () => undefined };
   let next: Parameters<Listen>[1] = () => undefined;
@@ -59,7 +68,7 @@ async function shadowPass(options: Options = {}) {
   next(Array.from({ length: players }, (_, i) => ({
     type: "added",
     id: `p${i}`,
-    data: { mark: Timestamp.fromMillis(1795000000000), knownEvents: [1], crash: `p${i}` === options.crash },
+    data: { mark: Timestamp.fromMillis(1795000000000), knownEvents: [1], crash: `p${i}` === options.crash, hang: `p${i}` === options.hang, late: `p${i}` === options.late },
   })));
 
   const lines: string[] = [];
@@ -94,6 +103,9 @@ async function shadowPass(options: Options = {}) {
     },
   });
   await sweeper.tick();
+  const runningAfterPass = [...sweeper.running.keys()];
+  for (let i = 0; options.late && i < 100 && sweeper.running.size > 0; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+  const runningAtEnd = [...sweeper.running.keys()];
   await pool.close();
   writes.forEach((restore) => restore());
 
@@ -101,7 +113,7 @@ async function shadowPass(options: Options = {}) {
   const threads = new Set(Array.from(shared.slice(2 + players)).filter((id) => id > 0));
   const copy = store.groups().flatMap((g) => g.subscribers);
   const count = (text: string) => lines.filter((line) => line.includes(text)).length;
-  return { ...outcome, inFlight: shared[0], mostInFlight: shared[1], checked, threads, copy, mainChecks, count };
+  return { ...outcome, inFlight: shared[0], mostInFlight: shared[1], checked, threads, copy, mainChecks, count, runningAfterPass, runningAtEnd };
 }
 
 test("three threads check each player once within the concurrency", async () => {
@@ -142,6 +154,60 @@ test("a thread that dies counts its players as errors and starts again", async (
   assert.ok(!updated.some((s) => s.uid === "p40"));
   assert.ok(pass.threads.size > 3);
   assert.equal(pass.mainChecks, 0);
+});
+
+test("a player that never answers is dropped without stopping the thread", async () => {
+  const pass = await shadowPass({ hang: "p10", playerWaitMs: 1000 });
+  const updated = pass.copy.filter((s) => s.energyLastCheckFull === true);
+  assert.equal(pass.tornErrors["sweeper thread failed"], 1);
+  assert.equal(updated.length, PLAYERS - 1);
+  assert.ok(!updated.some((s) => s.uid === "p10"));
+  assert.equal(pass.threads.size, 3);
+  assert.equal(pass.count("counted as errors"), 0);
+});
+
+test("a player given up on stays running until its thread answers", async () => {
+  const pass = await shadowPass({ late: "p10", playerWaitMs: 200 });
+  assert.equal(pass.tornErrors["sweeper thread failed"], 1);
+  assert.deepEqual(pass.runningAfterPass, ["p10"]);
+  assert.deepEqual(pass.runningAtEnd, []);
+  assert.ok(pass.copy.find((s) => s.uid === "p10")?.energyLastCheckFull === true);
+});
+
+test("a late answer of an old call does not free the new call", async () => {
+  const shared = new Int32Array(new SharedArrayBuffer(4 * (2 + 2 * PLAYERS)));
+  const pool = new ThreadPool(
+    join(__dirname, "fake_thread.js"),
+    async () => undefined,
+    { shared: shared.buffer, players: PLAYERS, latencyMs: 5, lateMs: 800 },
+    300
+  );
+  const running = new Map<string, number>();
+  const effects: PassEffects = { ...passEffects("sweeper", false, false), running };
+  const context = { stockMarket: {}, foreignStocks: {} } as any;
+  const subscriber = { uid: "p10", late: true };
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  try {
+    await pool.startPass(1);
+    const startMs = Date.now();
+    await pool.check(subscriber, context, undefined, effects);
+    const firstStart = running.get("p10");
+    await pool.check(subscriber, context, undefined, effects);
+    const secondStart = running.get("p10");
+    assert.ok(firstStart !== undefined && secondStart !== undefined && secondStart > firstStart);
+
+    await sleep(startMs + 900 - Date.now());
+    assert.equal(running.get("p10"), secondStart);
+    for (let i = 0; i < 40 && running.size > 0; i++) await sleep(50);
+    assert.equal(running.size, 0);
+  } finally {
+    await pool.close();
+  }
+});
+
+test("a normal pass in threads leaves nobody running", async () => {
+  const pass = await shadowPass();
+  assert.deepEqual(pass.runningAfterPass, []);
 });
 
 test("threads that cannot start leave the rest of the pass to the main thread", async () => {

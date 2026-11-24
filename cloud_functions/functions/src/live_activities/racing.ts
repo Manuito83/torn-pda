@@ -3,7 +3,7 @@ import { logger } from "firebase-functions/v2";
 import { FieldValue } from "firebase-admin/firestore";
 import * as apn from "@parse/node-apn";
 import { sendRacingEnd, sendRacingPushToStart } from "./apns";
-import { PassEffects, mayAct } from "../alerts/effects";
+import { PassEffects, inPhase, mayAct, readOnce } from "../alerts/effects";
 
 type RacingPhase = "waiting" | "waitingUnknown" | "racing" | "finished" | "none";
 
@@ -21,7 +21,7 @@ export async function handleRacingLiveActivity(userStats: any, subscriber: any, 
     const currentTimestamp = userStats.server_time || Math.floor(Date.now() / 1000);
 
     const laStatusRef = admin.database().ref(`live_activities/racing_status/${uid}`);
-    const laStatusSnapshot = await laStatusRef.once("value");
+    const laStatusSnapshot = await readOnce(effects, laStatusRef);
     const activeLA = laStatusSnapshot.val();
 
     try {
@@ -37,7 +37,7 @@ export async function handleRacingLiveActivity(userStats: any, subscriber: any, 
                 if (activityPushToken) {
                     const finalState = buildFinalRacingState(parsed, currentTimestamp, activeLA);
                     const endSentSuccessfully = mayAct(effects, "send", "la racing end")
-                        ? await sendRacingEnd(apns, activityPushToken, finalState)
+                        ? await inPhase(effects, "apns", sendRacingEnd(apns, activityPushToken, finalState))
                         : true;
                     if (endSentSuccessfully && mayAct(effects, "write", "players")) {
                         await admin.firestore().collection("players").doc(uid).update({
@@ -68,7 +68,7 @@ export async function handleRacingLiveActivity(userStats: any, subscriber: any, 
         }
 
         const pushSentSuccessfully = mayAct(effects, "send", "la racing start")
-            ? await sendRacingPushToStart(apns, pushToStartToken, {
+            ? await inPhase(effects, "apns", sendRacingPushToStart(apns, pushToStartToken, {
                 stateIdentifier: parsed.stateIdentifier,
                 phase: parsed.phase,
                 titleText: parsed.titleText,
@@ -77,7 +77,7 @@ export async function handleRacingLiveActivity(userStats: any, subscriber: any, 
                 startTimeTimestamp: currentTimestamp,
                 currentServerTimestamp: currentTimestamp,
                 showTimer: parsed.targetTimestamp != null,
-            })
+            }))
             : true;
 
         if (pushSentSuccessfully) {
@@ -85,7 +85,7 @@ export async function handleRacingLiveActivity(userStats: any, subscriber: any, 
                 await laStatusRef.set({
                     stateIdentifier: parsed.stateIdentifier,
                     phase: parsed.phase,
-                    targetTimestamp: parsed.targetTimestamp,
+                    targetTimestamp: parsed.targetTimestamp ?? null,
                     startTimestamp: currentTimestamp,
                 });
             }
