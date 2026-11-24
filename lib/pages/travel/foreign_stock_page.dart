@@ -51,6 +51,7 @@ import 'package:torn_pda/widgets/travel/foreign_stock_card.dart';
 import 'package:torn_pda/widgets/travel/stock_more_options.dart';
 import 'package:torn_pda/widgets/travel/stock_options_sheet.dart';
 import 'package:torn_pda/widgets/travel/stock_window_header.dart';
+import 'package:torn_pda/widgets/travel/visit_country_icon.dart';
 
 // Debug: these sources fail, to test fallback
 const Set<StockSource> kForceStockSourceFailures = {};
@@ -467,7 +468,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
               radius: 24,
               onTap: () => _goBack(true, true),
               onLongPress: () => _goBack(true, false),
-              child: const SizedBox.square(dimension: 48, child: Icon(Icons.flight_land)),
+              child: const SizedBox.square(dimension: 48, child: Center(child: VisitCountryIcon())),
             ),
           ),
         if (_settingsProvider!.worldFlightsEnabledRemoteConfig && !_files.sample)
