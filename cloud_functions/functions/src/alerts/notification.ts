@@ -1344,6 +1344,10 @@ export function sendWorkStatsNotification(userStats: any, subscriber: any) {
   return result;
 }
 
+export function hasUsableToken(token: unknown): token is string {
+  return typeof token === "string" && token !== "" && token !== "windows" && token !== "error";
+}
+
 export async function sendNotificationToUser({
   token,
   title,
@@ -1361,7 +1365,7 @@ export async function sendNotificationToUser({
 }: NotificationParams): Promise<any> {
 
   // Guard: skip invalid tokens to avoid unnecessary FCM errors
-  if (!token || token === "windows" || token === "error") {
+  if (!hasUsableToken(token)) {
     return null;
   }
 
