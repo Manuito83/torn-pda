@@ -36,8 +36,8 @@
 
     <style name="WidgetStocksTotal">
         <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">34dp</item>
-        <item name="android:autoSizeMaxTextSize">28sp</item>
+        <item name="android:layout_height">30dp</item>
+        <item name="android:autoSizeMaxTextSize">26sp</item>
         <item name="android:autoSizeMinTextSize">14sp</item>
         <item name="android:autoSizeTextType">uniform</item>
         <item name="android:fontFeatureSettings">tnum</item>
@@ -49,13 +49,45 @@
     </style>
 
     <style name="WidgetStocksTotalProfit">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">18dp</item>
+        <item name="android:autoSizeMaxTextSize">15sp</item>
+        <item name="android:autoSizeMinTextSize">9sp</item>
+        <item name="android:autoSizeTextType">uniform</item>
         <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:gravity">center_vertical</item>
         <item name="android:maxLines">1</item>
         <item name="android:textColor">@color/widget_green</item>
         <item name="android:textSize">15sp</item>
         <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="WidgetStocksTotalDay">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">15dp</item>
+        <item name="android:autoSizeMaxTextSize">12sp</item>
+        <item name="android:autoSizeMinTextSize">8sp</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/widget_green</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="WidgetStocksModeToggle">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">16dp</item>
+        <item name="android:layout_gravity">end</item>
+        <item name="android:background">@drawable/widget_stocks_mode_bg</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:paddingStart">6dp</item>
+        <item name="android:paddingEnd">6dp</item>
+        <item name="android:text">Total / 24h</item>
+        <item name="android:textColor">@color/widget_text_secondary</item>
+        <item name="android:textSize">10sp</item>
     </style>
 
     <style name="WidgetStocksBonusesIcon">

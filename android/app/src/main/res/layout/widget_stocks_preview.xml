@@ -28,7 +28,11 @@
 
             <TextView
                 style="@style/WidgetStocksTotalProfit"
-                android:text="+$573.5M" />
+                android:text="+$573.5M  +8.4%" />
+
+            <TextView
+                style="@style/WidgetStocksTotalDay"
+                android:text="24h  +$41.3M" />
         </LinearLayout>
 
         <LinearLayout style="@style/WidgetStocksHeader">
@@ -46,8 +50,17 @@
         android:layout_height="match_parent"
         android:layout_marginStart="8dp"
         android:layout_weight="1"
-        android:orientation="vertical"
-        android:weightSum="5">
+        android:orientation="vertical">
+
+        <TextView style="@style/WidgetStocksModeToggle" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="2dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:weightSum="5">
 
         <include layout="@layout/widget_stocks_row" />
 
@@ -137,6 +150,7 @@
                 android:text="+$4.5M" />
 
             <FrameLayout style="@style/WidgetStocksBonus" />
+        </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

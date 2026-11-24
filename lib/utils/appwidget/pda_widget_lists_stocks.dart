@@ -63,6 +63,19 @@ Future<void> refreshWidgetStocks(String apiKey, StockMarketUserModel? userStocks
       final market = await ApiCallsV1.getAllStocks(forcedApiKey: apiKey);
       if (market is StockMarketModel) {
         prices = appWidgetStockPrices(market);
+        final ownedIds = {
+          for (final stock in userStocks?.stocks?.values ?? const <Stock>[])
+            if (stock.stockId != null && prices.containsKey('${stock.stockId}')) stock.stockId!,
+        };
+        final dayStarts = await Future.wait(
+          ownedIds.map(
+            (id) async => stockDayStartPrice(await ApiCallsV2.getAppWidgetStock_v2(stockId: id, apiKey: apiKey)),
+          ),
+        );
+        for (final (index, id) in ownedIds.indexed) {
+          final dayStart = dayStarts[index];
+          if (dayStart != null) prices['$id']!['dayStart'] = dayStart;
+        }
         await HomeWidget.saveWidgetData<String>('stocks_prices', jsonEncode(prices));
         portfolio = appWidgetStockPortfolio(userStocks, prices);
       }

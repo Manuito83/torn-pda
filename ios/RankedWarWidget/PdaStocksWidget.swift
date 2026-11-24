@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -14,6 +15,7 @@ struct PdaStocksView: View {
               summary(portfolio)
                 .frame(width: 112)
               VStack(spacing: 6) {
+                modeButton
                 ForEach(portfolio.companies.prefix(5)) { row($0) }
                 Spacer(minLength: 0)
               }
@@ -63,7 +65,15 @@ struct PdaStocksView: View {
         .font(.system(size: 28, weight: .bold).monospacedDigit())
         .lineLimit(1)
         .minimumScaleFactor(0.6)
-      profit(portfolio.profit, size: 15)
+      profit(portfolio.profit, size: 15, percent: portfolio.profitPercent)
+      if let day = portfolio.dayProfit {
+        HStack(spacing: 4) {
+          Text(verbatim: "24h")
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+          profit(day, size: 12)
+        }
+      }
       Spacer(minLength: 4)
       HStack(spacing: 4) {
         Image(systemName: "checkmark.seal.fill")
@@ -89,8 +99,16 @@ struct PdaStocksView: View {
         .font(.system(size: 12).monospacedDigit())
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .trailing)
-      profit(company.profit, size: 11)
-        .frame(width: 56, alignment: .trailing)
+      Group {
+        if entry.stocksDayMode, company.dayProfit == nil {
+          Text(verbatim: "-")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.secondary)
+        } else {
+          profit(entry.stocksDayMode ? company.dayProfit ?? 0 : company.profit, size: 11)
+        }
+      }
+      .frame(width: 56, alignment: .trailing)
       Group {
         if company.bonusReady {
           Image(systemName: "checkmark.seal.fill")
@@ -112,12 +130,46 @@ struct PdaStocksView: View {
     }
   }
 
-  private func profit(_ value: Int, size: CGFloat) -> some View {
-    Text(verbatim: (value < 0 ? "-" : "+") + compactMoney(abs(value)))
+  private var modeButton: some View {
+    let day = entry.stocksDayMode
+    return Button(intent: PdaStocksModeIntent()) {
+      HStack(spacing: 3) {
+        Text(verbatim: "Total")
+          .fontWeight(day ? .regular : .bold)
+          .foregroundStyle(day ? Color.secondary : Color.primary)
+        Text(verbatim: "/").foregroundStyle(.secondary)
+        Text(verbatim: "24h")
+          .fontWeight(day ? .bold : .regular)
+          .foregroundStyle(day ? Color.primary : Color.secondary)
+      }
+      .font(.system(size: 10))
+      .padding(.horizontal, 6)
+      .padding(.vertical, 2)
+      .background(Capsule().fill(Color.secondary.opacity(0.15)))
+      .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .frame(maxWidth: .infinity, alignment: .trailing)
+  }
+
+  private func profit(_ value: Int, size: CGFloat, percent: Double? = nil) -> some View {
+    Text(verbatim: (value < 0 ? "-" : "+") + compactMoney(abs(value)) + (percent.map { String(format: "  %+.1f%%", $0) } ?? ""))
       .font(.system(size: size, weight: .semibold).monospacedDigit())
       .foregroundStyle(value < 0 ? Color.red : PdaColors.green)
       .lineLimit(1)
       .minimumScaleFactor(0.8)
+  }
+}
+
+struct PdaStocksModeIntent: AppIntent {
+  static let title: LocalizedStringResource = "Switch stocks profit"
+  static let isDiscoverable = false
+
+  func perform() async throws -> some IntentResult {
+    let prefs = UserDefaults(suiteName: pdaAppGroup)
+    prefs?.set(prefs?.bool(forKey: "stocks_day_mode") != true, forKey: "stocks_day_mode")
+    WidgetCenter.shared.reloadTimelines(ofKind: pdaStocksKind)
+    return .result()
   }
 }
 

@@ -55,6 +55,7 @@ struct PdaSnapshotEntry<Configuration>: TimelineEntry {
   var tornTime: Bool
   var cooldownEndTime: Bool
   var hiddenStatusIcons: Set<Int> = []
+  var stocksDayMode = false
   var reloading = false
   var configuration: Configuration
 }
@@ -141,6 +142,7 @@ enum PdaWidgetStore {
       tornTime: prefs?.string(forKey: "widget_time_zone") == "torn",
       cooldownEndTime: prefs?.string(forKey: "widget_cooldown_mode") == "endTime",
       hiddenStatusIcons: hiddenStatusIcons(),
+      stocksDayMode: prefs?.bool(forKey: "stocks_day_mode") == true,
       configuration: configuration
     )
   }
@@ -312,7 +314,20 @@ enum PdaWidgetStore {
         if portfolio == nil {
           snapshot.stockPricesAt = Date()
           if let market = try? await tornApi("torn/", ["selections": "stocks"], key: key) {
-            snapshot.stockPrices = parseStockPrices(from: market)
+            var prices = parseStockPrices(from: market)
+            let ownedIds = Set((json["stocks"] as? [String: Any] ?? [:]).values.compactMap { stock in
+              ((stock as? [String: Any])?["stock_id"] as? NSNumber)?.intValue
+            })
+            await withTaskGroup(of: (Int, Double?).self) { group in
+              for id in ownedIds where prices["\(id)"] != nil {
+                group.addTask {
+                  let reply = try? await tornApi("v2/torn/\(id)/stocks", [:], key: key)
+                  return (id, reply.flatMap(parseStockDayStart))
+                }
+              }
+              for await (id, dayStart) in group { prices["\(id)"]?.dayStart = dayStart }
+            }
+            snapshot.stockPrices = prices
           }
           portfolio = stockPortfolio(from: json, prices: snapshot.stockPrices ?? [:])
         }

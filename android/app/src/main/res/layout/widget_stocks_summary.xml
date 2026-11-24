@@ -26,6 +26,10 @@
         <TextView
             android:id="@+id/stocks_profit"
             style="@style/WidgetStocksTotalProfit" />
+
+        <TextView
+            android:id="@+id/stocks_day_profit"
+            style="@style/WidgetStocksTotalDay" />
     </LinearLayout>
 
     <LinearLayout

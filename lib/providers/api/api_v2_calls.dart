@@ -3,6 +3,8 @@
 import 'dart:async';
 import 'dart:developer';
 
+// ignore: depend_on_referenced_packages
+import 'package:chopper/chopper.dart' as chopper;
 import 'package:get/get.dart';
 import 'package:torn_pda/models/api_v2/torn_v2.enums.swagger.dart' as enums;
 import 'package:torn_pda/models/api_v2/torn_v2.swagger.dart';
@@ -358,6 +360,23 @@ class ApiCallsV2 {
       forcedApiKey: apiKey,
       apiCall: (client, apiKey) {
         return client.userGet(selections: selections, limit: 25, striptags: enums.ApiStripTags.$true);
+      },
+    );
+    return apiResponse is ApiError ? apiResponse : _deepCastJson(apiResponse);
+  }
+
+  static Future<dynamic> getAppWidgetStock_v2({required int stockId, required String apiKey}) async {
+    final apiResponse = await ApiCallerController().enqueueApiCall<dynamic>(
+      apiSelection_v2: ApiSelection_v2.appWidget,
+      forcedApiKey: apiKey,
+      apiCall: (client, apiKey) {
+        final request = chopper.Request(
+          'GET',
+          Uri.parse('/torn/$stockId/stocks'),
+          client.client.baseUrl,
+          parameters: {'comment': 'PDA-App', 'legacy': apiV2LegacyRequests},
+        );
+        return client.client.send<dynamic, dynamic>(request);
       },
     );
     return apiResponse is ApiError ? apiResponse : _deepCastJson(apiResponse);

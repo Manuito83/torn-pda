@@ -18,13 +18,25 @@
             android:layout_height="match_parent" />
 
         <LinearLayout
-            android:id="@+id/stocks_rows"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:orientation="vertical"
-            android:weightSum="5" />
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/stocks_mode_toggle"
+                style="@style/WidgetStocksModeToggle" />
+
+            <LinearLayout
+                android:id="@+id/stocks_rows"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="2dp"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:weightSum="5" />
+        </LinearLayout>
     </LinearLayout>
 
     <TextView

@@ -1,10 +1,18 @@
 package com.manuito.tornpda;
 
+import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.util.ArrayMap;
 import android.util.SizeF;
 import android.view.View;
@@ -23,6 +31,20 @@ import es.antonborri.home_widget.HomeWidgetProvider;
 public class HomeWidgetStocks extends HomeWidgetProvider {
 
     private static final int MEDIUM_MIN_WIDTH = 250;
+    private static final String ACTION_TOGGLE_MODE = "com.manuito.tornpda.STOCKS_TOGGLE_MODE";
+    private static final String DAY_MODE_KEY = "stocks_day_mode";
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (!ACTION_TOGGLE_MODE.equals(intent.getAction())) {
+            super.onReceive(context, intent);
+            return;
+        }
+        SharedPreferences prefs = context.getSharedPreferences(WidgetCommon.PREFS, Context.MODE_PRIVATE);
+        prefs.edit().putBoolean(DAY_MODE_KEY, !prefs.getBoolean(DAY_MODE_KEY, false)).apply();
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        onUpdate(context, manager, manager.getAppWidgetIds(new ComponentName(context, HomeWidgetStocks.class)), prefs);
+    }
 
     @Override
     public void onUpdate(@NonNull Context context, @NonNull AppWidgetManager appWidgetManager, int[] appWidgetIds, @NonNull SharedPreferences prefs) {
@@ -47,19 +69,30 @@ public class HomeWidgetStocks extends HomeWidgetProvider {
         medium.removeAllViews(R.id.stocks_rows);
         int green = context.getColor(R.color.widget_green);
         int bar = dark ? R.id.stock_progress_bar : R.id.stock_progress_bar_light;
+        boolean dayMode = prefs.getBoolean(DAY_MODE_KEY, false);
+        medium.setTextViewText(R.id.stocks_mode_toggle, modeLabel(context, dark, dayMode));
+        medium.setOnClickPendingIntent(R.id.stocks_mode_toggle, PendingIntent.getBroadcast(context, 0,
+                new Intent(context, HomeWidgetStocks.class).setAction(ACTION_TOGGLE_MODE),
+                PendingIntent.FLAG_UPDATE_CURRENT | WidgetCommon.getImmutableFlag()));
         for (int i = 0; i < Math.min(companies.length(), 5); i++) {
             JSONObject company = companies.optJSONObject(i);
             if (company == null) continue;
             RemoteViews row = new RemoteViews(context.getPackageName(), R.layout.widget_stocks_row);
-            long profit = company.optLong("profit");
+            boolean hasDay = company.has("dayProfit");
+            long profit = company.optLong(dayMode ? "dayProfit" : "profit");
             int frequency = company.optInt("bonusFrequency");
             boolean ready = company.optBoolean("bonusReady");
             row.setTextViewText(R.id.stock_acronym, company.optString("acronym"));
             row.setTextColor(R.id.stock_acronym, WidgetCommon.textColor(context, dark));
             row.setTextViewText(R.id.stock_value, compactMoney(company.optLong("value")));
             row.setTextColor(R.id.stock_value, WidgetCommon.textColor(context, dark));
-            row.setTextViewText(R.id.stock_profit, signedMoney(profit));
-            row.setTextColor(R.id.stock_profit, profit < 0 ? context.getColor(R.color.widget_red) : green);
+            if (dayMode && !hasDay) {
+                row.setTextViewText(R.id.stock_profit, "-");
+                row.setTextColor(R.id.stock_profit, WidgetCommon.secondaryTextColor(context, dark));
+            } else {
+                row.setTextViewText(R.id.stock_profit, signedMoney(profit));
+                row.setTextColor(R.id.stock_profit, profit < 0 ? context.getColor(R.color.widget_red) : green);
+            }
             row.setViewVisibility(R.id.stock_ready, ready ? View.VISIBLE : View.GONE);
             // Column stays, empty without a bonus
             row.setViewVisibility(R.id.stock_progress, !ready && frequency > 0 ? View.VISIBLE : View.INVISIBLE);
@@ -117,8 +150,27 @@ public class HomeWidgetStocks extends HomeWidgetProvider {
         long profit = portfolio.optLong("profit");
         view.setTextViewText(R.id.stocks_value, compactMoney(portfolio.optLong("value")));
         view.setTextColor(R.id.stocks_value, WidgetCommon.textColor(context, dark));
-        view.setTextViewText(R.id.stocks_profit, signedMoney(profit));
-        view.setTextColor(R.id.stocks_profit, profit < 0 ? context.getColor(R.color.widget_red) : green);
+        int red = context.getColor(R.color.widget_red);
+        String profitText = signedMoney(profit);
+        if (portfolio.has("profitPercent")) {
+            profitText += String.format(Locale.US, "  %+.1f%%", portfolio.optDouble("profitPercent"));
+        }
+        view.setTextViewText(R.id.stocks_profit, profitText);
+        view.setTextColor(R.id.stocks_profit, profit < 0 ? red : green);
+
+        boolean hasDay = portfolio.has("dayProfit");
+        view.setViewVisibility(R.id.stocks_day_profit, hasDay ? View.VISIBLE : View.GONE);
+        if (hasDay) {
+            long dayProfit = portfolio.optLong("dayProfit");
+            SpannableStringBuilder day = new SpannableStringBuilder("24h  ");
+            day.setSpan(new ForegroundColorSpan(WidgetCommon.secondaryTextColor(context, dark)), 0, day.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            int start = day.length();
+            day.append(signedMoney(dayProfit));
+            day.setSpan(new ForegroundColorSpan(dayProfit < 0 ? red : green), start, day.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            view.setTextViewText(R.id.stocks_day_profit, day);
+        }
 
         int ready = 0;
         JSONArray companies = portfolio.optJSONArray("companies");
@@ -133,6 +185,16 @@ public class HomeWidgetStocks extends HomeWidgetProvider {
         view.setInt(R.id.stocks_bonuses_icon, "setColorFilter",
                 ready > 0 ? green : WidgetCommon.secondaryTextColor(context, dark));
         return view;
+    }
+
+    private static SpannableStringBuilder modeLabel(Context context, boolean dark, boolean dayMode) {
+        SpannableStringBuilder label = new SpannableStringBuilder("Total / 24h");
+        int activeStart = dayMode ? 8 : 0;
+        int activeEnd = dayMode ? label.length() : 5;
+        label.setSpan(new ForegroundColorSpan(WidgetCommon.textColor(context, dark)), activeStart, activeEnd,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        label.setSpan(new StyleSpan(Typeface.BOLD), activeStart, activeEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return label;
     }
 
     private static String signedMoney(long value) {

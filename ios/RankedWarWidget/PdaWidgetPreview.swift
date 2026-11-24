@@ -66,23 +66,24 @@ extension PdaSnapshot {
     var snapshot = preview
     let companies = [
       PdaStockHolding(
-        id: 1, acronym: "FHG", value: 4_120_000_000, profit: 310_000_000, bonusReady: false, bonusProgress: 4,
-        bonusFrequency: 7),
+        id: 1, acronym: "FHG", value: 4_120_000_000, profit: 310_000_000, dayProfit: 28_000_000, bonusReady: false,
+        bonusProgress: 4, bonusFrequency: 7),
       PdaStockHolding(
-        id: 2, acronym: "TCI", value: 1_730_000_000, profit: 245_000_000, bonusReady: true, bonusProgress: 7,
-        bonusFrequency: 7),
+        id: 2, acronym: "TCI", value: 1_730_000_000, profit: 245_000_000, dayProfit: 12_500_000, bonusReady: true,
+        bonusProgress: 7, bonusFrequency: 7),
       PdaStockHolding(
-        id: 3, acronym: "SYS", value: 912_000_000, profit: -48_000_000, bonusReady: false, bonusProgress: 2,
-        bonusFrequency: 7),
+        id: 3, acronym: "SYS", value: 912_000_000, profit: -48_000_000, dayProfit: -3_200_000, bonusReady: false,
+        bonusProgress: 2, bonusFrequency: 7),
       PdaStockHolding(
-        id: 4, acronym: "WSU", value: 540_000_000, profit: 62_000_000, bonusReady: true, bonusProgress: 7,
-        bonusFrequency: 7),
+        id: 4, acronym: "WSU", value: 540_000_000, profit: 62_000_000, dayProfit: 4_000_000, bonusReady: true,
+        bonusProgress: 7, bonusFrequency: 7),
       PdaStockHolding(
-        id: 5, acronym: "EVL", value: 98_000_000, profit: 4_500_000, bonusReady: false, bonusProgress: 0,
-        bonusFrequency: 0),
+        id: 5, acronym: "EVL", value: 98_000_000, profit: 4_500_000, dayProfit: nil, bonusReady: false,
+        bonusProgress: 0, bonusFrequency: 0),
     ]
     snapshot.portfolio = PdaPortfolio(
-      value: companies.map(\.value).reduce(0, +), profit: companies.map(\.profit).reduce(0, +), companies: companies)
+      value: companies.map(\.value).reduce(0, +), profit: companies.map(\.profit).reduce(0, +), dayProfit: 41_300_000,
+      companies: companies)
     return snapshot
   }
 
