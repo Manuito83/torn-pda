@@ -64,3 +64,25 @@ String stockFile(Map<String, Object> items, {int format = 1, Object? generatedAt
     jsonEncode({'format': format, 'generated_at': generatedAt, 'writer': 'fill_restocks', 'items': items});
 
 Uint8List gzipped(String source) => Uint8List.fromList(gzip.encode(utf8.encode(source)));
+
+// Worker history item from a document
+Map<String, Object?> historyItem(Map<String, dynamic> document) {
+  final points = [
+    for (final MapEntry(:key, :value) in (document['periodicMap'] as Map).entries) [int.parse(key), value],
+  ]..sort((a, b) => (a[0] as int).compareTo(b[0] as int));
+  return {
+    'id': 1,
+    'points': points,
+    'last_empty': document['lastEmpty'],
+    'last_restock': document['lastRestock'],
+    'restock_elapsed': document['restockElapsed'],
+    'sellout_elapsed': document['selloutElapsed'],
+    'coverage': 0,
+    'next_restock': null,
+    'restock_spread': null,
+    'reliability': null,
+  };
+}
+
+String historyFile(Map<String, Object> items, {required int generatedAt, String country = 'arg'}) =>
+    jsonEncode({'format': 1, 'generated_at': generatedAt, 'country': country, 'items': items});

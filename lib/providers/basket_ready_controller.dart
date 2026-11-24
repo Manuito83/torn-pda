@@ -28,7 +28,7 @@ class BasketReadyController extends ChangeNotifier {
   final bool Function() _visible;
   final _files = RemoteFiles();
 
-  final _forecasts = ForeignStockForecastController();
+  late final _forecasts = ForeignStockForecastController(useFile: () => _settings.foreignStocksHistoryFromFile);
   late final baskets = ForeignStockBasketController(
     forecasts: _forecasts,
     tourismDay: () => isTourismDay(DateTime.now()),

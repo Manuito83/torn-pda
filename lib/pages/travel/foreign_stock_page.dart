@@ -79,7 +79,9 @@ class ForeignStockPageState extends State<ForeignStockPage> {
   ThemeProvider? _themeProvider;
   SettingsProvider? _settingsProvider;
   late final InventoryProvider _inventoryProvider;
-  late final _stockForecast = ForeignStockForecastController();
+  late final _stockForecast = ForeignStockForecastController(
+    useFile: () => _settingsProvider!.foreignStocksHistoryFromFile,
+  );
   late final _basket = ForeignStockBasketController(forecasts: _stockForecast, tourismDay: _tourismDay)
     ..addListener(_onControllerChanged);
   Timer? _inventoryTimer;

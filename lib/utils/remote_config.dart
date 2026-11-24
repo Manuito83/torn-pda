@@ -24,6 +24,8 @@ const remoteConfigDefaults = <String, dynamic>{
   "foreign_stocks_worker_file": false,
   // Stock files through the worker, else R2
   "foreign_stocks_worker_read": true,
+  // Forecast history from the worker, else Firestore
+  "foreign_stocks_history_file": false,
   "world_flights_enabled": true,
   "travel_report_enabled": false,
   "travel_basket_shop_enabled": true,
@@ -116,6 +118,7 @@ void applyRemoteConfig(
   settings.foreignStocksFileFirstRemoteConfig = remoteConfig.getBool("foreign_stocks_file_first");
   settings.foreignStocksWorkerFileRemoteConfig = remoteConfig.getBool("foreign_stocks_worker_file");
   settings.foreignStocksWorkerReadRemoteConfig = remoteConfig.getBool("foreign_stocks_worker_read");
+  settings.foreignStocksHistoryFileRemoteConfig = remoteConfig.getBool("foreign_stocks_history_file");
   settings.worldFlightsEnabledRemoteConfig = remoteConfig.getBool("world_flights_enabled");
   settings.travelReportEnabledRemoteConfig = remoteConfig.getBool("travel_report_enabled");
   settings.travelBasketShopEnabledRemoteConfig = remoteConfig.getBool("travel_basket_shop_enabled");
