@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background_dark"
+    android:orientation="vertical"
+    android:padding="6dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            style="@style/WidgetListTitle"
+            android:text="Restocks" />
+
+        <TextView
+            style="@style/WidgetListAge"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:gravity="end"
+            android:text="Updated 14:05" />
+
+        <include layout="@layout/widget_reload" />
+
+        <ImageView style="@style/WidgetListOpen" />
+    </LinearLayout>
+
+    <LinearLayout
+        style="@style/WidgetListRow"
+        android:gravity="center_vertical">
+
+        <ImageView
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="8dp"
+            android:src="@drawable/ball_argentina" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="Monkey Plushie" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:text="1,240"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        style="@style/WidgetListRow"
+        android:gravity="center_vertical">
+
+        <ImageView
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="8dp"
+            android:src="@drawable/ball_cayman" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="Stingray Plushie" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_marginEnd="8dp"
+            android:text="~14:35 (±12m, 80%)"
+            android:textColor="@color/widget_green"
+            android:textSize="11sp" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:text="Empty"
+            android:textColor="@color/widget_red"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        style="@style/WidgetListRow"
+        android:gravity="center_vertical">
+
+        <ImageView
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="8dp"
+            android:src="@drawable/ball_china" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="Peony" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:text="386"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        style="@style/WidgetListRow"
+        android:gravity="center_vertical">
+
+        <ImageView
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="8dp"
+            android:src="@drawable/ball_south_africa" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="Xanax" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:text="2,917"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        style="@style/WidgetListRow"
+        android:gravity="center_vertical">
+
+        <ImageView
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="8dp"
+            android:src="@drawable/ball_uk" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="Red Fox Plushie" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:text="73"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

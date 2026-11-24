@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background_dark"
+    android:orientation="vertical"
+    android:padding="6dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            style="@style/WidgetListTitle"
+            android:text="Messages" />
+
+        <TextView
+            style="@style/WidgetListUnread"
+            android:text="1" />
+
+        <include layout="@layout/widget_reload" />
+
+        <ImageView style="@style/WidgetListOpen" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetListRow">
+
+        <TextView
+            style="@style/WidgetListAge"
+            android:text="10m" />
+
+        <ImageView style="@style/WidgetListDot" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_marginEnd="6dp"
+            android:text="Leader"
+            android:textStyle="bold" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:text="Chain tonight at 20:00"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetListRow">
+
+        <TextView
+            style="@style/WidgetListAge"
+            android:text="5h" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="6dp"
+            android:text="Trader"
+            android:textStyle="bold" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:text="Trade offer" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetListRow">
+
+        <TextView
+            style="@style/WidgetListAge"
+            android:text="1d" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="6dp"
+            android:text="Faction"
+            android:textStyle="bold" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:text="Weekly newsletter" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetListRow">
+
+        <TextView
+            style="@style/WidgetListAge"
+            android:text="2d" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="6dp"
+            android:text="Friend"
+            android:textStyle="bold" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:text="Thanks for the help!" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetListRow">
+
+        <TextView
+            style="@style/WidgetListAge"
+            android:text="3d" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="6dp"
+            android:text="Leader"
+            android:textStyle="bold" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:text="War starts on Friday" />
+    </LinearLayout>
+</LinearLayout>

@@ -71,7 +71,7 @@ class _AppwidgetExplanationDialogState extends State<AppwidgetExplanationDialog>
 
   Widget _iosExplanation() {
     return const Text(
-      "You have added the Torn PDA widget!\n\n"
+      "You have added a Torn PDA widget!\n\n"
       "How it stays up to date:\n\n"
       "- iOS decides how often widgets refresh, usually every 15 to 30 minutes while the widget is on screen. "
       "Low Power Mode can delay it further.\n\n"
@@ -79,8 +79,10 @@ class _AppwidgetExplanationDialogState extends State<AppwidgetExplanationDialog>
       "- If you spend energy or nerve in Torn PDA, the widget catches up as soon as you leave the app.\n\n"
       "- If you play from another device, it catches up on its next refresh. On iOS 26 or later, Torn PDA can also "
       "ask iOS to refresh it when something changes, but iOS has the final word.\n\n"
-      "- Tap the refresh icon to update right away. The time next to it shows when the data was fetched.\n\n"
-      "Long press the widget and choose Edit Widget to show your shortcuts, your money or pick the lock screen bar. "
+      "- Tap the refresh icon to update right away. "
+      "Some widgets also show when the data was fetched next to it.\n\n"
+      "Long press a widget and choose Edit Widget to change its options, such as shortcuts, money, the lock screen bar "
+      "or which bar or cooldown to show. "
       "You can also add your shortcuts to Control Center.",
       style: TextStyle(fontSize: 13),
     );

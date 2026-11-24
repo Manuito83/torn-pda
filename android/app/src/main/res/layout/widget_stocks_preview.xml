@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background_dark"
+    android:orientation="horizontal"
+    android:padding="8dp">
+
+    <LinearLayout
+        android:layout_width="92dp"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <LinearLayout style="@style/WidgetStocksHeader">
+
+            <ImageView style="@style/WidgetStocksHeaderIcon" />
+
+            <TextView style="@style/WidgetStocksTitle" />
+
+            <include layout="@layout/widget_reload" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/WidgetStocksTotals">
+
+            <TextView
+                style="@style/WidgetStocksTotal"
+                android:text="$7.4B" />
+
+            <TextView
+                style="@style/WidgetStocksTotalProfit"
+                android:text="+$573.5M" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/WidgetStocksHeader">
+
+            <ImageView style="@style/WidgetStocksBonusesIcon" />
+
+            <TextView
+                style="@style/WidgetStocksBonusesText"
+                android:text="2 bonuses ready" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="8dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:weightSum="5">
+
+        <include layout="@layout/widget_stocks_row" />
+
+        <LinearLayout style="@style/WidgetStocksRow">
+
+            <TextView
+                style="@style/WidgetStocksAcronym"
+                android:text="TCI" />
+
+            <TextView
+                style="@style/WidgetStocksValue"
+                android:text="$1.7B" />
+
+            <TextView
+                style="@style/WidgetStocksProfit"
+                android:text="+$245.0M" />
+
+            <FrameLayout style="@style/WidgetStocksBonus">
+
+                <ImageView style="@style/WidgetStocksReady" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <LinearLayout style="@style/WidgetStocksRow">
+
+            <TextView
+                style="@style/WidgetStocksAcronym"
+                android:text="SYS" />
+
+            <TextView
+                style="@style/WidgetStocksValue"
+                android:text="$912.0M" />
+
+            <TextView
+                style="@style/WidgetStocksProfit"
+                android:text="-$48.0M"
+                android:textColor="@color/widget_red" />
+
+            <FrameLayout style="@style/WidgetStocksBonus">
+
+                <LinearLayout style="@style/WidgetStocksProgress">
+
+                    <TextView
+                        style="@style/WidgetStocksProgressText"
+                        android:text="2/7" />
+
+                    <ProgressBar
+                        style="@style/WidgetStocksProgressBar"
+                        android:max="7"
+                        android:progress="2" />
+                </LinearLayout>
+            </FrameLayout>
+        </LinearLayout>
+
+        <LinearLayout style="@style/WidgetStocksRow">
+
+            <TextView
+                style="@style/WidgetStocksAcronym"
+                android:text="WSU" />
+
+            <TextView
+                style="@style/WidgetStocksValue"
+                android:text="$540.0M" />
+
+            <TextView
+                style="@style/WidgetStocksProfit"
+                android:text="+$62.0M" />
+
+            <FrameLayout style="@style/WidgetStocksBonus">
+
+                <ImageView style="@style/WidgetStocksReady" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <LinearLayout style="@style/WidgetStocksRow">
+
+            <TextView
+                style="@style/WidgetStocksAcronym"
+                android:text="EVL" />
+
+            <TextView
+                style="@style/WidgetStocksValue"
+                android:text="$98.0M" />
+
+            <TextView
+                style="@style/WidgetStocksProfit"
+                android:text="+$4.5M" />
+
+            <FrameLayout style="@style/WidgetStocksBonus" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

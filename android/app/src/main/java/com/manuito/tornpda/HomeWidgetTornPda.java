@@ -3,7 +3,6 @@ package com.manuito.tornpda;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
@@ -151,7 +150,7 @@ public class HomeWidgetTornPda extends HomeWidgetProvider {
      */
     private void setupClickListeners(RemoteViews view, Context context) {
         // Open the main application when specific elements are clicked
-        PendingIntent openAppIntent = getUniquePendingIntent(context, "OpenApp", "pdaWidget://open:app", 0);
+        PendingIntent openAppIntent = WidgetCommon.getUniquePendingIntent(context, "OpenApp", "pdaWidget://open:app", 0);
         int[] clickableIds = {
                 R.id.widget_status_green,
                 R.id.widget_status_red,
@@ -165,40 +164,40 @@ public class HomeWidgetTornPda extends HomeWidgetProvider {
         }
 
         // Energy Box Click Listener
-        PendingIntent energyBoxIntent = getUniquePendingIntent(context, "EnergyBoxClicked", "pdaWidget://energy:box:clicked", 1);
+        PendingIntent energyBoxIntent = WidgetCommon.getUniquePendingIntent(context, "EnergyBoxClicked", "pdaWidget://energy:box:clicked", 1);
         view.setOnClickPendingIntent(R.id.widget_energy_box, energyBoxIntent);
 
         // Nerve Box Click Listener
-        PendingIntent nerveBoxIntent = getUniquePendingIntent(context, "NerveBoxClicked", "pdaWidget://nerve:box:clicked", 2);
+        PendingIntent nerveBoxIntent = WidgetCommon.getUniquePendingIntent(context, "NerveBoxClicked", "pdaWidget://nerve:box:clicked", 2);
         view.setOnClickPendingIntent(R.id.widget_nerve_box, nerveBoxIntent);
 
         // Happy Box Click Listener
-        PendingIntent happyBoxIntent = getUniquePendingIntent(context, "HappyBoxClicked", "pdaWidget://happy:box:clicked", 3);
+        PendingIntent happyBoxIntent = WidgetCommon.getUniquePendingIntent(context, "HappyBoxClicked", "pdaWidget://happy:box:clicked", 3);
         view.setOnClickPendingIntent(R.id.widget_happy_box, happyBoxIntent);
 
         // Life Box Click Listener
-        PendingIntent lifeBoxIntent = getUniquePendingIntent(context, "LifeBoxClicked", "pdaWidget://life:box:clicked", 4);
+        PendingIntent lifeBoxIntent = WidgetCommon.getUniquePendingIntent(context, "LifeBoxClicked", "pdaWidget://life:box:clicked", 4);
         view.setOnClickPendingIntent(R.id.widget_life_box, lifeBoxIntent);
 
         // Chain Box Click Listener
-        PendingIntent chainBoxIntent = getUniquePendingIntent(context, "ChainBoxClicked", "pdaWidget://chain:box:clicked", 5);
+        PendingIntent chainBoxIntent = WidgetCommon.getUniquePendingIntent(context, "ChainBoxClicked", "pdaWidget://chain:box:clicked", 5);
         view.setOnClickPendingIntent(R.id.widget_chain_box, chainBoxIntent);
 
         // Blue Status Click Listener
-        PendingIntent blueStatusIconIntent = getUniquePendingIntent(context, "BlueStatusIconClicked", "pdaWidget://blue:status:icon:clicked", 6);
+        PendingIntent blueStatusIconIntent = WidgetCommon.getUniquePendingIntent(context, "BlueStatusIconClicked", "pdaWidget://blue:status:icon:clicked", 6);
         view.setOnClickPendingIntent(R.id.widget_status_icon_main, blueStatusIconIntent);
         view.setOnClickPendingIntent(R.id.widget_status_blue, blueStatusIconIntent);
 
         // Messages Click Listener
-        PendingIntent messagesIntent = getUniquePendingIntent(context, "MessagesClicked", "pdaWidget://messages:clicked", 7);
+        PendingIntent messagesIntent = WidgetCommon.getUniquePendingIntent(context, "MessagesClicked", "pdaWidget://messages:clicked", 7);
         view.setOnClickPendingIntent(R.id.widget_main_messages_box, messagesIntent);
 
         // Events Click Listener
-        PendingIntent eventsIntent = getUniquePendingIntent(context, "EventsClicked", "pdaWidget://events:clicked", 8);
+        PendingIntent eventsIntent = WidgetCommon.getUniquePendingIntent(context, "EventsClicked", "pdaWidget://events:clicked", 8);
         view.setOnClickPendingIntent(R.id.widget_main_events_box, eventsIntent);
 
         // Empty Shortcuts Click Listener
-        PendingIntent emptyShortcutsIntent = getUniquePendingIntent(context, "EmptyShortcutsClicked", "pdaWidget://empty:shortcuts:clicked", 9);
+        PendingIntent emptyShortcutsIntent = WidgetCommon.getUniquePendingIntent(context, "EmptyShortcutsClicked", "pdaWidget://empty:shortcuts:clicked", 9);
         view.setOnClickPendingIntent(R.id.widget_shortcuts_empty_box, emptyShortcutsIntent);
     }
 
@@ -244,7 +243,7 @@ public class HomeWidgetTornPda extends HomeWidgetProvider {
                 view.setViewVisibility(R.id.widget_status_red, View.GONE);
                 view.setViewVisibility(R.id.widget_status_blue, View.VISIBLE);
 
-                PendingIntent blueStatusIconIntent = getUniquePendingIntent(context, "BlueStatusIconClicked",
+                PendingIntent blueStatusIconIntent = WidgetCommon.getUniquePendingIntent(context, "BlueStatusIconClicked",
                         "pdaWidget://blue:status:icon:clicked", 10);
                 view.setOnClickPendingIntent(R.id.widget_status_icon_main, blueStatusIconIntent);
                 view.setOnClickPendingIntent(R.id.widget_status_blue, blueStatusIconIntent);
@@ -256,7 +255,7 @@ public class HomeWidgetTornPda extends HomeWidgetProvider {
                 view.setViewVisibility(R.id.widget_status_blue, View.GONE);
                 view.setViewVisibility(R.id.widget_status_extra_icon_main, View.VISIBLE);
 
-                PendingIntent abroadHospitalStatusIconIntent = getUniquePendingIntent(context, "AbroadHospitalStatusIconClicked",
+                PendingIntent abroadHospitalStatusIconIntent = WidgetCommon.getUniquePendingIntent(context, "AbroadHospitalStatusIconClicked",
                         "pdaWidget://blue:status:icon:clicked", 11);
                 view.setOnClickPendingIntent(R.id.widget_status_icon_main, abroadHospitalStatusIconIntent);
                 view.setOnClickPendingIntent(R.id.widget_status_red, abroadHospitalStatusIconIntent);
@@ -272,13 +271,13 @@ public class HomeWidgetTornPda extends HomeWidgetProvider {
 
                 if (status.contains("Hospital")) {
                     view.setImageViewResource(R.id.widget_status_icon_main, R.drawable.hospital);
-                    PendingIntent hospitalStatusIconIntent = getUniquePendingIntent(context, "HospitalStatusIconClicked",
+                    PendingIntent hospitalStatusIconIntent = WidgetCommon.getUniquePendingIntent(context, "HospitalStatusIconClicked",
                             "pdaWidget://hospital:status:icon:clicked", 12);
                     view.setOnClickPendingIntent(R.id.widget_status_icon_main, hospitalStatusIconIntent);
                     view.setOnClickPendingIntent(R.id.widget_status_red, hospitalStatusIconIntent);
                 } else if (status.contains("Jail")) {
                     view.setImageViewResource(R.id.widget_status_icon_main, R.drawable.jail);
-                    PendingIntent jailStatusIconIntent = getUniquePendingIntent(context, "JailStatusIconClicked",
+                    PendingIntent jailStatusIconIntent = WidgetCommon.getUniquePendingIntent(context, "JailStatusIconClicked",
                             "pdaWidget://jail:status:icon:clicked", 13);
                     view.setOnClickPendingIntent(R.id.widget_status_icon_main, jailStatusIconIntent);
                     view.setOnClickPendingIntent(R.id.widget_status_red, jailStatusIconIntent);
@@ -447,17 +446,11 @@ public class HomeWidgetTornPda extends HomeWidgetProvider {
         boolean reloadingNow = prefs.getBoolean("reloading", false);
 
         // Create the reload intent with the message "Reloading..."
-        PendingIntent reloadIntent = getUniqueBroadcastPendingIntent(context, Uri.parse("pdaWidget://reload_clicked"), "Reloading...");
+        PendingIntent reloadIntent = WidgetCommon.reloadIntent(context);
 
         if (backgroundServiceRunning) {
             // In normal layout
-            if (reloadingNow) {
-                view.setViewVisibility(R.id.widget_icon_reload, View.INVISIBLE);
-                view.setViewVisibility(R.id.widget_icon_reload_active, View.VISIBLE);
-            } else {
-                view.setViewVisibility(R.id.widget_icon_reload, View.VISIBLE);
-                view.setViewVisibility(R.id.widget_icon_reload_active, View.GONE);
-            }
+            WidgetCommon.showReloading(view, prefs);
             view.setOnClickPendingIntent(R.id.widget_update_box, reloadIntent);
         }
 
@@ -569,7 +562,7 @@ public class HomeWidgetTornPda extends HomeWidgetProvider {
         boolean cooldownTapOpensApp = prefs.getBoolean("cooldown_tap_opens_browser", false);
         PendingIntent drugIntent;
         if (cooldownTapOpensApp) {
-            drugIntent = getUniquePendingIntent(context, "DrugClicked", "pdaWidget://drug:clicked", 14);
+            drugIntent = WidgetCommon.getUniquePendingIntent(context, "DrugClicked", "pdaWidget://drug:clicked", 14);
         } else {
             drugIntent = getUniqueBroadcastPendingIntent(context, Uri.parse("pdaWidget://drug:clicked"), drugString);
         }
@@ -620,7 +613,7 @@ public class HomeWidgetTornPda extends HomeWidgetProvider {
         boolean cooldownTapOpensApp = prefs.getBoolean("cooldown_tap_opens_browser", false);
         PendingIntent medicalIntent;
         if (cooldownTapOpensApp) {
-            medicalIntent = getUniquePendingIntent(context, "MedicalClicked", "pdaWidget://medical:clicked", 15);
+            medicalIntent = WidgetCommon.getUniquePendingIntent(context, "MedicalClicked", "pdaWidget://medical:clicked", 15);
         } else {
             medicalIntent = getUniqueBroadcastPendingIntent(context, Uri.parse("pdaWidget://medical:clicked"), medicalString);
         }
@@ -671,7 +664,7 @@ public class HomeWidgetTornPda extends HomeWidgetProvider {
         boolean cooldownTapOpensApp = prefs.getBoolean("cooldown_tap_opens_browser", false);
         PendingIntent boosterIntent;
         if (cooldownTapOpensApp) {
-            boosterIntent = getUniquePendingIntent(context, "BoosterClicked", "pdaWidget://booster:clicked", 16);
+            boosterIntent = WidgetCommon.getUniquePendingIntent(context, "BoosterClicked", "pdaWidget://booster:clicked", 16);
         } else {
             boosterIntent = getUniqueBroadcastPendingIntent(context, Uri.parse("pdaWidget://booster:clicked"), boosterString);
         }
@@ -719,7 +712,7 @@ public class HomeWidgetTornPda extends HomeWidgetProvider {
         boolean racingTapOpensApp = prefs.getBoolean("racing_tap_opens_browser", false);
         PendingIntent racingIntent;
         if (racingTapOpensApp) {
-            racingIntent = getUniquePendingIntent(context, "RacingClicked", "pdaWidget://racing:clicked", 17);
+            racingIntent = WidgetCommon.getUniquePendingIntent(context, "RacingClicked", "pdaWidget://racing:clicked", 17);
         } else {
             racingIntent = getUniqueBroadcastPendingIntent(context, Uri.parse("pdaWidget://racing:clicked"), racingString.isEmpty() ? "Racing" : racingString);
         }
@@ -761,7 +754,7 @@ public class HomeWidgetTornPda extends HomeWidgetProvider {
                 if (!shortcutName.isEmpty()) {
                     view.setViewVisibility(textViewId, View.VISIBLE);
                     view.setTextViewText(textViewId, shortcutName);
-                    PendingIntent shortcutIntent = getUniquePendingIntent(context, "Shortcut" + i + "Clicked",
+                    PendingIntent shortcutIntent = WidgetCommon.getUniquePendingIntent(context, "Shortcut" + i + "Clicked",
                             "pdaWidget://shortcut:" + shortcutUrl, 20 + i);
                     view.setOnClickPendingIntent(textViewId, shortcutIntent);
                 } else {
@@ -793,22 +786,6 @@ public class HomeWidgetTornPda extends HomeWidgetProvider {
     }
 
     /**
-     * Generates a unique PendingIntent for different actions
-     *
-     * @param context     The application context.
-     * @param action      The action string for the intent.
-     * @param uri         The URI string for the intent.
-     * @param requestCode The unique request code for the PendingIntent.
-     * @return A unique PendingIntent.
-     */
-    private PendingIntent getUniquePendingIntent(Context context, String action, String uri, int requestCode) {
-        Intent intent = new Intent(context, MainActivity.class);
-        intent.setAction(action);
-        intent.setData(Uri.parse(uri));
-        return PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT | getImmutableFlag());
-    }
-
-    /**
      * Generates a unique PendingIntent for broadcast actions
      *
      * @param context     The application context.
@@ -818,22 +795,5 @@ public class HomeWidgetTornPda extends HomeWidgetProvider {
      */
     private PendingIntent getUniqueBroadcastPendingIntent(Context context, Uri uri, String extra) {
         return HomeWidgetBackgroundIntent.INSTANCE.getBroadcast(context, uri, extra);
-    }
-
-    /**
-     * Retrieves the immutable flag for PendingIntent based on the SDK version.
-     * Ensures that the PendingIntent is created with the FLAG_IMMUTABLE flag
-     * on Android versions Marshmallow (API level 23) and above. Starting from Android 12
-     * (API level 31), it is mandatory to specify the mutability of PendingIntents for security reasons.
-     * (<a href="https://developer.android.com/about/versions/12/behavior-changes-12#pending-intent-mutability">)
-     *
-     * @return The appropriate flag for PendingIntent.
-     */
-    private int getImmutableFlag() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return PendingIntent.FLAG_IMMUTABLE;
-        } else {
-            return 0;
-        }
     }
 }

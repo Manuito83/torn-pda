@@ -50,13 +50,21 @@ class ApiCallsV1 {
     }
   }
 
-  static Future<dynamic> getAppWidgetInfo({required int limit, required String? forcedApiKey}) async {
+  static Future<dynamic> getAppWidgetInfo({
+    required int limit,
+    required String? forcedApiKey,
+    bool withStocks = false,
+  }) async {
     dynamic apiResult;
     // NOTE: we don't use the ApiCallerController with Getx here, but instead call directly
     // as the app widget won'e be able to find the controller while in the background!
     final apiCaller = ApiCallerController();
     await apiCaller
-        .enqueueApiCall(apiSelection: ApiSelection_v1.appWidget, limit: limit, forcedApiKey: forcedApiKey)
+        .enqueueApiCall(
+          apiSelection: withStocks ? ApiSelection_v1.appWidgetWithStocks : ApiSelection_v1.appWidget,
+          limit: limit,
+          forcedApiKey: forcedApiKey,
+        )
         .then((value) {
           apiResult = value;
         });
@@ -479,10 +487,13 @@ class ApiCallsV1 {
     }
   }
 
-  static Future<dynamic> getAllStocks() async {
+  static Future<dynamic> getAllStocks({String? forcedApiKey}) async {
     dynamic apiResult;
-    final apiCaller = Get.find<ApiCallerController>();
-    await apiCaller.enqueueApiCall(apiSelection: ApiSelection_v1.tornStocks).then((value) {
+    // App widget runs without Getx in background
+    final apiCaller = forcedApiKey != null ? ApiCallerController() : Get.find<ApiCallerController>();
+    await apiCaller
+        .enqueueApiCall(apiSelection: ApiSelection_v1.tornStocks, forcedApiKey: forcedApiKey ?? "")
+        .then((value) {
       apiResult = value;
     });
     if (apiResult is! ApiError) {

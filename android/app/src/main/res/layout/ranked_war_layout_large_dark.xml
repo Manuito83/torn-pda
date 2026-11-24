@@ -17,7 +17,7 @@
             android:layout_height="wrap_content"
             android:layout_alignParentStart="true"
             android:layout_centerVertical="true"
-            android:textColor="#9E9E9E"
+            android:textColor="@color/widget_text_secondary"
             android:textSize="10sp"
             tools:text="14:25 LT" />
         <LinearLayout android:id="@+id/rw_chaining_indicator"
@@ -35,7 +35,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="CHAINING"
-                android:textColor="#F44336"
+                android:textColor="@color/widget_red"
                 android:textSize="10sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -116,7 +116,7 @@
                     <TextView android:id="@+id/rw_upcoming_date"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:textColor="#9E9E9E"
+                        android:textColor="@color/widget_text_secondary"
                         android:textSize="8sp"
                         tools:text="Jan 25, 15:00" />
 
@@ -136,7 +136,7 @@
                         <TextView android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text=" vs "
-                            android:textColor="#9E9E9E"
+                            android:textColor="@color/widget_text_secondary"
                             android:textSize="10sp" />
 
                         <TextView android:id="@+id/rw_upcoming_enemy_name"
@@ -205,7 +205,7 @@
                     android:layout_height="wrap_content"
                     android:textSize="12sp"
                     android:textStyle="bold"
-                    tools:textColor="#F44336"
+                    tools:textColor="@color/widget_red"
                     tools:text="1,100" />
             </LinearLayout>
             <ProgressBar android:id="@+id/rw_active_progress_bar"
@@ -347,7 +347,7 @@
             <TextView android:id="@+id/rw_no_war_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="#9E9E9E"
+                android:textColor="@color/widget_text_secondary"
                 android:textSize="12sp"
                 tools:text="No ranked war data" />
         </LinearLayout>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background_dark"
+    android:padding="4dp">
+
+    <LinearLayout
+        android:id="@+id/widget_content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <ImageView
+            android:id="@+id/cooldown_icon"
+            style="@style/WidgetCooldownSingleIcon" />
+
+        <LinearLayout
+            style="@style/WidgetCooldownLine"
+            android:layout_marginTop="4dp">
+
+            <ImageView
+                android:id="@+id/cooldown_mode"
+                style="@style/WidgetCooldownSingleMode"
+                android:visibility="gone" />
+
+            <Chronometer
+                android:id="@+id/cooldown_timer"
+                style="@style/WidgetCooldownTimer"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/cooldown_text"
+                style="@style/WidgetCooldownText"
+                android:autoSizeMaxTextSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_open_app"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:text="Open Torn PDA"
+        android:textColor="#FFFFFF"
+        android:textSize="11sp"
+        android:visibility="gone" />
+</FrameLayout>

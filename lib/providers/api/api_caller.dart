@@ -146,7 +146,11 @@ class ApiCallerController extends GetxController {
         if (apiCall == null) {
           throw ArgumentError("For API V2, 'apiCall' must be provided.");
         }
-        dynamic apiV2Response = await _launchApiCall_v2(apiSelection_v2: apiSelection_v2, apiCall: apiCall);
+        dynamic apiV2Response = await _launchApiCall_v2(
+          apiSelection_v2: apiSelection_v2,
+          apiCall: apiCall,
+          forcedApiKey: forcedApiKey,
+        );
         return apiV2Response;
       } else if (apiSelection != null) {
         // API V1
@@ -227,6 +231,7 @@ class ApiCallerController extends GetxController {
         responseFuture = _launchApiCall_v2(
           apiSelection_v2: apiCallRequest.apiSelection_v2!,
           apiCall: apiCallRequest.apiCall!,
+          forcedApiKey: apiCallRequest.forcedApiKey,
         );
       }
 
@@ -307,7 +312,9 @@ class ApiCallerController extends GetxController {
 
     switch (apiSelection) {
       case ApiSelection_v1.appWidget:
+      case ApiSelection_v1.appWidgetWithStocks:
         url += 'user/?selections=profile,icons,bars,cooldowns,newevents,newmessages,travel,money';
+        if (apiSelection == ApiSelection_v1.appWidgetWithStocks) url += ',stocks';
         break;
       case ApiSelection_v1.keyValidation:
         url += 'user/?selections=basic';
@@ -478,9 +485,10 @@ class ApiCallerController extends GetxController {
   Future<dynamic> _launchApiCall_v2<T>({
     required ApiSelection_v2 apiSelection_v2,
     required Future<chopper.Response<T>> Function(TornV2 client, String apiKey) apiCall,
+    String? forcedApiKey = "",
   }) async {
-    final UserController user = Get.find<UserController>();
-    final String apiKey = user.apiKey ?? "";
+    final String apiKey =
+        forcedApiKey != null && forcedApiKey.isNotEmpty ? forcedApiKey : Get.find<UserController>().apiKey ?? "";
 
     // Make sure we don't allow calls without an API key
     // (e.g. when checking something in Drawer on first launch)

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/list_header"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <TextView
+        android:id="@+id/list_title"
+        style="@style/WidgetListTitle" />
+
+    <TextView
+        android:id="@+id/list_unread"
+        style="@style/WidgetListUnread" />
+
+    <include layout="@layout/widget_reload" />
+
+    <ImageView
+        android:id="@+id/list_open"
+        style="@style/WidgetListOpen" />
+</LinearLayout>

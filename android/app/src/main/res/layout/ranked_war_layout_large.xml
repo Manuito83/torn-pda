@@ -35,7 +35,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="CHAINING"
-                android:textColor="#F44336"
+                android:textColor="@color/widget_red"
                 android:textSize="10sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -216,7 +216,7 @@
                     android:layout_height="wrap_content"
                     android:textSize="12sp"
                     android:textStyle="bold"
-                    tools:textColor="#F44336"
+                    tools:textColor="@color/widget_red"
                     tools:text="1,100" />
             </LinearLayout>
             <ProgressBar android:id="@+id/rw_active_progress_bar"

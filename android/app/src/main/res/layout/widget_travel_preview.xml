@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background_dark"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="10dp"
+    android:paddingVertical="6dp">
+
+    <ImageView
+        style="@style/WidgetTravelFlag"
+        android:src="@drawable/ball_japan" />
+
+    <LinearLayout style="@style/WidgetTravelText">
+
+        <TextView
+            style="@style/WidgetTravelTitle"
+            android:text="Japan" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView style="@style/WidgetTravelPlane" />
+
+            <TextView
+                style="@style/WidgetTravelTimer"
+                android:text="1:12:45" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/WidgetTravelDetail"
+            android:text="ETA 14:32" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer';
 import 'dart:io';
 import 'dart:math' show max;
@@ -12,6 +13,7 @@ import 'package:torn_pda/providers/ffscouter_notes_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/userscripts_provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
+import 'package:torn_pda/utils/appwidget/pda_widget_restocks.dart';
 import 'package:torn_pda/utils/http_overrides.dart';
 import 'package:torn_pda/utils/js_snippets/remote_snippets.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
@@ -119,6 +121,9 @@ void applyRemoteConfig(
   settings.foreignStocksWorkerFileRemoteConfig = remoteConfig.getBool("foreign_stocks_worker_file");
   settings.foreignStocksWorkerReadRemoteConfig = remoteConfig.getBool("foreign_stocks_worker_read");
   settings.foreignStocksHistoryFileRemoteConfig = remoteConfig.getBool("foreign_stocks_history_file");
+  if (Platform.isAndroid || Platform.isIOS) {
+    unawaited(shareRestockHistorySwitch(settings.foreignStocksHistoryFromFile));
+  }
   settings.worldFlightsEnabledRemoteConfig = remoteConfig.getBool("world_flights_enabled");
   settings.travelReportEnabledRemoteConfig = remoteConfig.getBool("travel_report_enabled");
   settings.travelBasketShopEnabledRemoteConfig = remoteConfig.getBool("travel_basket_shop_enabled");

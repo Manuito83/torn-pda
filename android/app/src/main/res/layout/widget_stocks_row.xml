@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/WidgetStocksRow">
+
+    <TextView
+        android:id="@+id/stock_acronym"
+        style="@style/WidgetStocksAcronym"
+        android:text="FHG" />
+
+    <TextView
+        android:id="@+id/stock_value"
+        style="@style/WidgetStocksValue"
+        android:text="$4.1B" />
+
+    <TextView
+        android:id="@+id/stock_profit"
+        style="@style/WidgetStocksProfit"
+        android:text="+$310.0M" />
+
+    <FrameLayout style="@style/WidgetStocksBonus">
+
+        <ImageView
+            android:id="@+id/stock_ready"
+            style="@style/WidgetStocksReady"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/stock_progress"
+            style="@style/WidgetStocksProgress">
+
+            <TextView
+                android:id="@+id/stock_progress_text"
+                style="@style/WidgetStocksProgressText"
+                android:text="4/7" />
+
+            <ProgressBar
+                android:id="@+id/stock_progress_bar"
+                style="@style/WidgetStocksProgressBar"
+                android:max="7"
+                android:progress="4" />
+
+            <ProgressBar
+                android:id="@+id/stock_progress_bar_light"
+                style="@style/WidgetStocksProgressBar.Light"
+                android:max="7"
+                android:progress="4"
+                android:visibility="gone" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

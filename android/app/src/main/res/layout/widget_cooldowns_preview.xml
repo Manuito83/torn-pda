@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background_dark"
+    android:gravity="center"
+    android:orientation="horizontal"
+    android:padding="4dp">
+
+    <LinearLayout style="@style/WidgetCooldownBox">
+
+        <ImageView
+            style="@style/WidgetCooldownIcon"
+            android:src="@drawable/drug1" />
+
+        <LinearLayout style="@style/WidgetCooldownLine">
+
+            <ImageView style="@style/WidgetCooldownMode" />
+
+            <TextView
+                style="@style/WidgetCooldownTimer"
+                android:text="08:12" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <FrameLayout style="@style/WidgetCooldownDivider" />
+
+    <LinearLayout style="@style/WidgetCooldownBox">
+
+        <ImageView
+            style="@style/WidgetCooldownIcon"
+            android:src="@drawable/medical1" />
+
+        <LinearLayout style="@style/WidgetCooldownLine">
+
+            <ImageView style="@style/WidgetCooldownMode" />
+
+            <TextView
+                style="@style/WidgetCooldownTimer"
+                android:text="57:03" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <FrameLayout style="@style/WidgetCooldownDivider" />
+
+    <LinearLayout style="@style/WidgetCooldownBox">
+
+        <ImageView
+            style="@style/WidgetCooldownIcon"
+            android:src="@drawable/booster1" />
+
+        <LinearLayout style="@style/WidgetCooldownLine">
+
+            <ImageView style="@style/WidgetCooldownMode" />
+
+            <TextView
+                style="@style/WidgetCooldownTimer"
+                android:text="1:22:40" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

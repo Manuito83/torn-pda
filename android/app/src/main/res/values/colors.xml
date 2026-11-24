@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="main_background">#AAABAA</color>
+    <color name="widget_green">#01C301</color>
+    <color name="widget_orange">#FFAB40</color>
+    <color name="widget_red">#F44336</color>
+    <color name="widget_text_light">#212121</color>
+    <color name="widget_text_secondary">#9E9E9E</color>
+    <color name="widget_text_secondary_light">#616161</color>
 </resources>

@@ -1,5 +1,3 @@
-// ignore_for_file: non_constant_identifier_names
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:developer';
@@ -14,13 +12,17 @@ import 'package:intl/intl.dart';
 import 'package:torn_pda/firebase_options.dart';
 import 'package:torn_pda/main.dart' show analytics;
 import 'package:torn_pda/models/appwidget/appwidget_api_model.dart';
-import 'package:torn_pda/models/chaining/ranked_wars_model.dart';
+import 'package:torn_pda/models/appwidget/appwidget_store_values.dart';
+import 'package:torn_pda/models/chaining/chain_bonus.dart';
 import 'package:torn_pda/models/profile/own_profile_basic.dart';
 import 'package:torn_pda/models/profile/shortcuts_model.dart';
 import 'package:torn_pda/providers/api/api_utils.dart';
 import 'package:torn_pda/providers/api/api_v1_calls.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/utils/appwidget/installed_widgets_info.dart';
+import 'package:torn_pda/utils/appwidget/pda_widget_lists_stocks.dart';
+import 'package:torn_pda/utils/appwidget/pda_widget_ranked_war.dart';
+import 'package:torn_pda/utils/appwidget/pda_widget_restocks.dart';
 import 'package:torn_pda/utils/background_prefs.dart';
 import 'package:torn_pda/utils/country_check.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_bridge.dart';
@@ -32,20 +34,6 @@ import 'package:workmanager/workmanager.dart';
 const String iOSRankedWarWidgetRefreshTaskID = "com.manuito.tornpda.ranked_widget_refresh";
 
 const bool _debugWidgetCooldowns = false;
-
-Future<List<HomeWidgetInfo>> pdaWidget_numberInstalled() async {
-  // Check whether the user is using a widget
-  return await HomeWidget.getInstalledWidgets();
-}
-
-/// Returns the raw list of installed Home Widgets (Android/iOS)
-/// Called from:
-/// - _updateWidgetsInBackgroundAndroid/_updateWidgetsInBackgroundIOS to early-exit if no widgets
-/// - External UI (e.g. Drawer) to check if any widget is present
-/// Purpose: Quickly determine if any widget exists before scheduling/doing work
-Future<List<HomeWidgetInfo>> getInstalledHomeWidgets() async {
-  return await HomeWidget.getInstalledWidgets();
-}
 
 // =================================================================================
 // Workmanager entry point (router for background tasks on both platforms)
@@ -79,10 +67,9 @@ void widgetBackgroundTaskDispatcher() {
 /// Called from:
 /// - widgetBackgroundTaskDispatcher (when Platform.isAndroid)
 /// Purpose:
-/// - For the periodic task ('wm_backgroundUpdate'): fetch data then schedule short one-off follow-ups
-///   (3/6/9/12 min) to smooth the refresh cadence.
-/// - For one-offs ('wm_backgroundUpdate_X'): just fetch data.
-/// Why Android differs: WorkManager allows fairly flexible scheduling; we layer one-offs between periodic runs.
+/// - For the periodic task ('wm_backgroundUpdate'): start the pass chain if it is not alive.
+/// - For a pass ('wm_backgroundPass'): fetch data and queue the next pass in 3 minutes.
+/// Why Android differs: WorkManager allows fairly flexible scheduling; one unique chain keeps passes apart.
 Future<bool> _updateWidgetsInBackgroundAndroid(String taskName, Map<String, dynamic>? inputData) async {
   DateTime now = DateTime.now();
   String timeString = "${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}";
@@ -92,31 +79,59 @@ Future<bool> _updateWidgetsInBackgroundAndroid(String taskName, Map<String, dyna
     return await _handleLiveActivityBackup(inputData);
   }
 
-  if ((await getInstalledHomeWidgets()).isEmpty) {
+  if (!(await getInstalledWidgetsInfo()).anyWidgetInstalled) {
     return true;
   }
 
   if (taskName == 'wm_backgroundUpdate') {
-    await fetchAndPersistWidgetData(trigger: taskName);
+    // No-op while a pass is pending
+    await Workmanager().registerOneOffTask(
+      _widgetPassName,
+      _widgetPassTask,
+      constraints: _needsNetwork(),
+      existingWorkPolicy: ExistingWorkPolicy.keep,
+    );
+  } else if (taskName == _widgetPassTask) {
+    await _runWidgetPass(const Duration(seconds: 60), () => fetchAndPersistWidgetData(trigger: taskName));
 
-    await Workmanager().registerOneOffTask('pdaWidget_background_3', 'wm_backgroundUpdate_3',
-        initialDelay: const Duration(minutes: 3), constraints: _needsNetwork());
-    await Workmanager().registerOneOffTask('pdaWidget_background_6', 'wm_backgroundUpdate_6',
-        initialDelay: const Duration(minutes: 6), constraints: _needsNetwork());
-    await Workmanager().registerOneOffTask('pdaWidget_background_9', 'wm_backgroundUpdate_9',
-        initialDelay: const Duration(minutes: 9), constraints: _needsNetwork());
-    await Workmanager().registerOneOffTask('pdaWidget_background_12', 'wm_backgroundUpdate_12',
-        initialDelay: const Duration(minutes: 12), constraints: _needsNetwork());
-  } else if (taskName.contains("wm_backgroundUpdate_")) {
-    // If it is a one-off task, only update
-    await fetchAndPersistWidgetData(trigger: taskName);
+    final started = await HomeWidget.getWidgetData<int>('widget_fetch_started') ?? 0;
+    final sinceStart = DateTime.now().millisecondsSinceEpoch - started;
+    // Queued after this pass ends
+    await Workmanager().registerOneOffTask(
+      _widgetPassName,
+      _widgetPassTask,
+      initialDelay: Duration(milliseconds: (180000 - sinceStart).clamp(60000, 180000)),
+      constraints: _needsNetwork(),
+      existingWorkPolicy: ExistingWorkPolicy.append,
+    );
   }
 
   return true;
 }
 
+const String _widgetPassName = 'pdaWidget_background_pass';
+const String _widgetPassTask = 'wm_backgroundPass';
+
 // Without it Android 15+ blocks background network
 Constraints _needsNetwork() => Constraints(networkType: NetworkType.connected);
+
+// Passes run in several isolates
+Future<void> _runWidgetPass(Duration minGap, Future<void> Function() pass) async {
+  final now = DateTime.now().millisecondsSinceEpoch;
+  final started = await HomeWidget.getWidgetData<int>('widget_fetch_started') ?? 0;
+  final finished = await HomeWidget.getWidgetData<int>('widget_fetch_finished') ?? 0;
+  final elapsed = now - started;
+  // Hung pass frees after 2 minutes
+  final running = finished < started && elapsed >= 0 && elapsed < 120000;
+  if (running || (elapsed >= 0 && elapsed < minGap.inMilliseconds)) return;
+
+  await HomeWidget.saveWidgetData<int>('widget_fetch_started', now);
+  try {
+    await pass();
+  } finally {
+    await HomeWidget.saveWidgetData<int>('widget_fetch_finished', DateTime.now().millisecondsSinceEpoch);
+  }
+}
 
 // =================================================================================
 // Background update logic for iOS
@@ -134,7 +149,7 @@ Future<bool> _updateWidgetsInBackgroundIOS(String taskName, Map<String, dynamic>
   String timeString = "${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}";
   log("iOS Widget BGProcessingTask update @$timeString - Task: $taskName");
 
-  if ((await getInstalledHomeWidgets()).isEmpty) {
+  if (!(await getInstalledWidgetsInfo()).anyWidgetInstalled) {
     return true;
   }
 
@@ -157,15 +172,21 @@ FutureOr<void> onWidgetInteractivityCallback(Uri? data) async {
 
   if (data.host == 'reload_clicked' || data.path.contains('reload_clicked')) {
     log("onWidgetInteractivityCallback: BACKGROUND RELOAD - reload_clicked detected");
-    HomeWidget.saveWidgetData<bool>('reloading', true);
-    HomeWidget.updateWidget(name: 'HomeWidgetTornPda', iOSName: 'HomeWidgetTornPda');
-    HomeWidget.updateWidget(name: 'HomeWidgetRankedWar', iOSName: 'HomeWidgetRankedWar');
+    Future<void> reload() async {
+      HomeWidget.saveWidgetData<bool>('reloading', true);
+      await updateInstalledWidgets();
 
-    await fetchAndPersistWidgetData(trigger: 'reload_clicked');
+      await fetchAndPersistWidgetData(trigger: 'reload_clicked');
 
-    HomeWidget.saveWidgetData<bool>('reloading', false);
-    HomeWidget.updateWidget(name: 'HomeWidgetTornPda', iOSName: 'HomeWidgetTornPda');
-    HomeWidget.updateWidget(name: 'HomeWidgetRankedWar', iOSName: 'HomeWidgetRankedWar');
+      HomeWidget.saveWidgetData<bool>('reloading', false);
+      await updateInstalledWidgets();
+    }
+
+    if (Platform.isAndroid) {
+      await _runWidgetPass(const Duration(seconds: 10), reload);
+    } else {
+      await reload();
+    }
   }
 }
 
@@ -179,13 +200,14 @@ FutureOr<void> onWidgetInteractivityCallback(Uri? data) async {
 /// - Read API key from Prefs, fetch data, write shared data via HomeWidget.saveWidgetData
 /// - Update widgets after persisting data
 Future<void> fetchAndPersistWidgetData({String trigger = "app"}) async {
+  InstalledWidgetsInfo? installedWidgets;
   try {
-    final installedWidgets = await getInstalledWidgetsInfo();
+    installedWidgets = await getInstalledWidgetsInfo();
     if (!installedWidgets.anyWidgetInstalled) {
       return;
     }
 
-    final bool isPdaWidgetInstalled = installedWidgets.isPdaWidgetInstalled;
+    final bool needsUserData = installedWidgets.needsUserData;
     final bool isRankedWarWidgetInstalled = installedWidgets.isRankedWarWidgetInstalled;
 
     String apiKey = "";
@@ -216,25 +238,31 @@ Future<void> fetchAndPersistWidgetData({String trigger = "app"}) async {
         "${formatter.format(timeZoneIsLocal ? DateTime.now() : DateTime.now().toUtc())} "
             "${timeZoneIsLocal ? 'LT' : 'TCT'}");
 
-    if (isPdaWidgetInstalled && Platform.isIOS) {
+    if (needsUserData && Platform.isIOS) {
       await shareSetupWithIosWidget();
+    } else if (needsUserData) {
+      await _shareTimeSettings();
     }
 
     if (apiKey.isEmpty) {
-      if (isPdaWidgetInstalled && Platform.isAndroid) {
+      if (needsUserData && Platform.isAndroid) {
         HomeWidget.saveWidgetData<bool>('main_layout_visibility', false);
         HomeWidget.saveWidgetData<bool>('error_layout_visibility', true);
         HomeWidget.saveWidgetData<String>('error_message', "No API key found!");
+        await clearWidgetListsAndStocks();
       }
       if (isRankedWarWidgetInstalled) {
         HomeWidget.saveWidgetData<bool>('rw_widget_visibility', false);
       }
     } else {
-      if (isPdaWidgetInstalled && Platform.isAndroid) {
-        await _refreshMainPdaWidgetData(apiKey, trigger);
+      if (needsUserData && Platform.isAndroid) {
+        await _refreshMainPdaWidgetData(apiKey, trigger, installedWidgets);
+      }
+      if (Platform.isAndroid && installedWidgets.names.contains(foreignRestockWidgetName)) {
+        await refreshWidgetRestocks();
       }
       if (isRankedWarWidgetInstalled) {
-        await _refreshRankedWarWidgetData(savedUserRaw, apiKey);
+        await refreshRankedWarWidgetData(savedUserRaw, apiKey);
       }
     }
   } catch (e, t) {
@@ -242,15 +270,18 @@ Future<void> fetchAndPersistWidgetData({String trigger = "app"}) async {
     HomeWidget.saveWidgetData<bool>('reloading', false);
   }
 
-  HomeWidget.updateWidget(name: 'HomeWidgetTornPda', iOSName: 'HomeWidgetTornPda');
-  HomeWidget.updateWidget(name: 'HomeWidgetRankedWar', iOSName: 'HomeWidgetRankedWar');
+  try {
+    await updateInstalledWidgets(installedWidgets);
+  } catch (e) {
+    log("Error updating widgets: $e");
+  }
 }
 
 /// Schedules periodic background refresh according to platform.
 /// Called from:
 /// - syncBackgroundRefreshWithWidgetInstallation (when at least one widget is installed)
 /// Purpose:
-/// - Android: one periodic task; one-offs are scheduled inside the worker
+/// - Android: one periodic task as a fallback, plus the 3-minute pass chain if it is not alive
 /// - iOS: register BG task for RankedWar only if installed (system decides cadence/budget)
 Future<void> startBackgroundRefresh() async {
   final installedWidgets = await getInstalledWidgetsInfo();
@@ -260,11 +291,18 @@ Future<void> startBackgroundRefresh() async {
 
   try {
     if (Platform.isAndroid) {
-      await cancelAllWidgetBackgroundTasks();
       Workmanager().registerPeriodicTask(
         "pdaWidget_background",
         'wm_backgroundUpdate',
         constraints: _needsNetwork(),
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+      );
+      await Workmanager().registerOneOffTask(
+        _widgetPassName,
+        _widgetPassTask,
+        initialDelay: const Duration(minutes: 3),
+        constraints: _needsNetwork(),
+        existingWorkPolicy: ExistingWorkPolicy.keep,
       );
     } else if (Platform.isIOS) {
       final active = await Workmanager().printScheduledTasks();
@@ -307,20 +345,24 @@ Future<void> syncBackgroundRefreshWithWidgetInstallation() async {
   }
 
   if (installedWidgets.anyWidgetInstalled) {
-    await HomeWidget.saveWidgetData<bool>('reloading', true);
-    await HomeWidget.updateWidget(name: 'HomeWidgetTornPda', iOSName: 'HomeWidgetTornPda');
-    await HomeWidget.updateWidget(name: 'HomeWidgetRankedWar', iOSName: 'HomeWidgetRankedWar');
+    Future<void> refresh() async {
+      await HomeWidget.saveWidgetData<bool>('reloading', true);
+      await updateInstalledWidgets(installedWidgets);
 
-    await fetchAndPersistWidgetData();
+      await fetchAndPersistWidgetData();
 
-    await HomeWidget.saveWidgetData<bool>('reloading', false);
-    await HomeWidget.updateWidget(name: 'HomeWidgetTornPda', iOSName: 'HomeWidgetTornPda');
-    await HomeWidget.updateWidget(name: 'HomeWidgetRankedWar', iOSName: 'HomeWidgetRankedWar');
+      await HomeWidget.saveWidgetData<bool>('reloading', false);
+      await updateInstalledWidgets(installedWidgets);
+    }
+
+    if (Platform.isAndroid) {
+      await _runWidgetPass(const Duration(seconds: 60), refresh);
+    } else {
+      await refresh();
+    }
   } else {
     if (Platform.isIOS) await shareSetupWithIosWidget();
     await HomeWidget.saveWidgetData<bool>('reloading', false);
-    await HomeWidget.updateWidget(name: 'HomeWidgetTornPda', iOSName: 'HomeWidgetTornPda');
-    await HomeWidget.updateWidget(name: 'HomeWidgetRankedWar', iOSName: 'HomeWidgetRankedWar');
   }
 
   try {
@@ -330,188 +372,40 @@ Future<void> syncBackgroundRefreshWithWidgetInstallation() async {
 
 /// Cancels all platform-specific background tasks related to widgets.
 /// Called from:
-/// - startBackgroundRefresh (to avoid duplicates)
 /// - syncBackgroundRefreshWithWidgetInstallation (when no widgets installed)
 /// Purpose: Keep WorkManager/BG tasks clean and not duplicated.
 Future<void> cancelAllWidgetBackgroundTasks() async {
   if (Platform.isAndroid) {
     await Workmanager().cancelByUniqueName('pdaWidget_background');
-    await Workmanager().cancelByUniqueName('pdaWidget_background_3');
-    await Workmanager().cancelByUniqueName('pdaWidget_background_6');
-    await Workmanager().cancelByUniqueName('pdaWidget_background_9');
-    await Workmanager().cancelByUniqueName('pdaWidget_background_12');
+    await Workmanager().cancelByUniqueName(_widgetPassName);
   } else if (Platform.isIOS) {
     await Workmanager().cancelByUniqueName(iOSRankedWarWidgetRefreshTaskID);
   }
 }
 
-/// Fetches Ranked War data and persists it for the Ranked War widget.
-/// Called from:
-/// - fetchAndPersistWidgetData (only if the Ranked War widget is installed)
-/// Purpose: Find a relevant upcoming/active war for the user’s faction and store a compact snapshot.
-Future<void> _refreshRankedWarWidgetData(String savedUserRaw, String apiKey) async {
-  OwnProfileBasic user;
-  try {
-    user = ownProfileBasicFromJson(savedUserRaw);
-  } catch (e) {
-    user = OwnProfileBasic();
-  }
-  final dynamic warResponse = await ApiCallsV1.getAppWidgetRankedWars(forcedApiKey: apiKey);
-
-  // Get the faction ID to be used for the check
-  int? factionIdForCheck = user.faction?.factionId;
-
-  // --- DEBUG: RANKED WAR WIDGET ---
-  if (kDebugMode) {
-    factionIdForCheck = 52726;
-  }
-  // --- END DEBUG ---
-
-  bool warFound = false;
-  bool finishedWarFound = false;
-  if (warResponse is RankedWarsModel && factionIdForCheck != null) {
-    final ts = DateTime.now().millisecondsSinceEpoch;
-    RankedWar? finishedWar;
-    for (final warMap in warResponse.rankedwars!.entries) {
-      if (warMap.value.factions!.containsKey(factionIdForCheck.toString())) {
-        final war = warMap.value;
-        final warStarts = war.war!.start! * 1000;
-        final warEnds = war.war!.end! * 1000;
-
-        final bool warIsUpcoming = warStarts > ts;
-        final bool warIsActive = warStarts < ts && war.war!.end == 0;
-        final bool warIsFinished = war.war!.end != 0 && (ts - warEnds < 48 * 3600 * 1000);
-
-        WarFaction playerFaction = WarFaction();
-        WarFaction enemyFaction = WarFaction();
-        war.factions!.forEach((id, factionData) {
-          if (id == factionIdForCheck.toString()) {
-            playerFaction = factionData;
-          } else {
-            enemyFaction = factionData;
-          }
-        });
-
-        if (warIsUpcoming || warIsActive) {
-          warFound = true;
-          HomeWidget.saveWidgetData<bool>('rw_widget_visibility', true);
-
-          if (warIsUpcoming) {
-            HomeWidget.saveWidgetData<String>('rw_state', 'upcoming');
-            final timeDifference = DateTime.fromMillisecondsSinceEpoch(warStarts).difference(DateTime.now());
-            String countdown;
-            if (timeDifference.inMinutes < 15) {
-              if (Platform.isIOS) {
-                countdown = "About to start!";
-              } else {
-                countdown = "about to start!";
-              }
-            } else if (timeDifference.inMinutes < 45) {
-              if (Platform.isIOS) {
-                countdown = "Less than 1h!";
-              } else {
-                countdown = "in less than 1h!";
-              }
-            } else {
-              String twoDigits(int n) => n.toString().padLeft(2, "0");
-              if (timeDifference.inDays > 0) {
-                if (Platform.isIOS) {
-                  countdown = '${timeDifference.inDays}d ${twoDigits(timeDifference.inHours.remainder(24))}h';
-                } else {
-                  countdown = 'in ${timeDifference.inDays}d ${twoDigits(timeDifference.inHours.remainder(24))}h';
-                }
-              } else {
-                if (Platform.isIOS) {
-                  countdown = '${twoDigits(timeDifference.inHours)}h';
-                } else {
-                  countdown = 'in ${twoDigits(timeDifference.inHours)}h';
-                }
-              }
-              countdown = countdown.replaceAll("0d ", "");
-            }
-            HomeWidget.saveWidgetData<String>('rw_countdown_string', countdown);
-
-            final warStartDateTime = DateTime.fromMillisecondsSinceEpoch(warStarts);
-            final dateFormat = DateFormat('MMM d, HH:mm');
-            // Use same timezone preference as other widget times
-            bool timeZoneIsLocal = (await BackgroundPrefs().getDefaultTimeZone()) != 'torn';
-            final displayDateTime = timeZoneIsLocal ? warStartDateTime : warStartDateTime.toUtc();
-            HomeWidget.saveWidgetData<String>('rw_date_string', dateFormat.format(displayDateTime));
-
-            final bool lessThan24h = warStarts - ts < 86400000;
-            HomeWidget.saveWidgetData<bool>('rw_upcoming_soon', lessThan24h);
-
-            HomeWidget.saveWidgetData<String>('rw_player_faction_tag', user.faction!.factionTag);
-            HomeWidget.saveWidgetData<String>('rw_enemy_faction_name', enemyFaction.name);
-            HomeWidget.saveWidgetData<int>('rw_player_chain', 0);
-          } else {
-            HomeWidget.saveWidgetData<String>('rw_state', 'active');
-            HomeWidget.saveWidgetData<int>('rw_player_score', playerFaction.score);
-            HomeWidget.saveWidgetData<int>('rw_enemy_score', enemyFaction.score);
-            HomeWidget.saveWidgetData<String>('rw_player_faction_tag', user.faction!.factionTag);
-            HomeWidget.saveWidgetData<String>('rw_enemy_faction_name', enemyFaction.name);
-            HomeWidget.saveWidgetData<int>('rw_target_score', war.war!.target);
-            HomeWidget.saveWidgetData<int>('rw_player_chain', playerFaction.chain ?? 0);
-          }
-          break;
-        } else if (warIsFinished && !finishedWarFound) {
-          // Save the most recent finished war within 48h
-          finishedWar = war;
-          finishedWarFound = true;
-        }
-      }
-    }
-    if (!warFound && finishedWarFound && finishedWar != null) {
-      HomeWidget.saveWidgetData<bool>('rw_widget_visibility', true);
-      HomeWidget.saveWidgetData<String>('rw_state', 'finished');
-      WarFaction playerFaction = WarFaction();
-      WarFaction enemyFaction = WarFaction();
-      finishedWar.factions!.forEach((id, factionData) {
-        if (id == factionIdForCheck.toString()) {
-          playerFaction = factionData;
-        } else {
-          enemyFaction = factionData;
-        }
-      });
-      HomeWidget.saveWidgetData<int>('rw_player_score', playerFaction.score);
-      HomeWidget.saveWidgetData<int>('rw_enemy_score', enemyFaction.score);
-      HomeWidget.saveWidgetData<String>('rw_player_faction_tag', user.faction!.factionTag);
-      HomeWidget.saveWidgetData<String>('rw_enemy_faction_name', enemyFaction.name);
-      HomeWidget.saveWidgetData<int>('rw_target_score', finishedWar.war!.target);
-      // Winner
-      String winner = "";
-      if (playerFaction.score != null && enemyFaction.score != null) {
-        winner = playerFaction.score! > enemyFaction.score! ? playerFaction.name ?? "" : enemyFaction.name ?? "";
-      }
-      HomeWidget.saveWidgetData<String>('rw_winner', winner);
-      // End date
-      final warEndDateTime = DateTime.fromMillisecondsSinceEpoch(finishedWar.war!.end! * 1000);
-      final dateFormat = DateFormat('MMM d, HH:mm');
-      // Use same timezone preference as other widget times
-      bool timeZoneIsLocal = (await BackgroundPrefs().getDefaultTimeZone()) != 'torn';
-      final displayDateTime = timeZoneIsLocal ? warEndDateTime : warEndDateTime.toUtc();
-      HomeWidget.saveWidgetData<String>('rw_end_date_string', dateFormat.format(displayDateTime));
-    }
-  }
-  if (!warFound && !finishedWarFound) {
-    HomeWidget.saveWidgetData<bool>('rw_widget_visibility', false);
-    HomeWidget.saveWidgetData<int>('rw_player_chain', 0);
-  }
-}
-
 /// Fetches main PDA widget data and persists it for the main widget.
 /// Called from:
-/// - fetchAndPersistWidgetData (only if the main PDA widget is installed)
+/// - fetchAndPersistWidgetData (any widget reading user data)
 /// Purpose: Build status/counters/shortcuts snapshot for the main widget UI.
-Future<void> _refreshMainPdaWidgetData(String apiKey, String trigger) async {
-  var user = await ApiCallsV1.getAppWidgetInfo(forcedApiKey: apiKey, limit: 0);
+Future<void> _refreshMainPdaWidgetData(String apiKey, String trigger, InstalledWidgetsInfo installed) async {
+  // Denied keys retry on manual reload
+  final stocksDenied = await HomeWidget.getWidgetData<bool>('stocks_denied') ?? false;
+  var withStocks = installed.names.contains(stocksWidgetName) && (!stocksDenied || trigger == 'reload_clicked');
+  var user = await ApiCallsV1.getAppWidgetInfo(forcedApiKey: apiKey, limit: 0, withStocks: withStocks);
 
-  if (user is ApiError) {
-    if (user.errorId == 100) {
-      // Retry in case of timeout
-      log("Widget timed out, retrying once after 5 seconds");
-      await Future.delayed(const Duration(seconds: 5));
-    }
+  if (user is ApiError && user.errorId == 100) {
+    // Retry in case of timeout
+    log("Widget timed out, retrying once after 5 seconds");
+    await Future.delayed(const Duration(seconds: 5));
+    user = await ApiCallsV1.getAppWidgetInfo(forcedApiKey: apiKey, limit: 0, withStocks: withStocks);
+  }
+
+  if (withStocks && user is ApiError && user.errorId == 16) {
+    withStocks = false;
+    user = await ApiCallsV1.getAppWidgetInfo(forcedApiKey: apiKey, limit: 0, withStocks: false);
+    if (user is AppWidgetApiModel) HomeWidget.saveWidgetData<bool>('stocks_denied', true);
+  } else if (withStocks && user is AppWidgetApiModel) {
+    HomeWidget.saveWidgetData<bool>('stocks_denied', false);
   }
 
   if (user is AppWidgetApiModel) {
@@ -658,32 +552,7 @@ Future<void> _refreshMainPdaWidgetData(String apiKey, String trigger) async {
 
     // Chain
     int currentChain = user.chain!.current!;
-    int maxChain = 10;
-    if (currentChain >= 10 && currentChain < 25) {
-      maxChain = 25;
-    } else if (currentChain >= 25 && currentChain < 50) {
-      maxChain = 50;
-    } else if (currentChain >= 50 && currentChain < 100) {
-      maxChain = 100;
-    } else if (currentChain >= 100 && currentChain < 250) {
-      maxChain = 250;
-    } else if (currentChain >= 250 && currentChain < 500) {
-      maxChain = 500;
-    } else if (currentChain >= 500 && currentChain < 1000) {
-      maxChain = 1000;
-    } else if (currentChain >= 1000 && currentChain < 2500) {
-      maxChain = 2500;
-    } else if (currentChain >= 2500 && currentChain < 5000) {
-      maxChain = 5000;
-    } else if (currentChain >= 5000 && currentChain < 10000) {
-      maxChain = 10000;
-    } else if (currentChain >= 10000 && currentChain < 25000) {
-      maxChain = 25000;
-    } else if (currentChain >= 25000 && currentChain < 50000) {
-      maxChain = 50000;
-    } else if (currentChain >= 50000 && currentChain < 100000) {
-      maxChain = 100000;
-    }
+    int maxChain = nextChainBonus(currentChain);
 
     HomeWidget.saveWidgetData<int>('chain_current', currentChain);
     HomeWidget.saveWidgetData<int>('chain_max', maxChain);
@@ -836,6 +705,14 @@ Future<void> _refreshMainPdaWidgetData(String apiKey, String trigger) async {
     }
     // --- END DEBUG ---
 
+    final storeValues = appWidgetStoreValues(user, now: DateTime.now().millisecondsSinceEpoch ~/ 1000);
+    for (final value in storeValues.entries) {
+      HomeWidget.saveWidgetData(value.key, value.value);
+    }
+
+    await refreshWidgetLists(apiKey, installed, user);
+    if (withStocks) await refreshWidgetStocks(apiKey, user.stocks);
+
     await _persistWidgetShortcuts(
       playerId: user.playerId,
       factionId: user.faction?.factionId,
@@ -925,8 +802,8 @@ Future<void> shareSetupWithIosWidget() async {
   }
 
   await HomeWidget.saveWidgetData<String>('widget_api_key', user.userApiKey ?? "");
-  await HomeWidget.saveWidgetData<String>('widget_time_format', await BackgroundPrefs().getDefaultTimeFormat());
-  await HomeWidget.saveWidgetData<String>('widget_time_zone', await BackgroundPrefs().getDefaultTimeZone());
+  await _shareTimeSettings();
+  await shareRestocksWithIosWidget();
   await _persistWidgetShortcuts(
     playerId: user.playerId,
     factionId: user.faction?.factionId,
@@ -934,17 +811,23 @@ Future<void> shareSetupWithIosWidget() async {
   );
 }
 
+Future<void> _shareTimeSettings() async {
+  await HomeWidget.saveWidgetData<String>('widget_time_format', await BackgroundPrefs().getDefaultTimeFormat());
+  await HomeWidget.saveWidgetData<String>('widget_time_zone', await BackgroundPrefs().getDefaultTimeZone());
+}
+
 Future<void> refreshIosWidget() async {
   await shareSetupWithIosWidget();
-  if (!(await getInstalledWidgetsInfo()).isPdaWidgetInstalled) return;
+  final installedWidgets = await getInstalledWidgetsInfo();
+  if (!installedWidgets.needsUserData) return;
   await HomeWidget.saveWidgetData<bool>('widget_force_fetch', true);
-  await HomeWidget.updateWidget(iOSName: 'HomeWidgetTornPda');
+  await updateInstalledWidgets(installedWidgets);
 }
 
 Future<void> forgetIosWidgetAccount() async {
   await HomeWidget.saveWidgetData<String>('widget_api_key', "");
   await HomeWidget.saveWidgetData<int>('shortcuts_number', 0);
-  await HomeWidget.updateWidget(iOSName: 'HomeWidgetTornPda');
+  await updateInstalledWidgets();
 }
 
 Future<bool> _handleLiveActivityBackup(Map<String, dynamic>? inputData) async {

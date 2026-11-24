@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background_dark"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:paddingHorizontal="6dp"
+    android:paddingVertical="4dp">
+
+    <ImageView
+        android:layout_width="wrap_content"
+        android:layout_height="10dp"
+        android:adjustViewBounds="true"
+        android:src="@drawable/chain_mini_white" />
+
+    <TextView
+        style="@style/WidgetChainCount"
+        android:text="137" />
+
+    <ProgressBar
+        style="@style/WidgetChainBar"
+        android:max="250"
+        android:progress="137" />
+
+    <TextView
+        style="@style/WidgetChainNext"
+        android:text="Next 250" />
+
+    <TextView
+        style="@style/WidgetChainTimer"
+        android:text="04:21" />
+</LinearLayout>

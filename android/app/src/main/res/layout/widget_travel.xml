@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background_dark"
+    android:padding="6dp">
+
+    <LinearLayout
+        android:id="@+id/widget_content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="4dp">
+
+        <ImageView
+            android:id="@+id/travel_flag"
+            style="@style/WidgetTravelFlag" />
+
+        <LinearLayout style="@style/WidgetTravelText">
+
+            <TextView
+                android:id="@+id/travel_title"
+                style="@style/WidgetTravelTitle" />
+
+            <LinearLayout
+                android:id="@+id/travel_flight"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/travel_plane"
+                    style="@style/WidgetTravelPlane" />
+
+                <Chronometer
+                    android:id="@+id/travel_timer"
+                    style="@style/WidgetTravelTimer" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/travel_detail"
+                style="@style/WidgetTravelDetail" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_open_app"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:text="Open Torn PDA"
+        android:textColor="#FFFFFF"
+        android:textSize="11sp"
+        android:visibility="gone" />
+</FrameLayout>

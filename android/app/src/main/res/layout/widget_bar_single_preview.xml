@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background_dark"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:padding="4dp">
+
+    <LinearLayout style="@style/WidgetBarHeader">
+
+        <ImageView
+            style="@style/WidgetBarIcon"
+            android:src="@drawable/energy_mini" />
+
+        <TextView
+            style="@style/WidgetBarValue"
+            android:text="120/150" />
+    </LinearLayout>
+
+    <ProgressBar
+        style="@style/WidgetBarProgress"
+        android:max="150"
+        android:progress="120"
+        android:progressTint="#45C145" />
+
+    <TextView
+        style="@style/WidgetBarFull"
+        android:text="Full 14:30" />
+</LinearLayout>

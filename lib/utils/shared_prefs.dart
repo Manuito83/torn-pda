@@ -638,6 +638,7 @@ class Prefs with ChatPrefsStorage {
   final String _kAppwidgetCooldownTapOpensBrowser = "pda__appwidgetCooldownTapOpensBrowser";
   final String _kAppwidgetCooldownTapOpensBrowserDestination = "pda__appwidgetCooldownTapOpensBrowserDestination";
   final String _kAppwidgetRacingTapOpensBrowser = "pda__appwidgetRacingTapOpensBrowser";
+  final String _kAppwidgetCooldownMode = "pda__appwidgetCooldownMode";
 
   // Floating window
   final String _kPipEnabled = "pda_pipEnabled";
@@ -794,6 +795,7 @@ class Prefs with ChatPrefsStorage {
 
     await BackgroundPrefs().setDiscreetNotifications(await getDiscreetNotifications());
     await BackgroundPrefs().setDiscreetSchedule(await getDiscreetSchedule());
+    await BackgroundPrefs().setActiveRestocks(await getActiveRestocks());
 
     final activeShortcuts = await PrefsDatabase.getStringList(_kActiveShortcutsList, <String>[]);
     final existingShortcuts = await prefs.getStringList(_kActiveShortcutsList);
@@ -2385,7 +2387,8 @@ class Prefs with ChatPrefsStorage {
   }
 
   Future setActiveRestocks(String value) async {
-    return await PrefsDatabase.setString(_kActiveRestocks, value);
+    await PrefsDatabase.setString(_kActiveRestocks, value);
+    await BackgroundPrefs().setActiveRestocks(value);
   }
 
   Future<List<String>> getHiddenForeignStocks() async {
@@ -5315,6 +5318,14 @@ class Prefs with ChatPrefsStorage {
 
   Future setAppwidgetRacingTapOpensBrowser(bool value) async {
     return await PrefsDatabase.setBool(_kAppwidgetRacingTapOpensBrowser, value);
+  }
+
+  Future<String> getAppwidgetCooldownMode() async {
+    return await PrefsDatabase.getString(_kAppwidgetCooldownMode, "remaining");
+  }
+
+  Future setAppwidgetCooldownMode(String value) async {
+    return await PrefsDatabase.setString(_kAppwidgetCooldownMode, value);
   }
 
   // ---

@@ -34,24 +34,40 @@ class StockMarketUserModel {
       };
 }
 
+/// Gain of all transactions at this price
+double stockProfit(Map<String, Transaction>? transactions, double currentPrice) {
+  var profit = 0.0;
+  for (final transaction in transactions?.values ?? const <Transaction>[]) {
+    profit += (currentPrice - (transaction.boughtPrice ?? 0)) * (transaction.shares ?? 0);
+  }
+  return profit;
+}
+
 class Stock {
   Stock({
     this.stockId,
     this.totalShares,
     this.transactions,
+    this.bonus,
   });
 
   int? stockId;
   int? totalShares;
   Map<String, Transaction>? transactions;
+  StockBonus? bonus;
 
-  factory Stock.fromJson(Map<String, dynamic> json) => Stock(
-        stockId: json["stock_id"],
-        totalShares: json["total_shares"],
-        transactions: json["transactions"] == null
-            ? null
-            : Map.from(json["transactions"]).map((k, v) => MapEntry<String, Transaction>(k, Transaction.fromJson(v))),
-      );
+  factory Stock.fromJson(Map<String, dynamic> json) {
+    // Some stocks bring "dividend", others "benefit"
+    final bonus = json["dividend"] is Map ? json["dividend"] : json["benefit"];
+    return Stock(
+      stockId: json["stock_id"],
+      totalShares: json["total_shares"],
+      transactions: json["transactions"] == null
+          ? null
+          : Map.from(json["transactions"]).map((k, v) => MapEntry<String, Transaction>(k, Transaction.fromJson(v))),
+      bonus: bonus is Map ? StockBonus.fromJson(Map<String, dynamic>.from(bonus)) : null,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         "stock_id": stockId,
@@ -59,6 +75,31 @@ class Stock {
         "transactions": transactions == null
             ? null
             : Map.from(transactions!).map((k, v) => MapEntry<String, dynamic>(k, v.toJson())),
+        "benefit": bonus?.toJson(),
+      };
+}
+
+class StockBonus {
+  StockBonus({
+    this.ready = false,
+    this.progress = 0,
+    this.frequency = 0,
+  });
+
+  bool ready;
+  int progress;
+  int frequency;
+
+  factory StockBonus.fromJson(Map<String, dynamic> json) => StockBonus(
+        ready: json["ready"] == 1,
+        progress: json["progress"] ?? 0,
+        frequency: json["frequency"] ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        "ready": ready ? 1 : 0,
+        "progress": progress,
+        "frequency": frequency,
       };
 }
 

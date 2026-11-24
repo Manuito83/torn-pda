@@ -362,14 +362,12 @@ class StockMarketAlertsPageState extends State<StockMarketAlertsPage> {
 
             // Calculate gains
             int totalShares = 0;
-            double totalMoneyGain = 0;
             double totalMoneySpent = 0;
             stockOwned.transactions.forEach((key, transaction) {
               totalShares += transaction.shares is String ? int.parse(transaction.shares) : transaction.shares as int;
-              final singleGain = listedStock.currentPrice! - transaction.boughtPrice;
-              totalMoneyGain += singleGain * transaction.shares;
               totalMoneySpent += transaction.boughtPrice * transaction.shares;
             });
+            final totalMoneyGain = stockProfit(stockOwned.transactions, listedStock.currentPrice!);
 
             final averageGain = totalMoneyGain / totalShares;
             final averageBought = totalMoneySpent / totalShares;

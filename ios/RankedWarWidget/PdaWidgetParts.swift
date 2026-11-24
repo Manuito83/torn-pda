@@ -77,7 +77,7 @@ struct PdaTimerText: View {
     let seconds = max(0, Int(until.timeIntervalSince(date)))
     let digits = seconds >= 36000 ? 6 : seconds >= 3600 ? 5 : seconds >= 600 ? 4 : 3
     let colons = seconds >= 3600 ? 2 : 1
-    Text(until, style: .timer)
+    Text(timerInterval: min(date, until)...until, countsDown: true)
       .font(.system(size: size, weight: weight).monospacedDigit())
       .foregroundStyle(color)
       .lineLimit(1)
@@ -162,9 +162,7 @@ struct PdaCooldownRow: View {
 
   var body: some View {
     HStack(spacing: showsDurations ? 14 : 8) {
-      chip("drug", level: snapshot.drugLevel, end: snapshot.drugEnd)
-      chip("medical", level: snapshot.medicalLevel, end: snapshot.medicalEnd)
-      chip("booster", level: snapshot.boosterLevel, end: snapshot.boosterEnd)
+      ForEach(PdaCooldown.allCases, id: \.self) { chip($0) }
       if snapshot.racing != .none {
         Link(destination: pdaLink("racing:clicked")) {
           PdaIcon(name: snapshot.racing == .completed ? "racing_completed" : "racing_progress", size: 15)
@@ -175,11 +173,11 @@ struct PdaCooldownRow: View {
   }
 
   @ViewBuilder
-  private func chip(_ name: String, level: Int, end: Date?) -> some View {
-    if let duration = compactDuration(from: date, to: end) {
-      Link(destination: pdaLink("\(name):clicked")) {
+  private func chip(_ cooldown: PdaCooldown) -> some View {
+    if let duration = compactDuration(from: date, to: snapshot.cooldownEnd(cooldown)) {
+      Link(destination: pdaLink("\(cooldown.rawValue):clicked")) {
         HStack(spacing: 4) {
-          PdaIcon(name: "\(name)\(min(max(level, 1), 5))", size: 15)
+          PdaIcon(name: snapshot.cooldownIcon(cooldown), size: 15)
           if showsDurations {
             Text(duration)
               .font(.system(size: 11, weight: .medium).monospacedDigit())
@@ -200,7 +198,7 @@ struct PdaChainChip: View {
     Link(destination: pdaLink("chain:box:clicked")) {
       HStack(spacing: 4) {
         PdaIcon(name: "chain_mini", size: 12, template: true)
-        if snapshot.chainOnCooldown {
+        if snapshot.chainOnCooldown(at: date) {
           Text("COOLDOWN").font(.system(size: 10, weight: .semibold))
         } else {
           Text(verbatim: "\(snapshot.chainCurrent)")
@@ -230,8 +228,9 @@ struct PdaMoneyText: View {
   }
 }
 
-struct PdaFooter: View {
-  var entry: PdaEntry
+struct PdaFooter<C>: View {
+  var entry: PdaSnapshotEntry<C>
+  var showsTime = true
 
   var body: some View {
     HStack(spacing: 4) {
@@ -242,7 +241,7 @@ struct PdaFooter: View {
       }
       Button(intent: PdaRefreshIntent()) {
         HStack(spacing: 4) {
-          if let fetchedAt = entry.snapshot?.fetchedAt {
+          if showsTime, let fetchedAt = entry.snapshot?.fetchedAt {
             Text(fetchedTime(fetchedAt, entry: entry))
               .font(.system(size: 10).monospacedDigit())
               .invalidatableContent()
@@ -259,12 +258,51 @@ struct PdaFooter: View {
   }
 }
 
-func fetchedTime(_ date: Date, entry: PdaEntry) -> String {
+func fetchedTime<C>(_ date: Date, entry: PdaSnapshotEntry<C>) -> String {
+  clockTime(date, entry: entry) + (entry.tornTime ? " TCT" : " LT")
+}
+
+func clockTime<C>(_ time: Date, entry: PdaSnapshotEntry<C>) -> String {
   let formatter = DateFormatter()
   formatter.locale = Locale(identifier: "en_US_POSIX")
-  formatter.dateFormat = entry.use24h ? "HH:mm" : "hh:mm a"
   if entry.tornTime { formatter.timeZone = TimeZone(identifier: "UTC") }
-  return formatter.string(from: date) + (entry.tornTime ? " TCT" : " LT")
+  var calendar = Calendar(identifier: .gregorian)
+  calendar.timeZone = formatter.timeZone
+  let day = calendar.isDate(time, inSameDayAs: entry.date) ? "" : "EEE "
+  formatter.dateFormat = day + (entry.use24h ? "HH:mm" : "hh:mm a")
+  return formatter.string(from: time)
+}
+
+struct PdaCooldownTime<C>: View {
+  var end: Date?
+  var entry: PdaSnapshotEntry<C>
+  var size: CGFloat
+  var showsSymbol = true
+
+  var body: some View {
+    if let end, end > entry.date {
+      HStack(spacing: 3) {
+        if showsSymbol {
+          Image(systemName: entry.cooldownEndTime ? "clock" : "hourglass")
+            .font(.system(size: size * 0.8))
+            .foregroundStyle(.secondary)
+        }
+        if entry.cooldownEndTime {
+          Text(clockTime(end, entry: entry))
+            .font(.system(size: size, weight: .medium).monospacedDigit())
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+        } else {
+          PdaTimerText(until: end, date: entry.date, size: size, weight: .medium, color: .primary)
+        }
+      }
+    } else {
+      Text("Ready")
+        .font(.system(size: size, weight: .medium))
+        .foregroundStyle(PdaColors.green)
+        .lineLimit(1)
+    }
+  }
 }
 
 struct PdaMessageView: View {

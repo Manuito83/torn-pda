@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background_dark"
+    android:padding="4dp">
+
+    <LinearLayout
+        android:id="@+id/widget_content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingHorizontal="2dp">
+
+        <ImageView
+            android:id="@+id/chain_icon"
+            android:layout_width="wrap_content"
+            android:layout_height="10dp"
+            android:adjustViewBounds="true"
+            android:src="@drawable/chain_mini_white" />
+
+        <TextView
+            android:id="@+id/chain_count"
+            style="@style/WidgetChainCount" />
+
+        <ProgressBar
+            android:id="@+id/chain_bar"
+            style="@style/WidgetChainBar" />
+
+        <TextView
+            android:id="@+id/chain_next"
+            style="@style/WidgetChainNext" />
+
+        <Chronometer
+            android:id="@+id/chain_timer"
+            style="@style/WidgetChainTimer"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_open_app"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:text="Open Torn PDA"
+        android:textColor="#FFFFFF"
+        android:textSize="11sp"
+        android:visibility="gone" />
+</FrameLayout>

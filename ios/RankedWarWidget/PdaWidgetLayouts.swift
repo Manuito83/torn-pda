@@ -123,15 +123,14 @@ struct PdaLargeView: View {
 }
 
 struct PdaLockCircularView: View {
-  var entry: PdaEntry
-  var snapshot: PdaSnapshot
+  var style: PdaBarStyle
+  var date: Date
 
   var body: some View {
-    let style = snapshot.style(for: entry.configuration.lockBar)
-    Gauge(value: style.bar.fraction(at: entry.date)) {
+    Gauge(value: style.bar.fraction(at: date)) {
       Image(systemName: style.symbol)
     } currentValueLabel: {
-      Text(verbatim: "\(style.bar.value(at: entry.date))").monospacedDigit()
+      Text(verbatim: "\(style.bar.value(at: date))").monospacedDigit()
     }
     .gaugeStyle(.accessoryCircular)
     .widgetURL(pdaLink(style.action))
@@ -174,7 +173,7 @@ struct PdaLockInlineView: View {
     let energy = snapshot.energy.value(at: entry.date)
 
     if let until = status.until {
-      Text("\(status.title) \(until, style: .timer)")
+      Text("\(status.title) \(Text(timerInterval: min(entry.date, until)...until, countsDown: true))")
     } else {
       Text("\(Image(systemName: "bolt.fill")) \(String(energy))/\(String(snapshot.energy.maximum)) - \(status.title)")
     }
@@ -190,7 +189,8 @@ struct PdaBarsEntryView: View {
       switch family {
       case .systemSmall: PdaSmallView(entry: entry, snapshot: snapshot)
       case .systemMedium: PdaMediumView(entry: entry, snapshot: snapshot)
-      case .accessoryCircular: PdaLockCircularView(entry: entry, snapshot: snapshot)
+      case .accessoryCircular:
+        PdaLockCircularView(style: snapshot.style(for: entry.configuration.lockBar), date: entry.date)
       case .accessoryRectangular: PdaLockRectangularView(entry: entry, snapshot: snapshot)
       case .accessoryInline: PdaLockInlineView(entry: entry, snapshot: snapshot)
       default: PdaLargeView(entry: entry, snapshot: snapshot)
@@ -203,15 +203,9 @@ struct PdaBarsEntryView: View {
 
 struct PdaBarsWidget: Widget {
   var body: some WidgetConfiguration {
-    if #available(iOS 26.0, *) {
-      return configuration.pushHandler(PdaWidgetPushHandler.self)
-    } else {
-      return configuration
-    }
-  }
-
-  private var configuration: some WidgetConfiguration {
-    AppIntentConfiguration(kind: "HomeWidgetTornPda", intent: PdaBarsIntent.self, provider: PdaBarsProvider()) {
+    AppIntentConfiguration(
+      kind: "HomeWidgetTornPda", intent: PdaBarsIntent.self, provider: PdaIntentProvider<PdaBarsIntent>()
+    ) {
       entry in
       PdaBarsEntryView(entry: entry)
         .containerBackground(.fill.tertiary, for: .widget)
@@ -221,5 +215,6 @@ struct PdaBarsWidget: Widget {
     .supportedFamilies([
       .systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline,
     ])
+    .pdaPush()
   }
 }

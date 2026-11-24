@@ -52,12 +52,13 @@ struct PdaSnapshot: Codable {
   var life: PdaBar
   var chainCurrent: Int
   var chainTimeoutAt: Date?
-  var chainOnCooldown: Bool
+  var chainCooldownEnd: Date?
   var statusState: String
   var statusDescription: String
   var statusUntil: Date?
   var travelDestination: String
   var travelArrival: Date?
+  var travelDeparture: Date?
   var drugEnd: Date?
   var boosterEnd: Date?
   var medicalEnd: Date?
@@ -71,10 +72,127 @@ struct PdaSnapshot: Codable {
   var educationEnd: Date?
   var bankEnd: Date?
   var bankAmount: Int
+  var statusIcons: [Int]?
+  var newEventIds: [String]?
+  var events: [PdaListItem]?
+  var messages: [PdaListItem]?
+  var logs: [PdaListItem]?
+  var logsDeniedAt: Date?
+  var portfolio: PdaPortfolio?
+  var stockPrices: [String: PdaStockPrice]?
+  var stockPricesAt: Date?
+  var stocksDeniedAt: Date?
+  var restocks: [PdaRestock]?
+  var restocksWatched: [String]?
+  var restocksEtag: String?
+  var restocksFetchedAt: Date?
+  var restocksFailed: Bool?
+  var restocksSource: String?
+  var restockHistories: [String: PdaRestockHistory]?
 }
 
 enum PdaRacing: String, Codable {
   case none, inProgress, completed
+}
+
+struct PdaListItem: Codable, Identifiable {
+  var id: String
+  var time: Date
+  var text: String
+  var sender = ""
+  var unread = false
+}
+
+enum PdaListKind: String {
+  case events, messages, logs
+
+  var widgetKind: String {
+    switch self {
+    case .events: return "HomeWidgetEvents"
+    case .messages: return "HomeWidgetMessages"
+    case .logs: return "HomeWidgetLogs"
+    }
+  }
+
+  var title: String { rawValue.capitalized }
+
+  var action: String {
+    switch self {
+    case .events: return "events:clicked"
+    case .messages: return "messages:clicked"
+    case .logs: return "shortcut:https://www.torn.com/page.php?sid=log"
+    }
+  }
+
+  func items(in snapshot: PdaSnapshot) -> [PdaListItem]? {
+    switch self {
+    case .events: return snapshot.events
+    case .messages: return snapshot.messages
+    case .logs: return snapshot.logs
+    }
+  }
+}
+
+struct PdaStatusIcon {
+  var asset: String
+  var action: String? = nil
+  var end: KeyPath<PdaSnapshot, Date?>? = nil
+}
+
+// Status icons the app shows
+let pdaStatusIcons: [Int: PdaStatusIcon] = {
+  var icons = [
+    15: PdaStatusIcon(asset: "hospital", action: "hospital:status:icon:clicked", end: \.statusUntil),
+    16: PdaStatusIcon(asset: "jail", action: "jail:status:icon:clicked", end: \.statusUntil),
+    17: PdaStatusIcon(asset: "racing_progress", action: "racing:clicked"),
+    18: PdaStatusIcon(asset: "racing_completed", action: "racing:clicked"),
+    20: PdaStatusIcon(asset: "status_icon20", action: "education:clicked"),
+    29: PdaStatusIcon(asset: "status_icon29", action: "bank:clicked", end: \.bankEnd),
+    30: PdaStatusIcon(asset: "status_icon30", action: "bank:clicked"),
+  ]
+  for level in 1...5 {
+    icons[38 + level] = PdaStatusIcon(asset: "booster\(level)", action: "booster:clicked", end: \.boosterEnd)
+    icons[43 + level] = PdaStatusIcon(asset: "medical\(level)", action: "medical:clicked", end: \.medicalEnd)
+    icons[48 + level] = PdaStatusIcon(asset: "drug\(level)", action: "drug:clicked", end: \.drugEnd)
+  }
+  for id in [3, 4, 12, 13, 31, 32, 33, 37, 75, 76] + Array(57...61) + Array(63...68) + Array(78...81) + Array(83...86) {
+    icons[id] = PdaStatusIcon(asset: "status_icon\(id)")
+  }
+  return icons
+}()
+
+func parseList(_ kind: PdaListKind, from json: [String: Any], newIds: Set<String>) -> [PdaListItem]? {
+  guard let rows = json[kind == .logs ? "log" : kind.rawValue] as? [[String: Any]] else { return nil }
+  return rows.prefix(pdaListLimit).map { row in
+    let id = "\(row["id"] ?? "")"
+    let time = Date(timeIntervalSince1970: (row["timestamp"] as? NSNumber)?.doubleValue ?? 0)
+    switch kind {
+    case .events:
+      return PdaListItem(id: id, time: time, text: plainText(row["event"]), unread: newIds.contains(id))
+    case .messages:
+      let seen = row["seen"] as? Bool
+      return PdaListItem(
+        id: id, time: time, text: plainText(row["topic"]),
+        sender: plainText((row["sender"] as? [String: Any])?["name"]),
+        unread: seen.map { !$0 } ?? newIds.contains(id))
+    case .logs:
+      return PdaListItem(id: id, time: time, text: plainText((row["details"] as? [String: Any])?["title"]))
+    }
+  }
+}
+
+let pdaListLimit = 8
+
+private func plainText(_ value: Any?) -> String {
+  var text = (value as? String ?? "").replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+  for (entity, character) in [("&quot;", "\""), ("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">")] {
+    text = text.replacingOccurrences(of: entity, with: character)
+  }
+  text = text.replacing(#/&#([xX]?)([0-9a-fA-F]+);/#) { match in
+    let scalar = UInt32(match.output.2, radix: match.output.1.isEmpty ? 10 : 16).flatMap { Unicode.Scalar($0) }
+    return scalar.map { String(Character($0)) } ?? String(match.output.0)
+  }
+  return text.replacingOccurrences(of: "&amp;", with: "&").trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
 enum PdaApiError: Error {
@@ -83,11 +201,7 @@ enum PdaApiError: Error {
   case network
 }
 
-func parseSnapshot(from json: [String: Any], fetchedAt: Date) throws -> PdaSnapshot {
-  if let error = json["error"] as? [String: Any] {
-    throw PdaApiError.torn(code: (error["code"] as? NSNumber)?.intValue ?? 0, reason: error["error"] as? String ?? "")
-  }
-
+func parseSnapshot(from json: [String: Any], fetchedAt: Date) -> PdaSnapshot {
   func int(_ dict: [String: Any]?, _ key: String) -> Int {
     (dict?[key] as? NSNumber)?.intValue ?? 0
   }
@@ -127,6 +241,9 @@ func parseSnapshot(from json: [String: Any], fetchedAt: Date) throws -> PdaSnaps
   let events = json["events"] as? [String: Any] ?? [:]
 
   let unread = messages.values.filter { (($0 as? [String: Any])?["seen"] as? NSNumber)?.intValue == 0 }
+  let life = json["life"] as? [String: Any]
+  let lowLife = int(life, "current") <= int(life, "maximum") / 4
+  let statusIcons = icons.keys.compactMap { Int($0.dropFirst(4)) }.filter { $0 != 12 || lowLife }.sorted()
 
   return PdaSnapshot(
     fetchedAt: fetchedAt,
@@ -136,12 +253,13 @@ func parseSnapshot(from json: [String: Any], fetchedAt: Date) throws -> PdaSnaps
     life: bar("life"),
     chainCurrent: int(chain, "current"),
     chainTimeoutAt: after(int(chain, "timeout")),
-    chainOnCooldown: int(chain, "cooldown") > 0,
+    chainCooldownEnd: after(int(chain, "cooldown")),
     statusState: status?["state"] as? String ?? "Okay",
     statusDescription: status?["description"] as? String ?? "",
     statusUntil: epoch(int(status, "until")),
     travelDestination: travel?["destination"] as? String ?? "Torn",
     travelArrival: int(travel, "time_left") > 0 ? epoch(int(travel, "timestamp")) : nil,
+    travelDeparture: int(travel, "time_left") > 0 ? epoch(int(travel, "departed")) : nil,
     drugEnd: after(int(cooldowns, "drug")),
     boosterEnd: after(int(cooldowns, "booster")),
     medicalEnd: after(int(cooldowns, "medical")),
@@ -154,7 +272,9 @@ func parseSnapshot(from json: [String: Any], fetchedAt: Date) throws -> PdaSnaps
     racing: icons["icon17"] != nil ? .inProgress : icons["icon18"] != nil ? .completed : .none,
     educationEnd: after(int(json, "education_timeleft")),
     bankEnd: after(int(bank, "time_left")),
-    bankAmount: int(bank, "amount")
+    bankAmount: int(bank, "amount"),
+    statusIcons: statusIcons,
+    newEventIds: Array(events.keys)
   )
 }
 
@@ -205,21 +325,49 @@ extension PdaSnapshot {
     }
   }
 
+  func cooldownEnd(_ cooldown: PdaCooldown) -> Date? {
+    switch cooldown {
+    case .drug: return drugEnd
+    case .medical: return medicalEnd
+    case .booster: return boosterEnd
+    }
+  }
+
+  func cooldownIcon(_ cooldown: PdaCooldown) -> String {
+    let level: Int
+    switch cooldown {
+    case .drug: level = drugLevel
+    case .medical: level = medicalLevel
+    case .booster: level = boosterLevel
+    }
+    return "\(cooldown.rawValue)\(min(max(level, 1), 5))"
+  }
+
+  func chainOnCooldown(at date: Date) -> Bool {
+    chainCooldownEnd.map { $0 > date } ?? false
+  }
+
+  // Past 100000 the bar stays full
   var chainTier: Int {
     let tiers = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100_000]
-    return tiers.first { chainCurrent < $0 } ?? 100_000
+    return tiers.first { chainCurrent < $0 } ?? chainCurrent
   }
 
   func changeDates(until horizon: Date) -> [Date] {
     var dates = [energy, nerve, happy, life].flatMap { $0.tickDates(until: horizon) }
-    dates += [statusUntil, travelArrival, drugEnd, boosterEnd, medicalEnd, chainTimeoutAt, educationEnd, bankEnd]
+    dates += [
+      statusUntil, travelArrival, drugEnd, boosterEnd, medicalEnd, chainTimeoutAt, chainTimeoutAt.map { $0 - 60 },
+      chainCooldownEnd, educationEnd, bankEnd,
+    ]
       .compactMap { $0 }
+      .filter { $0 <= horizon }
+    dates += (restocks ?? []).flatMap { [$0.staleAt, $0.restockAt, $0.restockFrom] }.compactMap { $0 }
       .filter { $0 <= horizon }
     return Set(dates).filter { $0 > fetchedAt }.sorted()
   }
 }
 
-private func countryAsset(_ name: String) -> String {
+func countryAsset(_ name: String) -> String {
   switch name {
   case "United Kingdom": return "uk"
   case "Cayman Islands": return "cayman"
@@ -228,7 +376,7 @@ private func countryAsset(_ name: String) -> String {
   }
 }
 
-private func shortCountry(_ name: String) -> String {
+func shortCountry(_ name: String) -> String {
   switch name {
   case "Cayman Islands": return "Cayman"
   case "South Africa": return "S. Africa"
@@ -245,6 +393,15 @@ func compactDuration(from start: Date, to end: Date?) -> String? {
   if days > 0 { return "\(days)d \(hours)h" }
   if hours > 0 { return "\(hours)h \(String(format: "%02d", minutes % 60))m" }
   return "\(max(1, minutes % 60))m"
+}
+
+func compactAge(of time: Date, at date: Date) -> String {
+  let minutes = max(0, Int(date.timeIntervalSince(time)) / 60)
+  if minutes < 1 { return "now" }
+  if minutes < 60 { return "\(minutes)m" }
+  if minutes < 1440 { return "\(minutes / 60)h" }
+  if minutes < 43200 { return "\(minutes / 1440)d" }
+  return "\(minutes / 43200)mo"
 }
 
 func compactMoney(_ value: Int) -> String {

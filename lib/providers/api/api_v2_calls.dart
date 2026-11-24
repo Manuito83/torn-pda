@@ -350,6 +350,18 @@ class ApiCallsV2 {
     );
     return apiResponse is UserListResponse ? apiResponse : null;
   }
+
+  /// Widget call without Getx
+  static Future<dynamic> getAppWidgetUser_v2({required String selections, required String apiKey}) async {
+    final apiResponse = await ApiCallerController().enqueueApiCall<dynamic>(
+      apiSelection_v2: ApiSelection_v2.appWidget,
+      forcedApiKey: apiKey,
+      apiCall: (client, apiKey) {
+        return client.userGet(selections: selections, limit: 25, striptags: enums.ApiStripTags.$true);
+      },
+    );
+    return apiResponse is ApiError ? apiResponse : _deepCastJson(apiResponse);
+  }
 }
 
 /// Torn can answer a single selection with {code, error} instead of the data, and only

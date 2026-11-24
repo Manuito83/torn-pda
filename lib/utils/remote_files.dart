@@ -34,12 +34,12 @@ class RemoteFiles {
 
   final String baseUrl;
   final bool sample;
-  late final _headers = {
+  late final headers = {
     if (territoryMapHeader.isNotEmpty && '$baseUrl/'.startsWith('$territoryMapUrl/')) 'x-pda-map': territoryMapHeader,
   };
 
   Future<http.Response> get(String path, {String etag = '', Duration timeout = _timeout}) => http
-      .get(Uri.parse('$baseUrl/$path'), headers: {..._headers, if (etag.isNotEmpty) 'If-None-Match': etag})
+      .get(Uri.parse('$baseUrl/$path'), headers: {...headers, if (etag.isNotEmpty) 'If-None-Match': etag})
       .timeout(timeout);
 
   // Null bytes means 304

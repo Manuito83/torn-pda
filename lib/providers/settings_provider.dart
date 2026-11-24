@@ -26,6 +26,7 @@ import 'package:torn_pda/models/travel/stock_sources.dart';
 import 'package:torn_pda/models/webview/hcpp_decision.dart';
 import 'package:torn_pda/providers/api/api_v2_calls.dart';
 import 'package:torn_pda/providers/flights_sharing.dart';
+import 'package:torn_pda/utils/appwidget/installed_widgets_info.dart';
 import 'package:torn_pda/utils/firebase_firestore.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_bridge.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
@@ -1418,6 +1419,7 @@ class SettingsProvider extends ChangeNotifier {
     _iconsFiltered = icons;
     Prefs().setIconsFiltered(_iconsFiltered as List<String>);
     notifyListeners();
+    unawaited(syncAppWidgetSettings());
   }
 
   var _showCases = <String>[];
@@ -1761,6 +1763,15 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  var _appwidgetCooldownMode = "remaining";
+  String get appwidgetCooldownMode => _appwidgetCooldownMode;
+  set appwidgetCooldownMode(String value) {
+    _appwidgetCooldownMode = value;
+    Prefs().setAppwidgetCooldownMode(value);
+    unawaited(syncAppWidgetSettings());
+    notifyListeners();
+  }
+
   // Keys the Android widget reads
   Map<String, bool> get _appwidgetSettings => {
         'darkMode': _appwidgetDarkMode,
@@ -1772,12 +1783,16 @@ class SettingsProvider extends ChangeNotifier {
 
   /// Copies widget settings to widget storage
   Future<void> syncAppWidgetSettings() async {
-    if (!Platform.isAndroid) return;
+    if (!Platform.isAndroid && !Platform.isIOS) return;
     try {
-      for (final setting in _appwidgetSettings.entries) {
-        await HomeWidget.saveWidgetData<bool>(setting.key, setting.value);
+      await HomeWidget.saveWidgetData<String>('widget_cooldown_mode', _appwidgetCooldownMode);
+      await HomeWidget.saveWidgetData<String>('status_icons_hidden', jsonEncode(_iconsFiltered));
+      if (Platform.isAndroid) {
+        for (final setting in _appwidgetSettings.entries) {
+          await HomeWidget.saveWidgetData<bool>(setting.key, setting.value);
+        }
       }
-      await HomeWidget.updateWidget(name: 'HomeWidgetTornPda');
+      await updateInstalledWidgets();
     } catch (e) {
       log("Error syncing widget settings: $e");
     }
@@ -2287,6 +2302,7 @@ class SettingsProvider extends ChangeNotifier {
     _appwidgetCooldownTapOpenBrowser = await Prefs().getAppwidgetCooldownTapOpensBrowser();
     _appwidgetCooldownTapOpenBrowserDestination = await Prefs().getAppwidgetCooldownTapOpensBrowserDestination();
     _appwidgetRacingTapOpenBrowser = await Prefs().getAppwidgetRacingTapOpensBrowser();
+    _appwidgetCooldownMode = await Prefs().getAppwidgetCooldownMode();
 
     _pipEnabled = await Prefs().getPipEnabled();
     _pipChainButton = await Prefs().getPipChainButton();

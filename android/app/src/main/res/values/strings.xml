@@ -1,9 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="example_appwidget_description">Main status widget</string>
+    <string name="example_appwidget_description">Bars, status, cooldowns and shortcuts</string>
     <string name="home_widget_label">Main status, including shortcuts and clickable links</string>
-    <string name="ranked_war_widget_description">See upcoming, current and finished ranked wars information</string>
+    <string name="ranked_war_widget_description">Displays information about the current ranked war</string>
     <string name="ranked_war_widget_label">Ranked War</string>
+    <string name="cooldowns_widget_label">Cooldowns</string>
+    <string name="cooldowns_widget_description">Drug, medical and booster</string>
+    <string name="cooldown_single_widget_label">Cooldown</string>
+    <string name="cooldown_single_widget_description">Drug, medical or booster</string>
+    <string name="bar_single_widget_label">Bar</string>
+    <string name="bar_single_widget_description">Energy, nerve, happy or life</string>
+    <string name="travel_widget_label">Travel</string>
+    <string name="travel_widget_description">Destination, countdown and arrival time</string>
+    <string name="chain_widget_label">Chain</string>
+    <string name="chain_widget_description">Hits, timeout and next bonus</string>
+    <string name="statuses_widget_label">Statuses</string>
+    <string name="statuses_widget_description">Your active status icons</string>
+    <string name="events_widget_label">Events</string>
+    <string name="events_widget_description">Your latest events</string>
+    <string name="messages_widget_label">Messages</string>
+    <string name="messages_widget_description">Your latest messages</string>
+    <string name="logs_widget_label">Logs</string>
+    <string name="logs_widget_description">Your latest log entries</string>
+    <string name="stocks_widget_label">Stocks</string>
+    <string name="stocks_widget_description">Portfolio value, profit and bonuses</string>
+    <string name="restocks_widget_label">Foreign restocks</string>
+    <string name="restocks_widget_description">Stock of your items with restock alerts</string>
     <string name="travel_live_update_channel_name">Travel updates</string>
     <string name="travel_live_update_channel_description">Shows real-time travel countdowns on the lock screen and notification shade.</string>
     <string name="racing_live_update_channel_name">Racing updates</string>

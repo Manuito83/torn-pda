@@ -51,6 +51,7 @@ import 'package:torn_pda/utils/user_helper.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
 import 'package:torn_pda/torn-pda-native/auth/native_login_widget.dart';
 import 'package:torn_pda/torn-pda-native/stats/stats_controller.dart';
+import 'package:torn_pda/utils/appwidget/installed_widgets_info.dart';
 import 'package:torn_pda/utils/appwidget/pda_widget.dart';
 import 'package:torn_pda/utils/firebase_auth.dart';
 import 'package:torn_pda/utils/firebase_firestore.dart';
@@ -1176,11 +1177,41 @@ class SettingsPageState extends State<SettingsPage> {
       searchText: _searchText,
       child: _appWidgetCooldownTapDestinationSelector(),
     );
+    final cooldownModeRow = SearchableRow(
+      label: "Cooldowns show",
+      searchText: _searchText,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 20, right: 20),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Flexible(child: Text("Cooldowns show")),
+            DropdownButton<String>(
+              value: _settingsProvider.appwidgetCooldownMode,
+              items: const [
+                DropdownMenuItem(value: "remaining", child: Text("Time left", style: TextStyle(fontSize: 14))),
+                DropdownMenuItem(value: "endTime", child: Text("End time", style: TextStyle(fontSize: 14))),
+              ],
+              onChanged: (value) {
+                setState(() {
+                  _settingsProvider.appwidgetCooldownMode = value!;
+                });
+              },
+            ),
+          ],
+        ),
+      ),
+    );
     if (Platform.isIOS) {
-      return buildSectionWithRows(title: "HOME SCREEN WIDGET", rows: [destinationRow], searchText: _searchText);
+      return buildSectionWithRows(
+        title: "HOME SCREEN WIDGET",
+        rows: [cooldownModeRow, destinationRow],
+        searchText: _searchText,
+      );
     }
 
     List<SearchableRow> rows = [
+      cooldownModeRow,
       SearchableRow(
         label: "Dark mode",
         searchText: _searchText,
@@ -4684,7 +4715,7 @@ class SettingsPageState extends State<SettingsPage> {
 
           // Update the home widget if it's installed
           if (Platform.isAndroid) {
-            if ((await pdaWidget_numberInstalled()).isNotEmpty) {
+            if ((await getInstalledWidgetsInfo()).anyWidgetInstalled) {
               fetchAndPersistWidgetData();
             }
           } else if (Platform.isIOS) {

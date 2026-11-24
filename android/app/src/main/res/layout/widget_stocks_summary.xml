@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <LinearLayout style="@style/WidgetStocksHeader">
+
+        <ImageView style="@style/WidgetStocksHeaderIcon" />
+
+        <TextView
+            android:id="@+id/stocks_title"
+            style="@style/WidgetStocksTitle" />
+
+        <include layout="@layout/widget_reload" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/stocks_summary"
+        style="@style/WidgetStocksTotals">
+
+        <TextView
+            android:id="@+id/stocks_value"
+            style="@style/WidgetStocksTotal" />
+
+        <TextView
+            android:id="@+id/stocks_profit"
+            style="@style/WidgetStocksTotalProfit" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/stocks_bonuses"
+        style="@style/WidgetStocksHeader"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/stocks_bonuses_icon"
+            style="@style/WidgetStocksBonusesIcon" />
+
+        <TextView
+            android:id="@+id/stocks_bonuses_text"
+            style="@style/WidgetStocksBonusesText" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/stocks_notice"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="No stocks"
+        android:textColor="@color/widget_text_secondary"
+        android:textSize="12sp"
+        android:visibility="gone" />
+</LinearLayout>

@@ -641,7 +641,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       if (Platform.isAndroid || Platform.isIOS) {
         if (_debugShowAllDialogs || !await Prefs().getAppwidgetExplanationShown()) {
           final widgets = await getInstalledWidgetsInfo();
-          final bool explain = Platform.isIOS ? widgets.isPdaWidgetInstalled : widgets.anyWidgetInstalled;
+          final bool explain = Platform.isIOS ? widgets.needsUserData : widgets.anyWidgetInstalled;
           if (explain && mounted) {
             DialogQueue.enqueue(
               dialogFunction: () async {
@@ -859,7 +859,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
 
       // Refresh widget to have up to date info when we exit
       if (Platform.isIOS) refreshIosWidget();
-      if ((await getInstalledHomeWidgets()).isNotEmpty) {
+      if ((await getInstalledWidgetsInfo()).anyWidgetInstalled) {
         startBackgroundRefresh();
       }
     } else if (state == AppLifecycleState.resumed) {
@@ -958,6 +958,12 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     } else if (link.contains("pdaWidget://events:clicked")) {
       launchBrowser = true;
       browserUrl = "https://www.torn.com/events.php";
+    } else if (link.contains("pdaWidget://stocks:clicked")) {
+      launchBrowser = true;
+      browserUrl = "https://www.torn.com/page.php?sid=stocks";
+    } else if (link.contains("pdaWidget://restocks:clicked")) {
+      await _openForeignStocksPageIfNeeded();
+      return;
     } else if (link.contains("pdaWidget://shortcut:")) {
       final String shortcutUrl = link.split("pdaWidget://shortcut:")[1];
       launchBrowser = true;

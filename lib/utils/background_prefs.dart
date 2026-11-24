@@ -28,6 +28,7 @@ class BackgroundPrefs {
   static const String _kDiscreetScheduleFrom = "pda_discreetScheduleFrom";
   static const String _kDiscreetScheduleTo = "pda_discreetScheduleTo";
   static const String _kWidgetFailureReported = "pda_widgetFailureReported";
+  static const String _kActiveRestocks = "pda_activeRestocks";
 
   Future<String> getOwnDetails() async {
     final prefs = SharedPreferencesAsync();
@@ -56,6 +57,14 @@ class BackgroundPrefs {
 
   Future<void> setTornChatDmPush(bool value) async {
     await SharedPreferencesAsync().setBool(_kTornChatDmPush, value);
+  }
+
+  Future<String> getActiveRestocks() async {
+    return await SharedPreferencesAsync().getString(_kActiveRestocks) ?? "{}";
+  }
+
+  Future<void> setActiveRestocks(String value) async {
+    await SharedPreferencesAsync().setString(_kActiveRestocks, value);
   }
 
   Future<int> getWidgetFailureReported() async {

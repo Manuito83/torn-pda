@@ -1,18 +1,14 @@
 package com.manuito.tornpda;
 
-import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.net.Uri;
 import android.os.Build;
 import android.text.Html;
 import android.view.View;
 import android.widget.RemoteViews;
 import androidx.annotation.NonNull;
-import es.antonborri.home_widget.HomeWidgetBackgroundIntent;
 import es.antonborri.home_widget.HomeWidgetProvider;
 
 public class HomeWidgetRankedWar extends HomeWidgetProvider {
@@ -50,10 +46,10 @@ public class HomeWidgetRankedWar extends HomeWidgetProvider {
                 setupUpcomingWarLayout(view, prefs, isDarkMode);
                 break;
             case "active":
-                setupActiveWarLayout(view, prefs);
+                setupActiveWarLayout(view, context, prefs);
                 break;
             case "finished":
-                setupFinishedWarLayout(view, prefs, isDarkMode);
+                setupFinishedWarLayout(view, context, prefs, isDarkMode);
                 break;
             default:
                 setupNoWarLayout(view, "No ranked war data");
@@ -68,24 +64,21 @@ public class HomeWidgetRankedWar extends HomeWidgetProvider {
         boolean reloadingNow = prefs.getBoolean("reloading", false);
         view.setViewVisibility(R.id.rw_icon_reload_active, reloadingNow ? View.VISIBLE : View.GONE);
         view.setViewVisibility(R.id.rw_icon_reload, reloadingNow ? View.GONE : View.VISIBLE);
-        int reloadIconColor = isDarkMode ? Color.parseColor("#9E9E9E") : Color.parseColor("#888888");
+        int reloadIconColor = isDarkMode ? context.getColor(R.color.widget_text_secondary) : Color.parseColor("#888888");
         view.setInt(R.id.rw_icon_reload, "setColorFilter", reloadIconColor);
 
         int playerChain = prefs.getInt("rw_player_chain", 0);
         view.setTextViewText(R.id.rw_header_center_text, "CHAINING");
-        view.setTextColor(R.id.rw_header_center_text, Color.parseColor("#F44336"));
+        view.setTextColor(R.id.rw_header_center_text, context.getColor(R.color.widget_red));
         view.setInt(R.id.rw_chaining_indicator, "setBackgroundResource", R.drawable.chaining_indicator_background);
 
         view.setViewVisibility(R.id.rw_chaining_indicator, playerChain >= 10 ? View.VISIBLE : View.GONE);
     }
 
     private void setupClickListeners(RemoteViews view, Context context) {
-        PendingIntent reloadIntent = HomeWidgetBackgroundIntent.INSTANCE.getBroadcast(context, Uri.parse("pdaWidget://reload_clicked"), "Reloading...");
-        view.setOnClickPendingIntent(R.id.rw_reload_box, reloadIntent);
-        Intent openAppIntent = new Intent(context, MainActivity.class);
-        openAppIntent.setData(Uri.parse("pdaWidget://open:app"));
-        PendingIntent pendingIntent = PendingIntent.getActivity(context, 0, openAppIntent, PendingIntent.FLAG_UPDATE_CURRENT | getImmutableFlag());
-        view.setOnClickPendingIntent(R.id.rw_widget_container, pendingIntent);
+        view.setOnClickPendingIntent(R.id.rw_reload_box, WidgetCommon.reloadIntent(context));
+        view.setOnClickPendingIntent(R.id.rw_widget_container,
+                WidgetCommon.getUniquePendingIntent(context, null, "pdaWidget://open:app", 0));
     }
 
     private void setupUpcomingWarLayout(RemoteViews view, SharedPreferences prefs, boolean isDarkMode) {
@@ -112,7 +105,7 @@ public class HomeWidgetRankedWar extends HomeWidgetProvider {
         }
     }
 
-    private void setupActiveWarLayout(RemoteViews view, SharedPreferences prefs) {
+    private void setupActiveWarLayout(RemoteViews view, Context context, SharedPreferences prefs) {
         view.setViewVisibility(R.id.rw_active_layout, View.VISIBLE);
         int playerScore = prefs.getInt("rw_player_score", 0);
         int enemyScore = prefs.getInt("rw_enemy_score", 0);
@@ -129,13 +122,13 @@ public class HomeWidgetRankedWar extends HomeWidgetProvider {
         view.setTextViewText(R.id.rw_active_progress_text, String.format("%d / %d", progress, targetScore));
         view.setTextViewText(R.id.rw_active_percentage, percentageText);
         int greenColor = Color.parseColor("#4CAF50");
-        int redColor = Color.parseColor("#F44336");
+        int redColor = context.getColor(R.color.widget_red);
         view.setTextColor(R.id.rw_active_player_score, playerScore >= enemyScore ? greenColor : redColor);
         view.setTextColor(R.id.rw_active_enemy_score, enemyScore > playerScore ? greenColor : redColor);
         view.setProgressBar(R.id.rw_active_progress_bar, targetScore, progress, false);
     }
 
-    private void setupFinishedWarLayout(RemoteViews view, SharedPreferences prefs, boolean isDarkMode) {
+    private void setupFinishedWarLayout(RemoteViews view, Context context, SharedPreferences prefs, boolean isDarkMode) {
         view.setViewVisibility(R.id.rw_finished_layout, View.VISIBLE);
 
         int playerScore = prefs.getInt("rw_player_score", 0);
@@ -144,7 +137,7 @@ public class HomeWidgetRankedWar extends HomeWidgetProvider {
         String enemyName = decodeHtml(prefs.getString("rw_enemy_faction_name", ""));
         String endDate = prefs.getString("rw_end_date_string", "");
         boolean playerWon = playerScore >= enemyScore;
-        int resultColor = playerWon ? Color.parseColor("#4CAF50") : Color.parseColor("#F44336");
+        int resultColor = playerWon ? Color.parseColor("#4CAF50") : context.getColor(R.color.widget_red);
 
         String resultText = playerWon ? "Won" : "Lost";
         String finalDisplayText = resultText + " " + endDate;
@@ -177,14 +170,6 @@ public class HomeWidgetRankedWar extends HomeWidgetProvider {
     private void setupNoWarLayout(RemoteViews view, String message) {
         view.setViewVisibility(R.id.rw_no_war_layout, View.VISIBLE);
         view.setTextViewText(R.id.rw_no_war_text, message);
-    }
-
-    private int getImmutableFlag() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return PendingIntent.FLAG_IMMUTABLE;
-        } else {
-            return 0;
-        }
     }
 
     private String decodeHtml(String source) {

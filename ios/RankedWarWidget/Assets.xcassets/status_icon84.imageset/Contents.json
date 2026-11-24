@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "status_icon84.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
