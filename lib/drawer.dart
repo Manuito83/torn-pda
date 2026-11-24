@@ -30,6 +30,7 @@ import 'package:torn_chat/chat_push.dart';
 // Project imports:
 import 'package:torn_pda/main.dart';
 import 'package:torn_pda/models/app_orientations.dart';
+import 'package:torn_pda/models/appwidget/appwidget_restocks.dart';
 import 'package:torn_pda/models/chat/chat_tap_payload.dart';
 import 'package:torn_pda/models/cityshops/city_shop_item_model.dart';
 import 'package:torn_pda/models/faction/faction_attacks_model.dart';
@@ -73,6 +74,7 @@ import 'package:torn_pda/providers/periodic_execution_controller.dart';
 import 'package:torn_pda/providers/player_notes_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/stakeouts_controller.dart';
+import 'package:torn_pda/providers/restock_widget_topics_controller.dart';
 import 'package:torn_pda/providers/territory_alerts_controller.dart';
 import 'package:torn_pda/providers/flights_sharing.dart';
 import 'package:torn_pda/providers/territory_map_usage.dart';
@@ -87,6 +89,7 @@ import 'package:torn_pda/torn-pda-native/stats/stats_controller.dart';
 import 'package:torn_pda/utils/appwidget/appwidget_explanation.dart';
 import 'package:torn_pda/utils/appwidget/installed_widgets_info.dart';
 import 'package:torn_pda/utils/appwidget/pda_widget.dart';
+import 'package:torn_pda/utils/appwidget/pda_widget_restocks.dart';
 import 'package:torn_pda/utils/changelog.dart';
 import 'package:torn_pda/utils/connectivity/connectivity_handler.dart';
 import 'package:torn_pda/utils/firebase_auth.dart';
@@ -390,6 +393,10 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         });
 
         FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
+          if (isRestockWidgetMessage(message.data)) {
+            unawaited(refreshWidgetRestocksNow(notice: restockNoticeFromData(message.data)));
+            return;
+          }
           if (await showTornChatNotification(message.data, foreground: true)) return;
 
           if (message.data.isEmpty) {
@@ -425,10 +432,13 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         final territoryAlerts = context.read<TerritoryAlertsController>();
         _preferencesCompleter.future.then((_) => territoryAlerts.resubscribe());
         _preferencesCompleter.future.then((_) => _settingsProvider.resubscribeNewItemAlerts());
+        final restockWidgetTopics = context.read<RestockWidgetTopicsController>();
+        _preferencesCompleter.future.then((_) => restockWidgetTopics.reconcile(joinAll: true));
         _messaging.onTokenRefresh.listen((newToken) {
           FirestoreHelper().onMessagingTokenRefreshed(newToken);
           territoryAlerts.resubscribe();
           _settingsProvider.resubscribeNewItemAlerts();
+          restockWidgetTopics.reconcile(joinAll: true);
         });
       }
     } catch (e, stackTrace) {
@@ -868,6 +878,8 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       unawaited(retryStopSharingFlights());
       FirestoreHelper().syncDiscreetScheduleOffset();
       FirestoreHelper().reconcileMessagingToken();
+      context.read<RestockWidgetTopicsController>().reconcile();
+      unawaited(FirestoreHelper().syncRestockWidgetFlag());
 
       // Execute periodic tasks
       Get.find<PeriodicExecutionController>().checkAndExecuteTasks();

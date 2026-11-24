@@ -20,6 +20,7 @@ import 'package:torn_pda/models/firebase_user_model.dart';
 import 'package:torn_pda/models/profile/own_profile_basic.dart';
 import 'package:torn_pda/providers/api/api_v1_calls.dart';
 import 'package:torn_pda/torn-pda-native/stats/app_settings_daily.dart';
+import 'package:torn_pda/utils/appwidget/installed_widgets_info.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_bridge.dart';
 import 'package:torn_pda/utils/notification.dart';
 import 'package:torn_pda/utils/sembast_db.dart';
@@ -204,6 +205,14 @@ class FirestoreHelper {
       pending: await Prefs().getDiscreetSchedulePending(),
     );
     if (needsSync) await uploadDiscreetSchedule(schedule);
+  }
+
+  Future<void> syncRestockWidgetFlag() async {
+    if (!Platform.isIOS || !UserHelper.isApiKeyValid) return;
+    final on = (await getInstalledWidgetsInfo()).isRestockWidgetInstalled;
+    if (on == await Prefs().getRestockWidgetUploaded()) return;
+    final saved = await _updateAlertField("widget_restocks", {"widget_restocks": on ? true : FieldValue.delete()});
+    if (saved) await Prefs().setRestockWidgetUploaded(on);
   }
 
   Future<bool> subscribeToTravelNotification(bool? subscribe) {
@@ -563,6 +572,7 @@ class FirestoreHelper {
     final playerDoc = _playerDoc();
     if (playerDoc == null) return false;
 
+    var restockWidgetOn = false;
     try {
       final Map<String, dynamic> updatePayload = {
         "uid": playerDoc.id,
@@ -616,11 +626,14 @@ class FirestoreHelper {
       if (Platform.isIOS) {
         final widgetToken = await HomeWidget.getWidgetData<String>('widget_push_token') ?? "";
         updatePayload['widget_push_token'] = widgetToken.isEmpty ? FieldValue.delete() : widgetToken;
+        restockWidgetOn = (await getInstalledWidgetsInfo()).isRestockWidgetInstalled;
+        updatePayload['widget_restocks'] = restockWidgetOn ? true : FieldValue.delete();
       }
 
       if (_playerDoc()?.id != playerDoc.id) return false;
       log("Uploading data to Firestore: $updatePayload");
       await playerDoc.update(updatePayload);
+      if (Platform.isIOS) await Prefs().setRestockWidgetUploaded(restockWidgetOn);
       return true;
     } catch (error) {
       log("Error in uploadLastActiveTime: $error");

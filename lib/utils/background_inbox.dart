@@ -1,7 +1,9 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:torn_pda/models/appwidget/appwidget_restocks.dart';
 import 'package:torn_pda/torn-pda-native/stats/stats_controller.dart';
+import 'package:torn_pda/utils/appwidget/pda_widget_restocks.dart';
 import 'package:torn_pda/utils/chat_notifications.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 
@@ -23,6 +25,12 @@ Future<void> messagingBackgroundHandler(RemoteMessage message) async {
     await _handleStockAlert(data, message.notification);
   } catch (e) {
     debugPrint('FCM stock alert error: $e');
+  }
+
+  try {
+    if (isRestockWidgetMessage(data)) await refreshWidgetRestocksNow(notice: restockNoticeFromData(data));
+  } catch (e) {
+    debugPrint('FCM restock widget error: $e');
   }
 
   try {

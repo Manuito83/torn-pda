@@ -29,6 +29,7 @@ import 'package:torn_pda/providers/api/api_v1_calls.dart';
 import 'package:torn_pda/providers/foreign_stock_basket_controller.dart';
 import 'package:torn_pda/providers/foreign_stock_forecast_controller.dart';
 import 'package:torn_pda/providers/inventory_provider.dart';
+import 'package:torn_pda/providers/restock_widget_topics_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/providers/travel_clocks_controller.dart';
@@ -1602,8 +1603,9 @@ class ForeignStockPageState extends State<ForeignStockPage> {
       return;
     }
     if (remote == null) return;
-    Prefs().setActiveRestocks(json.encode(remote));
+    await Prefs().setActiveRestocks(json.encode(remote));
     if (!mounted) return;
+    context.read<RestockWidgetTopicsController>().reconcile();
     setState(() => _activeRestocks = remote);
   }
 

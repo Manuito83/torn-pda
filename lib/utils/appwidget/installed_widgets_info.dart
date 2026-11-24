@@ -33,6 +33,7 @@ class InstalledWidgetsInfo {
   InstalledWidgetsInfo({this.names = const {}});
 
   bool get isRankedWarWidgetInstalled => names.contains(rankedWarWidgetName);
+  bool get isRestockWidgetInstalled => names.contains(foreignRestockWidgetName);
   bool get anyWidgetInstalled => names.isNotEmpty;
 
   // All but Ranked War read user data

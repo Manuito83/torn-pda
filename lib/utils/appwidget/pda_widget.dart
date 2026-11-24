@@ -79,6 +79,11 @@ Future<bool> _updateWidgetsInBackgroundAndroid(String taskName, Map<String, dyna
     return await _handleLiveActivityBackup(inputData);
   }
 
+  if (taskName == restockRetryTask) {
+    await refreshWidgetRestocksNow();
+    return true;
+  }
+
   if (!(await getInstalledWidgetsInfo()).anyWidgetInstalled) {
     return true;
   }
@@ -258,7 +263,7 @@ Future<void> fetchAndPersistWidgetData({String trigger = "app"}) async {
       if (needsUserData && Platform.isAndroid) {
         await _refreshMainPdaWidgetData(apiKey, trigger, installedWidgets);
       }
-      if (Platform.isAndroid && installedWidgets.names.contains(foreignRestockWidgetName)) {
+      if (Platform.isAndroid && installedWidgets.isRestockWidgetInstalled) {
         await refreshWidgetRestocks();
       }
       if (isRankedWarWidgetInstalled) {

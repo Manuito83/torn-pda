@@ -102,4 +102,46 @@ void main() {
       expect(timed.first['restock_at'], isNull);
     });
   });
+
+  group('notice against the file', () {
+    final japan = {
+      'jap-Xanax': stock('jap', 'Xanax', 0, 1000),
+      'jap-Fan': stock('jap', 'Fan', 4, 1050),
+      'mex-Dahlia': stock('mex', 'Dahlia', 9, 2000),
+    };
+
+    test('a country read before the restock is ahead of the file', () {
+      expect(restockNoticeAhead(japan, (codeName: 'jap-Xanax', ts: 1100)), isTrue);
+    });
+
+    test('a country read at or after the restock is not', () {
+      expect(restockNoticeAhead(japan, (codeName: 'jap-Xanax', ts: 1050)), isFalse);
+      expect(restockNoticeAhead(japan, (codeName: 'mex-Dahlia', ts: 1100)), isFalse);
+    });
+
+    test('a country missing from the file is ahead of it', () {
+      expect(restockNoticeAhead(japan, (codeName: 'can-Quartz Point', ts: 1)), isTrue);
+    });
+
+    test('the ts comes as text and bad data gives no notice', () {
+      expect(restockNoticeFromData({'code_name': 'jap-Xanax', 'ts': '1100'}), (codeName: 'jap-Xanax', ts: 1100));
+      expect(restockNoticeFromData({'code_name': 'jap-Xanax'}), isNull);
+      expect(restockNoticeFromData({'ts': '1100'}), isNull);
+    });
+  });
+
+  group('server push topics', () {
+    test('names are valid for FCM and match the server', () {
+      expect(restockWidgetTopic('jap-Xanax'), 'restock.widget.jap-Xanax');
+      expect(restockWidgetTopic('mex-Jaguar Plushie'), 'restock.widget.mex-Jaguar_Plushie');
+    });
+
+    test('only the difference is joined or left', () {
+      final changes = restockTopicChanges(['a', 'b', 'c'], ['b', 'c', 'd', 'd']);
+      expect(changes.join, ['d']);
+      expect(changes.leave, ['a']);
+      expect(restockTopicChanges(['a'], const []).leave, ['a']);
+      expect(restockTopicChanges(const [], ['a']).join, ['a']);
+    });
+  });
 }

@@ -7,13 +7,15 @@ import { secretMatches } from "../shared/helpers";
 import { countsLine, mayAct, passEffects } from "../alerts/effects";
 import { sendAll } from "../territory_map/fcm";
 import { getTornItem } from "../shared/torn_api";
-import { TORN_EXTRA_SECRETS, TORN_SECRETS, tornKey } from "../shared/keys";
+import { APNS_SECRETS, TORN_EXTRA_SECRETS, TORN_SECRETS, tornKey } from "../shared/keys";
 import { stockCountryName } from "./foreign_stocks";
 import {
   InstantRestock, StockEvent, instantRestockAlert, instantRestocks, newItemMessage, readStockEvents,
 } from "./instant_restock";
+import { createRestockWidgetPusher } from "./restock_widget_push";
 
 const notifySecret = defineSecret("STOCKS_NOTIFY_SECRET");
+const pushRestockWidgets = createRestockWidgetPusher();
 // Under the Worker's 5 s
 const ITEM_TIMEOUT_MS = 3000;
 const CLAIM_MS = 2 * 60 * 1000;
@@ -28,6 +30,9 @@ const PLAYER_FIELDS = [
   "vibration",
   "discrete",
   "discreetSchedule",
+  "widget_push_token",
+  "widget_push_bad_token",
+  "widget_restocks",
 ];
 
 // One read per player following each item
@@ -113,7 +118,7 @@ export const restockNotify = onRequest(
     region: "us-east4",
     memory: "512MiB",
     timeoutSeconds: 60,
-    secrets: [notifySecret, ...TORN_SECRETS, ...TORN_EXTRA_SECRETS],
+    secrets: [notifySecret, ...TORN_SECRETS, ...TORN_EXTRA_SECRETS, ...APNS_SECRETS],
   },
   async (request, response) => {
     if (request.method !== "POST") {
@@ -138,6 +143,7 @@ export const restockNotify = onRequest(
       const followers = restocks.length > 0 ? await readFollowers(restocks) : [];
       const effects = passEffects("functions", true, true);
       let failed = 0;
+      const widgetPushes = pushRestockWidgets(restocks, followers, effects);
 
       await Promise.all(followers.map(async (subscriber) => {
         const result = instantRestockAlert(subscriber, restocks);
@@ -165,11 +171,12 @@ export const restockNotify = onRequest(
         }
       }));
       const newItems = await sendNewItems(events);
+      const widgets = await widgetPushes;
 
       const dropped = request.body.events.length - events.length;
       logger.info(`restockNotify: ${events.length} events (${dropped} dropped), ${restocks.length} restocks, ` +
         `${followers.length} read, sent ${countsLine(effects.sends)}, wrote ${countsLine(effects.writes)}, ` +
-        `${failed} failed, ${newItems} new item pushes`);
+        `${failed} failed, ${newItems} new item pushes, widgets ${widgets.topics} topics ${widgets.ios} iOS`);
       response.status(failed > 0 ? 500 : 200).json({ restocks: restocks.length, failed });
     } catch (e) {
       logger.error(`restockNotify: ${e}`);

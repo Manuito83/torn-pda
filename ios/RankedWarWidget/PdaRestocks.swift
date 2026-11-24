@@ -121,8 +121,60 @@ func gunzip(_ data: Data) -> Data? {
   return try? (Data(bytes[offset..<(bytes.count - 8)]) as NSData).decompressed(using: .zlib) as Data
 }
 
+// Mirrors newestStockFile in Dart
+func newestRestockFile(_ files: [[String: Any]?], now: Date) -> [String: Any]? {
+  // Broken items left out, as in Dart
+  func complete(_ item: [String: Any]?) -> [String: Any]? {
+    guard let item, item["id"] is Int, item["cost"] is Int, item["quantity"] is Int, item["updated"] is Int,
+      let name = item["name"] as? String, !name.isEmpty,
+      let country = item["country"] as? String, restockCountries[country.lowercased()] != nil
+    else { return nil }
+    return item
+  }
+  func valid(_ json: [String: Any]?) -> (items: [String: [String: Any]], generatedAt: Int)? {
+    guard let json, json["format"] as? Int == 1, let generatedAt = json["generated_at"] as? Int,
+      let items = json["items"] as? [String: Any],
+      now.timeIntervalSince1970 - TimeInterval(generatedAt) <= pdaRestockStaleAfter
+    else { return nil }
+    return (items.compactMapValues { complete($0 as? [String: Any]) }, generatedAt)
+  }
+  func dates(_ items: [String: [String: Any]]) -> [String: Int] {
+    var dates: [String: Int] = [:]
+    for item in items.values {
+      if let country = item["country"] as? String, let updated = item["updated"] as? Int {
+        dates[country] = max(dates[country] ?? 0, updated)
+      }
+    }
+    return dates
+  }
+  let found = files.compactMap(valid)
+  guard let base = found.first else { return nil }
+  guard found.count == 2 else { return ["format": 1, "items": base.items] }
+  let own = found[1]
+  let baseDates = dates(base.items)
+  let ownDates = dates(own.items)
+  func ownWins(_ item: [String: Any]) -> Bool {
+    guard let country = item["country"] as? String else { return false }
+    return (ownDates[country] ?? -1) > (baseDates[country] ?? -1)
+  }
+  let merged = base.items.filter { !ownWins($0.value) }.merging(own.items.filter { ownWins($0.value) }) { $1 }
+  return ["format": 1, "items": merged]
+}
+
 extension PdaWidgetStore {
-  // The CDN keeps the file a minute
+  // Nil status: no answer
+  static func fetchRestockFile(_ url: URL) async -> (status: Int?, json: [String: Any]?) {
+    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+    if let header = prefs?.string(forKey: "stock_file_header"), !header.isEmpty {
+      request.setValue(header, forHTTPHeaderField: "x-pda-map")
+    }
+    let response = try? await URLSession.shared.data(for: request)
+    let status = (response?.1 as? HTTPURLResponse)?.statusCode
+    guard status == 200, let file = response.flatMap({ gunzip($0.0) }) else { return (status, nil) }
+    return (status, try? JSONSerialization.jsonObject(with: file) as? [String: Any])
+  }
+
+  // The CDN keeps the files a minute
   static func fetchRestocks(into snapshot: inout PdaSnapshot) async {
     let watched =
       prefs?.string(forKey: "restocks_watched")?.data(using: .utf8)
@@ -138,31 +190,24 @@ extension PdaWidgetStore {
       return
     }
 
-    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-    if let header = prefs?.string(forKey: "stock_file_header"), !header.isEmpty {
-      request.setValue(header, forHTTPHeaderField: "x-pda-map")
-    }
-    if sameWatched, let etag = snapshot.restocksEtag {
-      request.setValue(etag, forHTTPHeaderField: "If-None-Match")
-    }
     snapshot.restocksFetchedAt = Date()
-    let response = try? await URLSession.shared.data(for: request)
-    let http = response?.1 as? HTTPURLResponse
-    if http?.statusCode == 304 {
-      snapshot.restocksFailed = false
-    } else if http?.statusCode == 200, let file = response.flatMap({ gunzip($0.0) }),
-      let json = try? JSONSerialization.jsonObject(with: file) as? [String: Any],
-      let restocks = parseRestocks(from: json, watched: watched)
-    {
+    let workerUrl = prefs?.string(forKey: "stock_worker_file_url").flatMap(URL.init(string:))
+    async let first = fetchRestockFile(url)
+    async let second: (status: Int?, json: [String: Any]?)? = workerUrl == nil ? nil : fetchRestockFile(workerUrl!)
+    var answers = [await first]
+    if let worker = await second { answers.append(worker) }
+    let merged = newestRestockFile(answers.map(\.json), now: Date())
+    // Down or old, not refused
+    let down = answers.allSatisfy { $0.status == nil || $0.status! >= 500 }
+    let readable = answers.contains { $0.status == 200 }
+    if let merged, let restocks = parseRestocks(from: merged, watched: watched) {
       snapshot.restocks = restocks
       snapshot.restocksWatched = watched
-      snapshot.restocksEtag = http?.value(forHTTPHeaderField: "Etag")
       snapshot.restocksSource = nil
       snapshot.restocksFailed = false
-    } else if response == nil || (http?.statusCode ?? 0) >= 500, let backup = await backupRestocks(watched: watched) {
+    } else if down || readable, let backup = await backupRestocks(watched: watched) {
       snapshot.restocks = backup.restocks
       snapshot.restocksWatched = watched
-      snapshot.restocksEtag = nil
       snapshot.restocksSource = backup.source
       snapshot.restocksFailed = false
       return

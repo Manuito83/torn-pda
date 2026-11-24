@@ -103,7 +103,7 @@ struct PdaRestocksView: View {
 
 struct PdaRestocksWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: pdaRestocksKind, provider: PdaStaticProvider(preview: { .restocksPreview })) { entry in
+    StaticConfiguration(kind: pdaRestocksKind, provider: PdaStaticProvider(preview: { .restocksPreview }, watchesRestocks: true)) { entry in
       PdaRestocksView(entry: entry)
         .containerBackground(.fill.tertiary, for: .widget)
     }

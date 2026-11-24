@@ -239,6 +239,8 @@ class Prefs with ChatPrefsStorage {
   final String _kForeignStocksFilePicked = "pda_foreignStocksFilePicked";
   final String _kForeignStocksFileDefaultDone = "pda_foreignStocksFileDefaultDone";
   final String _kActiveRestocks = "pda_activeRestocks";
+  final String _kRestockWidgetTopics = "pda_restockWidgetTopics";
+  final String _kRestockWidgetUploaded = "pda_restockWidgetUploaded";
   final String _kHiddenForeignStocks = "pda_hiddenForeignStocks";
   final String _kBlacklistedForeignStockItems = "pda_blacklistedForeignStockItems";
   final String _kCountriesAlphabeticalFilter = "pda_countriesAlphabeticalFilter";
@@ -2389,6 +2391,22 @@ class Prefs with ChatPrefsStorage {
   Future setActiveRestocks(String value) async {
     await PrefsDatabase.setString(_kActiveRestocks, value);
     await BackgroundPrefs().setActiveRestocks(value);
+  }
+
+  Future<List<String>> getRestockWidgetTopics() async {
+    return await PrefsDatabase.getStringList(_kRestockWidgetTopics, []);
+  }
+
+  Future setRestockWidgetTopics(List<String> value) async {
+    return await PrefsDatabase.setStringList(_kRestockWidgetTopics, value);
+  }
+
+  Future<bool> getRestockWidgetUploaded() async {
+    return await PrefsDatabase.getBool(_kRestockWidgetUploaded, false);
+  }
+
+  Future setRestockWidgetUploaded(bool value) async {
+    return await PrefsDatabase.setBool(_kRestockWidgetUploaded, value);
   }
 
   Future<List<String>> getHiddenForeignStocks() async {

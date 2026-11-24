@@ -23,6 +23,7 @@ import 'package:torn_pda/models/travel/stock_forecast.dart';
 import 'package:torn_pda/models/travel/travel_window.dart';
 import 'package:torn_pda/models/travel/trip_profit.dart';
 import 'package:torn_pda/providers/foreign_stock_forecast_controller.dart';
+import 'package:torn_pda/providers/restock_widget_topics_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
@@ -602,10 +603,12 @@ class ForeignStockCardState extends State<ForeignStockCard> {
   Future _addToActiveRestockAlerts() async {
     final time = DateTime.now().millisecondsSinceEpoch;
     if (widget.activeRestocks!.keys.contains(_codeName)) return;
+    final widgetTopics = context.read<RestockWidgetTopicsController>();
     final success = await FirestoreHelper().setRestockActiveAlert(_codeName, time);
     if (!success) return;
     widget.activeRestocks![_codeName] = time;
-    Prefs().setActiveRestocks(json.encode(widget.activeRestocks));
+    await Prefs().setActiveRestocks(json.encode(widget.activeRestocks));
+    widgetTopics.reconcile();
     if (mounted) setState(() {});
 
     final alertsEnabled = await Prefs().getRestocksNotificationEnabled();
@@ -625,10 +628,12 @@ class ForeignStockCardState extends State<ForeignStockCard> {
 
   // Deletes in Firestore even if missing locally
   Future _removeToActiveRestockAlerts() async {
+    final widgetTopics = context.read<RestockWidgetTopicsController>();
     final success = await FirestoreHelper().setRestockActiveAlert(_codeName, null);
     if (!success) return;
     widget.activeRestocks!.remove(_codeName);
-    Prefs().setActiveRestocks(json.encode(widget.activeRestocks));
+    await Prefs().setActiveRestocks(json.encode(widget.activeRestocks));
+    widgetTopics.reconcile();
     if (mounted) setState(() {});
   }
 

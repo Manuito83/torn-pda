@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -90,3 +91,34 @@ List<Map<String, Object>> withRestockTimes(
           },
     },
 ];
+
+// The server builds the same name
+String restockWidgetTopic(String codeName) =>
+    'restock.widget.${codeName.replaceAll(RegExp(r'[^A-Za-z0-9_.~%-]'), '_')}';
+
+bool isRestockWidgetMessage(Map<String, dynamic> data) => data['type'] == 'restock_widget';
+
+typedef RestockNotice = ({String codeName, int ts});
+
+RestockNotice? restockNoticeFromData(Map<String, dynamic> data) {
+  final ts = int.tryParse('${data['ts']}');
+  final codeName = data['code_name'];
+  return codeName is String && ts != null ? (codeName: codeName, ts: ts) : null;
+}
+
+// File older than the notice
+bool restockNoticeAhead(Map<String, ForeignStock> stocks, RestockNotice notice) {
+  final country = notice.codeName.split('-').first;
+  final dates = [
+    for (final stock in stocks.values)
+      if (stock.countryCode == country) stock.timestamp ?? 0,
+  ];
+  return dates.isEmpty || dates.reduce(max) < notice.ts;
+}
+
+// Topics to join and to leave
+({List<String> join, List<String> leave}) restockTopicChanges(Iterable<String> current, Iterable<String> wanted) {
+  final have = current.toSet();
+  final want = wanted.toSet();
+  return (join: want.difference(have).toList(), leave: have.difference(want).toList());
+}

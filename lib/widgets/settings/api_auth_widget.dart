@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_pda/models/profile/own_profile_basic.dart';
 import 'package:torn_pda/providers/inventory_provider.dart';
+import 'package:torn_pda/providers/restock_widget_topics_controller.dart';
 import 'package:torn_pda/providers/territory_alerts_controller.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
@@ -174,6 +175,7 @@ class _ApiKeySectionWidgetState extends State<ApiKeySectionWidget> {
                                     UserHelper.removeUser();
                                     context.read<InventoryProvider>().clear();
                                     context.read<TerritoryAlertsController>().forget();
+                                    context.read<RestockWidgetTopicsController>().reconcile();
                                     setState(() => _removingUser = !Platform.isWindows);
                                     widget.setStateOnParent();
                                     widget.changeUserProfile(null);

@@ -79,6 +79,7 @@ struct PdaIntentProvider<Intent: WidgetConfigurationIntent>: AppIntentTimelinePr
 
 struct PdaStaticProvider: TimelineProvider {
   var preview: () -> PdaSnapshot = { .preview }
+  var watchesRestocks = false
 
   func placeholder(in context: Context) -> PdaSnapshotEntry<Void> {
     PdaWidgetStore.previewEntry(snapshot: preview(), configuration: ())
@@ -91,14 +92,14 @@ struct PdaStaticProvider: TimelineProvider {
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<PdaSnapshotEntry<Void>>) -> Void) {
-    Task { completion(await PdaWidgetStore.timeline(configuration: ())) }
+    Task { completion(await PdaWidgetStore.timeline(configuration: (), watchesRestocks: watchesRestocks)) }
   }
 }
 
 enum PdaWidgetStore {
   static var prefs: UserDefaults? { UserDefaults(suiteName: pdaAppGroup) }
 
-  static func timeline<C>(configuration: C) async -> Timeline<PdaSnapshotEntry<C>> {
+  static func timeline<C>(configuration: C, watchesRestocks: Bool = false) async -> Timeline<PdaSnapshotEntry<C>> {
     let now = Date()
     let (snapshot, failure) = await latestSnapshot(now: now)
     let horizon = now + 4 * 3600
@@ -109,7 +110,16 @@ enum PdaWidgetStore {
       next.date = date
       return next
     }
-    return Timeline(entries: entries, policy: .after(now + 15 * 60))
+    var reloadAt = now + 15 * 60
+    if watchesRestocks {
+      // Early reload may have read old file
+      let due = prefs?.object(forKey: "restocks_reload_due") as? Date
+      if let due, now < due - 60, snapshot?.restocks?.contains(where: { $0.quantity == 0 }) == true {
+        reloadAt = now + 90
+      }
+      prefs?.set(reloadAt, forKey: "restocks_reload_due")
+    }
+    return Timeline(entries: entries, policy: .after(reloadAt))
   }
 
   static func entry<C>(at date: Date, snapshot: PdaSnapshot?, error: String?, configuration: C)
@@ -306,7 +316,6 @@ enum PdaWidgetStore {
     if withRestocks {
       snapshot.restocks = previous?.restocks
       snapshot.restocksWatched = previous?.restocksWatched
-      snapshot.restocksEtag = previous?.restocksEtag
       snapshot.restocksFetchedAt = previous?.restocksFetchedAt
       snapshot.restocksFailed = previous?.restocksFailed
       snapshot.restocksSource = previous?.restocksSource

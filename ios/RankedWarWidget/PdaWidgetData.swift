@@ -84,7 +84,6 @@ struct PdaSnapshot: Codable {
   var stocksDeniedAt: Date?
   var restocks: [PdaRestock]?
   var restocksWatched: [String]?
-  var restocksEtag: String?
   var restocksFetchedAt: Date?
   var restocksFailed: Bool?
   var restocksSource: String?
