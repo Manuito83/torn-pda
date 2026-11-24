@@ -17,6 +17,10 @@ public class HomeWidgetRankedWar extends HomeWidgetProvider {
     public void onUpdate(@NonNull Context context, @NonNull AppWidgetManager appWidgetManager, int[] appWidgetIds, @NonNull SharedPreferences widgetData) {
         for (int widgetId : appWidgetIds) {
             try {
+                if (WidgetCommon.isPaused(widgetData)) {
+                    appWidgetManager.updateAppWidget(widgetId, WidgetCommon.pausedViews(context, widgetData));
+                    continue;
+                }
                 boolean isDarkMode = widgetData.getBoolean("darkMode", false);
                 int layoutId = isDarkMode ? R.layout.ranked_war_layout_large_dark : R.layout.ranked_war_layout_large;
                 RemoteViews view = new RemoteViews(context.getPackageName(), layoutId);

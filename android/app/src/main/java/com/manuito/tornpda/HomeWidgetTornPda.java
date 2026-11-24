@@ -45,6 +45,11 @@ public class HomeWidgetTornPda extends HomeWidgetProvider {
      * @param prefs            SharedPreferences containing user preferences.
      */
     private void createRemoteViews(Context context, AppWidgetManager appWidgetManager, int appWidgetId, SharedPreferences prefs) {
+        if (WidgetCommon.isPaused(prefs)) {
+            appWidgetManager.updateAppWidget(appWidgetId, WidgetCommon.pausedViews(context, prefs));
+            return;
+        }
+
         boolean dark = prefs.getBoolean("darkMode", false);
         boolean oneRowNoShortcuts = prefs.getBoolean("removeShortcutsOneRowLayout", false);
 

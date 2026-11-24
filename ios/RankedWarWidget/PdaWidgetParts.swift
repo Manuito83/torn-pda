@@ -20,6 +20,18 @@ func pdaLink(_ action: String) -> URL {
   return components.url!
 }
 
+func pdaLocalReloadKey(_ widgetKind: String) -> String {
+  "widget_local_reload_\(widgetKind)"
+}
+
+func pdaReloadLocally(_ widgetKind: String, update: (UserDefaults) -> Void) {
+  if let prefs = UserDefaults(suiteName: pdaAppGroup) {
+    update(prefs)
+    prefs.set(Date(), forKey: pdaLocalReloadKey(widgetKind))
+  }
+  WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
+}
+
 struct PdaIcon: View {
   var name: String
   var size: CGFloat
@@ -344,11 +356,40 @@ struct PdaCooldownTime<C>: View {
   }
 }
 
+// Same in Dart and WidgetCommon.java
+let pdaPauseAfter: TimeInterval = 10 * 24 * 60 * 60
+
+struct PdaPausedView: View {
+  var body: some View {
+    Text("Open Torn PDA to resume")
+      .font(.system(size: 12))
+      .minimumScaleFactor(0.7)
+      .multilineTextAlignment(.center)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .widgetURL(pdaLink("open:app"))
+  }
+}
+
 struct PdaMessageView: View {
   var message: String
   var isError: Bool
+  var paused = false
+
+  init<C>(entry: PdaSnapshotEntry<C>) {
+    message = entry.error ?? "Loading..."
+    isError = entry.error != nil
+    paused = entry.paused
+  }
 
   var body: some View {
+    if paused {
+      PdaPausedView()
+    } else {
+      content
+    }
+  }
+
+  private var content: some View {
     VStack(spacing: 8) {
       if isError {
         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)

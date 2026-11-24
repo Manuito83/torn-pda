@@ -92,6 +92,7 @@ import 'package:torn_pda/utils/appwidget/appwidget_explanation.dart';
 import 'package:torn_pda/utils/appwidget/installed_widgets_info.dart';
 import 'package:torn_pda/utils/appwidget/pda_widget.dart';
 import 'package:torn_pda/utils/appwidget/pda_widget_restocks.dart';
+import 'package:torn_pda/utils/appwidget/widgets_last_open.dart';
 import 'package:torn_pda/utils/changelog.dart';
 import 'package:torn_pda/utils/connectivity/connectivity_handler.dart';
 import 'package:torn_pda/utils/firebase_auth.dart';
@@ -877,6 +878,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         startBackgroundRefresh();
       }
     } else if (state == AppLifecycleState.resumed) {
+      unawaited(registerAppOpenForWidgets());
       // Update Firebase active parameter
       _updateLastActiveTime();
       unawaited(retryStopSharingFlights());
@@ -2613,6 +2615,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     // since some people might leave the app opened for weeks in the background)
     // Completer to ensure that we have a valid UID and avoid any race condition!!
     if (!Platform.isWindows) {
+      unawaited(registerAppOpenForWidgets());
       FirestoreHelper().uidCompleter.future.whenComplete(() {
         _updateLastActiveTime();
         FirestoreHelper().syncDiscreetScheduleOffset();

@@ -23,6 +23,7 @@ import 'package:torn_pda/utils/appwidget/installed_widgets_info.dart';
 import 'package:torn_pda/utils/appwidget/pda_widget_lists_stocks.dart';
 import 'package:torn_pda/utils/appwidget/pda_widget_ranked_war.dart';
 import 'package:torn_pda/utils/appwidget/pda_widget_restocks.dart';
+import 'package:torn_pda/utils/appwidget/widgets_last_open.dart';
 import 'package:torn_pda/utils/background_prefs.dart';
 import 'package:torn_pda/utils/country_check.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_bridge.dart';
@@ -84,7 +85,14 @@ Future<bool> _updateWidgetsInBackgroundAndroid(String taskName, Map<String, dyna
     return true;
   }
 
-  if (!(await getInstalledWidgetsInfo()).anyWidgetInstalled) {
+  final installed = await getInstalledWidgetsInfo();
+  if (!installed.anyWidgetInstalled) {
+    return true;
+  }
+
+  // Paused: show the common screen, stop the chain
+  if (await widgetsArePaused()) {
+    await updateInstalledWidgets(installed);
     return true;
   }
 
@@ -154,7 +162,7 @@ Future<bool> _updateWidgetsInBackgroundIOS(String taskName, Map<String, dynamic>
   String timeString = "${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}";
   log("iOS Widget BGProcessingTask update @$timeString - Task: $taskName");
 
-  if (!(await getInstalledWidgetsInfo()).anyWidgetInstalled) {
+  if (!(await getInstalledWidgetsInfo()).anyWidgetInstalled || await widgetsArePaused()) {
     return true;
   }
 
@@ -176,6 +184,10 @@ FutureOr<void> onWidgetInteractivityCallback(Uri? data) async {
   if (data == null) return;
 
   if (data.host == 'reload_clicked' || data.path.contains('reload_clicked')) {
+    if (await widgetsArePaused()) {
+      await updateInstalledWidgets();
+      return;
+    }
     log("onWidgetInteractivityCallback: BACKGROUND RELOAD - reload_clicked detected");
     Future<void> reload() async {
       HomeWidget.saveWidgetData<bool>('reloading', true);

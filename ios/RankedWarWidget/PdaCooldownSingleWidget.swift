@@ -38,7 +38,7 @@ struct PdaCooldownSingleView: View {
         .widgetURL(pdaLink("\(cooldown.rawValue):clicked"))
       }
     } else {
-      PdaMessageView(message: entry.error ?? "Loading...", isError: entry.error != nil)
+      PdaMessageView(entry: entry)
     }
   }
 }

@@ -12,6 +12,7 @@ import 'package:torn_pda/models/travel/stock_forecast.dart';
 import 'package:torn_pda/models/travel/stock_history_file.dart';
 import 'package:torn_pda/models/travel/stock_sources.dart';
 import 'package:torn_pda/utils/appwidget/installed_widgets_info.dart';
+import 'package:torn_pda/utils/appwidget/widgets_last_open.dart';
 import 'package:torn_pda/utils/background_prefs.dart';
 import 'package:torn_pda/utils/remote_files.dart';
 import 'package:workmanager/workmanager.dart';
@@ -40,6 +41,7 @@ const _restockRetryDelay = Duration(seconds: 70);
 
 Future<void> refreshWidgetRestocksNow({RestockNotice? notice}) async {
   if (!(await getInstalledWidgetsInfo()).isRestockWidgetInstalled || !await _hasSavedApiKey()) return;
+  if (await widgetsArePaused()) return;
   final ahead = await refreshWidgetRestocks(notice: notice);
   await updateInstalledWidgets(InstalledWidgetsInfo(names: {foreignRestockWidgetName}));
   if (!ahead) return;

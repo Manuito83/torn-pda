@@ -50,4 +50,5 @@
     <string name="racing_live_update_status_waiting">Race queue</string>
     <string name="racing_live_update_status_racing">On track</string>
     <string name="racing_live_update_status_finished">Completed</string>
+    <string name="widget_paused">Open Torn PDA to resume</string>
 </resources>

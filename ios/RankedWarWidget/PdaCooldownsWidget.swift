@@ -49,7 +49,7 @@ struct PdaCooldownsView: View {
         .widgetURL(pdaLink("open:app"))
       }
     } else {
-      PdaMessageView(message: entry.error ?? "Loading...", isError: entry.error != nil)
+      PdaMessageView(entry: entry)
     }
   }
 }

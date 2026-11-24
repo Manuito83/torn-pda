@@ -40,7 +40,7 @@ struct PdaStatusesView: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       .widgetURL(pdaLink("open:app"))
     } else {
-      PdaMessageView(message: entry.error ?? "Loading...", isError: entry.error != nil)
+      PdaMessageView(entry: entry)
     }
   }
 

@@ -15,6 +15,7 @@ import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/userscripts_provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
 import 'package:torn_pda/utils/appwidget/pda_widget_restocks.dart';
+import 'package:torn_pda/utils/appwidget/widgets_last_open.dart';
 import 'package:torn_pda/utils/http_overrides.dart';
 import 'package:torn_pda/utils/js_snippets/remote_snippets.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
@@ -35,6 +36,10 @@ const remoteConfigDefaults = <String, dynamic>{
   "basket_ready_icon_enabled": false,
   "yata_upload_enabled": true,
   "prometheus_upload_enabled": true,
+
+  // Home screen widgets
+  // False: widgets never cut after 10 days without opening the app
+  "widgets_pause_enabled": true,
 
   // Browser
   "use_browser_cache": "user", // user, on, off
@@ -136,6 +141,11 @@ void applyRemoteConfig(
   settings.basketReadyIconEnabledRemoteConfig = remoteConfig.getBool("basket_ready_icon_enabled");
   settings.yataUploadEnabledRemoteConfig = remoteConfig.getBool("yata_upload_enabled");
   settings.prometheusUploadEnabledRemoteConfig = remoteConfig.getBool("prometheus_upload_enabled");
+
+  // Home screen widgets
+  if (Platform.isAndroid || Platform.isIOS) {
+    unawaited(applyWidgetsPauseSwitch(remoteConfig.getBool("widgets_pause_enabled")));
+  }
 
   // Browser
   settings.webviewCacheEnabledRemoteConfig = remoteConfig.getString("use_browser_cache");

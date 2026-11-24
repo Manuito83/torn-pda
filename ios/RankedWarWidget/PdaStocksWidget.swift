@@ -39,7 +39,7 @@ struct PdaStocksView: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       .widgetURL(pdaLink("stocks:clicked"))
     } else {
-      PdaMessageView(message: entry.error ?? "Loading...", isError: entry.error != nil)
+      PdaMessageView(entry: entry)
     }
   }
 
@@ -166,16 +166,18 @@ struct PdaStocksModeIntent: AppIntent {
   static let isDiscoverable = false
 
   func perform() async throws -> some IntentResult {
-    let prefs = UserDefaults(suiteName: pdaAppGroup)
-    prefs?.set(prefs?.bool(forKey: "stocks_day_mode") != true, forKey: "stocks_day_mode")
-    WidgetCenter.shared.reloadTimelines(ofKind: pdaStocksKind)
+    pdaReloadLocally(pdaStocksKind) { prefs in
+      prefs.set(!prefs.bool(forKey: "stocks_day_mode"), forKey: "stocks_day_mode")
+    }
     return .result()
   }
 }
 
 struct PdaStocksWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: pdaStocksKind, provider: PdaStaticProvider(preview: { .stocksPreview })) { entry in
+    StaticConfiguration(
+      kind: pdaStocksKind, provider: PdaStaticProvider(kind: pdaStocksKind, preview: { .stocksPreview })
+    ) { entry in
       PdaStocksView(entry: entry)
         .containerBackground(.fill.tertiary, for: .widget)
     }

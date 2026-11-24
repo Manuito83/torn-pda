@@ -102,7 +102,7 @@ struct PdaListItem: Codable, Identifiable {
   var unread = false
 }
 
-enum PdaListKind: String {
+enum PdaListKind: String, CaseIterable {
   case events, messages, logs
 
   var widgetKind: String {
@@ -112,6 +112,8 @@ enum PdaListKind: String {
     case .logs: return "HomeWidgetLogs"
     }
   }
+
+  var pageKey: String { "list_page_\(rawValue)" }
 
   var title: String { rawValue.capitalized }
 
@@ -185,7 +187,7 @@ func parseList(_ kind: PdaListKind, from json: [String: Any], newIds: Set<String
   }
 }
 
-let pdaListLimit = 8
+let pdaListLimit = 25
 
 private func plainText(_ value: Any?) -> String {
   var text = (value as? String ?? "").replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)

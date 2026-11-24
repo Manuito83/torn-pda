@@ -84,7 +84,7 @@ struct PdaChainView: View {
         .widgetURL(pdaLink("chain:box:clicked"))
       }
     } else {
-      PdaMessageView(message: entry.error ?? "Loading...", isError: entry.error != nil)
+      PdaMessageView(entry: entry)
     }
   }
 }

@@ -87,7 +87,7 @@ struct PdaTravelView: View {
       .overlay(alignment: .topTrailing) { PdaFooter(entry: entry, showsTime: family == .systemMedium) }
       .widgetURL(pdaLink("blue:status:clicked"))
     } else {
-      PdaMessageView(message: entry.error ?? "Loading...", isError: entry.error != nil)
+      PdaMessageView(entry: entry)
     }
   }
 }

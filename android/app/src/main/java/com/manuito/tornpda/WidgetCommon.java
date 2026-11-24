@@ -25,6 +25,9 @@ final class WidgetCommon {
 
     static final String PREFS = "HomeWidgetPreferences";
     static final String CHOICE_PREFIX = "widget_choice_";
+    // Same as widgetsPauseAfter in Dart
+    private static final long PAUSE_AFTER_SECONDS = 10L * 24 * 60 * 60;
+
     private WidgetCommon() {
     }
 
@@ -40,12 +43,32 @@ final class WidgetCommon {
         return context.getColor(dark ? R.color.widget_text_secondary : R.color.widget_text_secondary_light);
     }
 
+    // No recorded open counts as open, switch off never pauses
+    static boolean isPaused(SharedPreferences prefs) {
+        if (prefs.getBoolean("widgets_pause_off", false)) return false;
+        long lastOpen = readTime(prefs, "app_last_open");
+        return lastOpen > 0 && nowSeconds() - lastOpen > PAUSE_AFTER_SECONDS;
+    }
+
+    static RemoteViews pausedViews(Context context, SharedPreferences prefs) {
+        RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_paused);
+        boolean dark = isDark(prefs);
+        view.setInt(R.id.widget_root, "setBackgroundResource",
+                dark ? R.drawable.widget_background_dark : R.drawable.widget_background_light);
+        view.setTextColor(R.id.widget_open_app, textColor(context, dark));
+        view.setOnClickPendingIntent(R.id.widget_open_app,
+                getUniquePendingIntent(context, "OpenApp", "pdaWidget://open:app", 0));
+        return view;
+    }
+
     // Background, and Open app until data
     static boolean setupFrame(RemoteViews view, Context context, SharedPreferences prefs, boolean dark) {
         view.setInt(R.id.widget_root, "setBackgroundResource",
                 dark ? R.drawable.widget_background_dark : R.drawable.widget_background_light);
         view.setTextColor(R.id.widget_open_app, textColor(context, dark));
-        boolean hasData = prefs.getBoolean("background_active", false);
+        boolean paused = isPaused(prefs);
+        if (paused) view.setTextViewText(R.id.widget_open_app, context.getString(R.string.widget_paused));
+        boolean hasData = !paused && prefs.getBoolean("background_active", false);
         view.setViewVisibility(R.id.widget_content, hasData ? View.VISIBLE : View.GONE);
         view.setViewVisibility(R.id.widget_open_app, hasData ? View.GONE : View.VISIBLE);
         view.setOnClickPendingIntent(R.id.widget_open_app,

@@ -196,7 +196,7 @@ struct PdaBarsEntryView: View {
       default: PdaLargeView(entry: entry, snapshot: snapshot)
       }
     } else {
-      PdaMessageView(message: entry.error ?? "Loading...", isError: entry.error != nil)
+      PdaMessageView(entry: entry)
     }
   }
 }

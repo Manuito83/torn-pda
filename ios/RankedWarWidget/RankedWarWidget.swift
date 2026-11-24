@@ -124,7 +124,9 @@ struct RankedWarWidgetEntryView: View {
     let darkMode = entry.darkMode || colorScheme == .dark
     let primaryTextColor = darkMode ? Color.white : Color.black
 
-    if !entry.widgetVisible {
+    if PdaWidgetStore.isPaused(at: entry.date) {
+      PdaPausedView()
+    } else if !entry.widgetVisible {
       NoWarView(
         message: "No ranked war data", lastUpdated: entry.lastUpdated, reloading: entry.reloading,
         darkMode: darkMode,

@@ -47,7 +47,7 @@ struct PdaBarSingleView: View {
         .widgetURL(pdaLink(style.action))
       }
     } else {
-      PdaMessageView(message: entry.error ?? "Loading...", isError: entry.error != nil)
+      PdaMessageView(entry: entry)
     }
   }
 }
