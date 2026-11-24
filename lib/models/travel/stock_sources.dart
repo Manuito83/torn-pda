@@ -1,6 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:torn_pda/models/travel/foreign_stock_in.dart';
 import 'package:torn_pda/models/travel/stock_file.dart';
 
@@ -52,9 +56,31 @@ ForeignStockInModel? stockSourceModel(
   return model;
 }
 
+bool stockSourceUnreachable(Object? error) =>
+    error is TimeoutException ||
+    error is SocketException ||
+    error is HandshakeException ||
+    error is http.ClientException;
+
+enum StockFreshness { fresh, aging, old }
+
+StockFreshness stockFreshness(Duration age) {
+  if (age < const Duration(minutes: 30)) return StockFreshness.fresh;
+  if (age < const Duration(hours: 2)) return StockFreshness.aging;
+  return StockFreshness.old;
+}
+
+String stockAgeText(Duration age) {
+  if (age.inMinutes < 1) return 'now';
+  if (age.inMinutes < 60) return '${age.inMinutes} min';
+  if (age.inHours == 1) return '1 hour';
+  if (age.inHours < 24) return '${age.inHours} hours';
+  if (age.inDays == 1) return '1 day';
+  return '${age.inDays} days';
+}
+
 // Items without id, cost or date dropped
-ForeignStockInModel stockDatabaseModel(Map<String, dynamic> tornPDAData, {required DateTime now}) {
-  final nowSeconds = now.millisecondsSinceEpoch ~/ 1000;
+ForeignStockInModel stockDatabaseModel(Map<String, dynamic> tornPDAData) {
   final stocks = <ForeignStock>[];
   tornPDAData.forEach((key, value) {
     if (value case {'id': final int id, 'cost': final int cost, 'lastUpdated': final int lastUpdated}) {
@@ -69,9 +95,5 @@ ForeignStockInModel stockDatabaseModel(Map<String, dynamic> tornPDAData, {requir
       );
     }
   });
-  final countries = stockModel(stocks).countries!;
-  for (final details in countries.values) {
-    details.update = nowSeconds;
-  }
-  return ForeignStockInModel(countries: countries, timestamp: nowSeconds);
+  return stockModel(stocks)..timestamp = stocks.fold<int>(0, (newest, stock) => max(newest, stock.timestamp!));
 }

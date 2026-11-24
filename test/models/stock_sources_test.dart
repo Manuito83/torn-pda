@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:torn_pda/models/travel/stock_file.dart';
 import 'package:torn_pda/models/travel/stock_sources.dart';
+import 'package:torn_pda/utils/remote_files.dart';
 
 import 'stock_documents.dart';
 
@@ -95,14 +99,57 @@ void main() {
       'b': {'country': 'Japan', 'name': 'Sake', 'id': 294, 'cost': 1000, 'lastUpdated': 1795854100},
       'c': {'country': 'Japan', 'name': 'Old', 'quantity': 5, 'id': 1, 'cost': 1},
       'd': {'country': 'Japan', 'name': '', 'quantity': 5, 'id': 2, 'cost': 1, 'lastUpdated': 1795854100},
-    }, now: _generated);
+    });
 
-    expect(model.timestamp, stockFileDate);
+    expect(model.timestamp, 1795854100);
     expect(model.countries!.keys, ['jap']);
-    expect(model.countries!['jap']!.update, stockFileDate);
+    expect(model.countries!['jap']!.update, 1795854100);
     expect(model.countries!['jap']!.stocks!.map((s) => (s.name, s.quantity, s.timestamp)), [
       ('Xanax', 120, 1795854000),
       ('Sake', 0, 1795854100),
     ]);
+  });
+
+  test('a source is unreachable on timeout, socket, TLS or client errors', () {
+    final cases = <(Object?, bool)>[
+      (TimeoutException('slow'), true),
+      (const SocketException('reset'), true),
+      (const HandshakeException('tls'), true),
+      (http.ClientException('closed'), true),
+      (const HttpStatusException(503), false),
+      (const FormatException('broken file'), false),
+      (null, false),
+    ];
+    for (final (error, unreachable) in cases) {
+      expect(stockSourceUnreachable(error), unreachable);
+    }
+  });
+
+  test('freshness changes at 30 minutes and 2 hours', () {
+    final cases = [
+      (const Duration(minutes: 29, seconds: 59), StockFreshness.fresh),
+      (const Duration(minutes: 30), StockFreshness.aging),
+      (const Duration(hours: 1, minutes: 59), StockFreshness.aging),
+      (const Duration(hours: 2), StockFreshness.old),
+      (const Duration(days: 3), StockFreshness.old),
+    ];
+    for (final (age, freshness) in cases) {
+      expect(stockFreshness(age), freshness);
+    }
+  });
+
+  test('age reads in the biggest unit', () {
+    final cases = [
+      (const Duration(seconds: 59), 'now'),
+      (const Duration(minutes: 1), '1 min'),
+      (const Duration(minutes: 59, seconds: 59), '59 min'),
+      (const Duration(hours: 1), '1 hour'),
+      (const Duration(hours: 23, minutes: 59), '23 hours'),
+      (const Duration(days: 1), '1 day'),
+      (const Duration(days: 4), '4 days'),
+    ];
+    for (final (age, text) in cases) {
+      expect(stockAgeText(age), text);
+    }
   });
 }

@@ -20,6 +20,7 @@ import 'package:torn_pda/models/profile/own_profile_model.dart';
 // Project imports:
 import 'package:torn_pda/models/travel/foreign_stock_in.dart';
 import 'package:torn_pda/models/travel/stock_forecast.dart';
+import 'package:torn_pda/models/travel/stock_sources.dart';
 import 'package:torn_pda/models/travel/travel_window.dart';
 import 'package:torn_pda/models/travel/trip_profit.dart';
 import 'package:torn_pda/providers/foreign_stock_forecast_controller.dart';
@@ -1018,83 +1019,43 @@ class ForeignStockCardState extends State<ForeignStockCard> {
     final timeDifference = DateTime.now().difference(inputTime);
 
     // Format time string using helper method
-    final timeString = _formatTimeDifference(timeDifference);
+    final timeString = stockAgeText(timeDifference);
 
-    Color color;
-    IconData icon = Icons.satellite_alt_outlined;
-    bool isCached = false;
-
-    // Check if data is from cache (Torn PDA Database)
-    if (widget.isDataFromCache) {
-      color = _themeProvider.getTextColor(Colors.red);
-      icon = MdiIcons.database;
-      isCached = true;
-    } else if (timeDifference.inMinutes < 1) {
-      color = _themeProvider.getTextColor(Colors.green);
-    } else if (timeDifference.inMinutes >= 1 && timeDifference.inMinutes < 30) {
-      color = _themeProvider.getTextColor(Colors.green);
-    } else if (timeDifference.inMinutes >= 30 && timeDifference.inHours < 1) {
-      color = _themeProvider.getTextColor(Colors.orange);
-    } else if (timeDifference.inHours >= 1 && timeDifference.inDays < 1) {
-      color = _themeProvider.getTextColor(timeDifference.inHours == 1 ? Colors.orange : Colors.red);
-    } else {
-      color = _themeProvider.getTextColor(Colors.red);
-    }
+    final color = _themeProvider.getTextColor(switch (stockFreshness(timeDifference)) {
+      StockFreshness.fresh => Colors.green,
+      StockFreshness.aging => Colors.orange,
+      StockFreshness.old => Colors.red,
+    });
 
     return GestureDetector(
       onTap: () {
-        if (isCached) {
-          // Simple info for cached data
-          BotToast.showText(
-            text: "Main providers cannot be reached!"
-                "\n\nThis is cached data ${timeString == 'now' ? 'updated seconds now' : 'last updated $timeString ago'}\n\n"
-                "IMPORTANT: quantity and restock information might have changed since then!",
-            textStyle: const TextStyle(
-              fontSize: 14,
-            ),
-            contentColor: Colors.orange.shade600,
-            duration: const Duration(seconds: 5),
-            contentPadding: const EdgeInsets.all(12),
-          );
-        } else {
-          // Show normal update info
-          BotToast.showText(
-            text:
-                "${widget.providerName ?? 'Live'} data recorded ${timeString == 'now' ? 'seconds ago' : '$timeString ago'}",
-            textStyle: const TextStyle(
-              fontSize: 14,
-              color: Colors.white,
-            ),
-            contentColor: Colors.blue.shade800,
-            duration: const Duration(seconds: 3),
-            contentPadding: const EdgeInsets.all(12),
-          );
-        }
+        BotToast.showText(
+          text:
+              "${widget.providerName ?? 'Live'} data recorded ${timeString == 'now' ? 'seconds ago' : '$timeString ago'}",
+          textStyle: const TextStyle(
+            fontSize: 14,
+            color: Colors.white,
+          ),
+          contentColor: Colors.blue.shade800,
+          duration: const Duration(seconds: 3),
+          contentPadding: const EdgeInsets.all(12),
+        );
       },
-      child: Container(
-        decoration: isCached
-            ? BoxDecoration(
-                border: Border.all(color: Colors.red, width: 1.5),
-                borderRadius: BorderRadius.circular(4),
-              )
-            : null,
-        padding: isCached ? const EdgeInsets.symmetric(horizontal: 4, vertical: 2) : null,
-        child: Row(
-          children: <Widget>[
-            Icon(
-              icon,
-              size: 14,
-              color: color,
+      child: Row(
+        children: <Widget>[
+          Icon(
+            widget.isDataFromCache ? MdiIcons.database : Icons.satellite_alt_outlined,
+            size: 14,
+            color: color,
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 5),
+            child: Text(
+              timeString,
+              style: TextStyle(color: color),
             ),
-            Padding(
-              padding: const EdgeInsets.only(left: 5),
-              child: Text(
-                timeString,
-                style: TextStyle(color: color),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -2032,27 +1993,6 @@ class ForeignStockCardState extends State<ForeignStockCard> {
     await Future.delayed(const Duration(seconds: 20));
     if (mounted) {
       widget.requestMoneyRefresh();
-    }
-  }
-
-  /// Helper method to format time difference consistently
-  String _formatTimeDifference(Duration timeDifference) {
-    if (timeDifference.inMinutes < 1) {
-      return 'now';
-    } else if (timeDifference.inMinutes == 1 && timeDifference.inHours < 1) {
-      return '1 min';
-    } else if (timeDifference.inMinutes > 1 && timeDifference.inMinutes < 60) {
-      return '${timeDifference.inMinutes} min';
-    } else if (timeDifference.inHours == 1 && timeDifference.inDays < 1) {
-      return '1 hour';
-    } else if (timeDifference.inHours > 1 && timeDifference.inDays < 1) {
-      return '${timeDifference.inHours} hours';
-    } else if (timeDifference.inDays == 1) {
-      return '1 day';
-    } else if (timeDifference.inDays > 1) {
-      return '${timeDifference.inDays} days';
-    } else {
-      return 'cached';
     }
   }
 }

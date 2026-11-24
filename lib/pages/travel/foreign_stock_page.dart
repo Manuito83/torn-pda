@@ -153,6 +153,8 @@ class ForeignStockPageState extends State<ForeignStockPage> {
   Future? _apiCalled;
   late final Future _prefsRestored;
   bool _apiSuccess = false;
+  int _loadId = 0;
+  int _finishedLoad = 0;
   StockSource? _source;
   final _files = RemoteFiles();
   late final _stockFiles = StockFileCache(_files);
@@ -269,7 +271,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     _settingsProvider = Provider.of<SettingsProvider>(context, listen: false);
     _inventoryProvider = Provider.of<InventoryProvider>(context, listen: false);
     _inventoryProvider.addListener(_onInventoryChanged);
-    _apiCalled = _fetchApiInformation();
+    _apiCalled = _fetchApiInformation(++_loadId);
     _prefsRestored = _restoreSharedPreferences();
     _prefsRestored.then((_) => _loadOcClock());
     _basket.load();
@@ -307,12 +309,13 @@ class ForeignStockPageState extends State<ForeignStockPage> {
         child: FutureBuilder(
           future: _apiCalled,
           builder: (BuildContext context, AsyncSnapshot<dynamic> snapshot) {
-            if (snapshot.connectionState == ConnectionState.done) {
-              if (_apiSuccess) {
-                return Stack(
-                  children: [
-                    // Main list
-                    RefreshIndicator(
+            final done = snapshot.connectionState == ConnectionState.done;
+            final hasData = done && _apiSuccess;
+            return Stack(
+              children: [
+                if (hasData)
+                  Positioned.fill(
+                    child: RefreshIndicator(
                       onRefresh: _onRefresh,
                       child: Builder(
                         builder: (context) {
@@ -327,89 +330,106 @@ class ForeignStockPageState extends State<ForeignStockPage> {
                         },
                       ),
                     ),
-                    if (_sheetOpen)
-                      Positioned.fill(child: _buildOptionsSheet())
-                    else
-                      Positioned(
-                        right: 35,
-                        bottom: 25,
-                        child: FloatingActionButton(
-                          tooltip: "Options",
-                          elevation: 4,
-                          backgroundColor: Colors.orange,
-                          onPressed: () => setState(() => _sheetOpen = true),
-                          child: const Icon(Icons.tune),
-                        ),
+                  )
+                else if (done && _finishedLoad == _loadId)
+                  Positioned.fill(child: _buildFailedBody())
+                else
+                  const Positioned.fill(
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[Text('Fetching data...'), SizedBox(height: 30), CircularProgressIndicator()],
                       ),
-                    Positioned.fill(
-                      child: BasketPanel(
-                        open: _basketOpen,
+                    ),
+                  ),
+                if (_sheetOpen)
+                  Positioned.fill(child: _buildOptionsSheet())
+                else
+                  Positioned(
+                    right: 35,
+                    bottom: 25,
+                    child: FloatingActionButton(
+                      tooltip: "Options",
+                      elevation: 4,
+                      backgroundColor: Colors.orange,
+                      onPressed: () => setState(() => _sheetOpen = true),
+                      child: const Icon(Icons.tune),
+                    ),
+                  ),
+                if (hasData)
+                  Positioned.fill(
+                    child: BasketPanel(
+                      open: _basketOpen,
+                      onClose: () => setState(() => _basketOpen = false),
+                      color: _themeProvider!.secondBackground,
+                      child: BasketContent(
+                        basket: _basket,
+                        forecasts: _stockForecast,
+                        clocks: _clocks,
+                        stocksModel: _stocksModel,
+                        items: _allTornItems,
+                        profile: _profile,
                         onClose: () => setState(() => _basketOpen = false),
-                        color: _themeProvider!.secondBackground,
-                        child: BasketContent(
-                          basket: _basket,
-                          forecasts: _stockForecast,
-                          clocks: _clocks,
-                          stocksModel: _stocksModel,
-                          items: _allTornItems,
-                          profile: _profile,
-                          onClose: () => setState(() => _basketOpen = false),
-                        ),
                       ),
                     ),
-                  ],
-                );
-              } else {
-                // Error case handling
-                final errorTiles = <Widget>[];
-                errorTiles.add(
-                  Center(
-                    child: Column(
-                      children: [
-                        Image.asset('images/icons/airplane.png', height: 100),
-                        const SizedBox(height: 15),
-                        const Text(
-                          'OOPS!',
-                          style: TextStyle(color: Colors.red, fontSize: 20, fontWeight: FontWeight.bold),
-                        ),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 30, vertical: 20),
-                          child: Text(
-                            'There was an error getting the information, please '
-                            'try again later or pull to refresh!',
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
-                );
-
-                return RefreshIndicator(
-                  onRefresh: _onRefresh,
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: [
-                      SizedBox(
-                        height: MediaQuery.sizeOf(context).height / 2,
-                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: errorTiles),
-                      ),
-                    ],
-                  ),
-                );
-              }
-            } else {
-              // Loading case
-              return const Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[Text('Fetching data...'), SizedBox(height: 30), CircularProgressIndicator()],
-                ),
-              );
-            }
+              ],
+            );
           },
         ),
       ),
     );
+  }
+
+  Widget _buildFailedBody() {
+    return RefreshIndicator(
+      onRefresh: _onRefresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(
+            height: MediaQuery.sizeOf(context).height / 2,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Image.asset('images/icons/airplane.png', height: 100),
+                const SizedBox(height: 15),
+                const Text(
+                  'OOPS!',
+                  style: TextStyle(color: Colors.red, fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 30, vertical: 20),
+                  child: Text('There was an error getting the information, please try again later or pull to refresh!'),
+                ),
+                ElevatedButton(onPressed: _reload, child: const Text('Retry')),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _reload() {
+    final load = _fetchApiInformation(++_loadId);
+    setState(() {
+      _basketOpen = false;
+      _stocksModel = ForeignStockInModel();
+      _filteredStocksCards.clear();
+      _stockCategories = null;
+      _apiCalled = load;
+    });
+  }
+
+  void _onSourceChanged(StockSource source) {
+    _settingsProvider!.foreignStocksSource = source;
+    final loading = _finishedLoad != _loadId;
+    if (loading || !_apiSuccess || _isDataFromCache) {
+      _reload();
+    } else {
+      setState(() {});
+    }
   }
 
   void _goBack(bool flag, bool shortTap) {
@@ -566,7 +586,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
         if (_sortsByInventory(choice.type)) _requestInventory();
         _sortStocks(choice);
       },
-      lastUpdate: _timeStampToString(_stocksModel.timestamp!),
+      lastUpdate: _stocksModel.timestamp == null ? 'unknown' : _timeStampToString(_stocksModel.timestamp!),
       provider: _providerName,
       displaySwitches: [
         (
@@ -607,7 +627,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
         ),
       ],
       sources: _sources,
-      onSourceChanged: (source) => setState(() => _settingsProvider!.foreignStocksSource = source),
+      onSourceChanged: _onSourceChanged,
       hiddenStocks: _hiddenStocks,
       blacklistedItems: {
         for (final id in _blacklistedItemIds) id: _allTornItems?.items?[id.toString()]?.name ?? 'Item #$id',
@@ -744,7 +764,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     timeZoneSetting: _settingsProvider!.currentTimeZone,
   ).formatHour!;
 
-  String? get _providerName => _source?.label;
+  String? get _providerName => _isDataFromCache ? 'Torn PDA backup' : _source?.label;
 
   TravelTicket? get _askedFlightTicket => flightTicketToAsk(
     state: _profile?.status?.state,
@@ -959,11 +979,11 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     _filterAndSortTopLists();
   }
 
-  Future<void> _fetchApiInformation() async {
+  Future<void> _fetchApiInformation(int load) async {
     try {
       // Get all APIs with fallback system
-      var apiReturn = await fetchApiProviders();
-      if (!apiReturn.providersSuccess) {
+      var apiReturn = await fetchApiProviders(load);
+      if (load != _loadId || !apiReturn.providersSuccess) {
         return;
       } else {
         // Show success message for debugging if needed
@@ -975,7 +995,8 @@ class ForeignStockPageState extends State<ForeignStockPage> {
         );
       }
 
-      await Future.wait<void>([tornItems(), profileMisc()]);
+      await Future.wait<void>([tornItems(load), profileMisc(load)]);
+      if (load != _loadId) return;
 
       if (_isDataFromCache && !_apiSuccess) {
         // Allow rendering with cached data
@@ -988,6 +1009,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
       }
 
       await _inventoryProvider.restored;
+      if (load != _loadId) return;
 
       _stocksModel.countries!.forEach((countryKey, countryDetails) {
         for (final stock in countryDetails.stocks!) {
@@ -1028,17 +1050,22 @@ class ForeignStockPageState extends State<ForeignStockPage> {
 
       unawaited(_loadInventory());
     } catch (e, t) {
-      _apiSuccess = false;
+      if (load == _loadId) _apiSuccess = false;
 
       logToUser("YATA debug catch: $e, $t", duration: 4);
+    } finally {
+      if (load == _loadId) _finishedLoad = load;
     }
   }
 
   /// Get data from external API providers (YATA/Prometheus)
-  Future<({bool apiSuccess, String apiMessage})> _getFromSource(StockSource source) async {
+  Future<({ForeignStockInModel? model, String message, bool unreachable})> _getFromSource(
+    StockSource source, {
+    required bool first,
+  }) async {
     if (kDebugMode && kForceStockSourceFailures.contains(source)) {
       log("🚨 DEBUG MODE: Forcing timeout for ${source.label} to test fallback");
-      return (apiSuccess: false, apiMessage: "DEBUG: Forced timeout for testing fallback");
+      return (model: null, message: "DEBUG: Forced timeout for testing fallback", unreachable: true);
     }
 
     final provider = source.name;
@@ -1064,11 +1091,8 @@ class ForeignStockPageState extends State<ForeignStockPage> {
           body = response.bodyBytes;
         }
         final model = stockSourceModel(source, body, workerFile: workerFile, now: DateTime.now());
-        if (model == null) return (apiSuccess: false, apiMessage: "Outdated or empty");
-        _stocksModel = model;
-        _stockCategories = null;
-        _source = source;
-        return (apiSuccess: true, apiMessage: "");
+        if (model == null) return (model: null, message: "Outdated or empty", unreachable: false);
+        return (model: model, message: "", unreachable: false);
       } on HttpStatusException catch (e) {
         lastError = "Status code ${e.status}";
         status = e.status;
@@ -1082,33 +1106,29 @@ class ForeignStockPageState extends State<ForeignStockPage> {
       } catch (e) {
         lastError = e.toString();
         failure = e;
+        if (first && stockSourceUnreachable(e)) break;
       }
       if (attempt == 0) await Future.delayed(const Duration(seconds: 2));
     }
 
     unawaited(UsageCounters.apiError(provider, failure, status: failure == null ? status : null));
     logToUser("Provider: $provider, Error: $lastError");
-    return (apiSuccess: false, apiMessage: lastError);
+    return (model: null, message: lastError, unreachable: stockSourceUnreachable(failure));
   }
 
   /// Get data from Torn PDA backup (Firebase fallback)
-  Future<({bool apiSuccess, String apiMessage})> _getFromTornPDADatabase() async {
+  Future<({ForeignStockInModel? model, String message})> _getFromTornPDADatabase() async {
     try {
       final tornPDAData = await FirebaseRtdbHelper().getTornPDAStocksData();
-      if (tornPDAData != null && tornPDAData.isNotEmpty) {
-        // Convert Torn PDA backup format to expected model
-        _stocksModel = stockDatabaseModel(tornPDAData, now: DateTime.now());
-        _stockCategories = null;
-
-        if (_stocksModel.countries != null && _stocksModel.countries!.isNotEmpty) {
-          return (apiSuccess: true, apiMessage: "Valid cached data retrieved from Torn PDA backup");
-        } else {
-          return (apiSuccess: false, apiMessage: "Torn PDA backup contains no valid stock data");
-        }
+      if (tornPDAData == null || tornPDAData.isEmpty) {
+        return (model: null, message: "No data available in Torn PDA backup");
       }
-      return (apiSuccess: false, apiMessage: "No data available in Torn PDA backup");
+
+      final model = stockDatabaseModel(tornPDAData);
+      if (model.countries!.isEmpty) return (model: null, message: "Torn PDA backup contains no valid stock data");
+      return (model: model, message: "");
     } catch (e) {
-      return (apiSuccess: false, apiMessage: "Torn PDA backup error: $e");
+      return (model: null, message: "Torn PDA backup error: $e");
     }
   }
 
@@ -1123,148 +1143,72 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     );
   }
 
-  /// Show cached data notification
-  void _showCachedDataNotification() {
-    BotToast.showCustomText(
-      duration: const Duration(seconds: 15),
-      onlyOne: true,
-      clickClose: false,
-      crossPage: false,
-      animationDuration: const Duration(milliseconds: 300),
-      animationReverseDuration: const Duration(milliseconds: 300),
-      toastBuilder: (_) => Align(
-        alignment: Alignment.center,
-        child: Card(
-          margin: const EdgeInsets.all(20),
-          color: Colors.orange.shade600,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.warning_amber_outlined, size: 24),
-                    SizedBox(width: 10),
-                    Text('SHOWING CACHED DATA', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  ],
-                ),
-                const SizedBox(height: 15),
-                const Text(
-                  'Main providers could not be reached. Showing cached data from Torn PDA backup.\n\n'
-                  '⚠️ Stock quantities may be outdated\n'
-                  '⚠️ Restock information (charts, flight suggestions) may be incorrect\n\n'
-                  'Please refresh to get live data when APIs are available again.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 14),
-                ),
-                const SizedBox(height: 15),
-                ElevatedButton.icon(
-                  onPressed: () => BotToast.cleanAll(),
-                  icon: const Icon(Icons.close, size: 18, color: Colors.black),
-                  label: const Text('Got it', style: TextStyle(color: Colors.black)),
-                  style: ElevatedButton.styleFrom(foregroundColor: Colors.orange.shade600),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Show all sources failed dialog
-  void _showAllSourcesFailedDialog() {
-    BotToast.showCustomText(
-      duration: const Duration(seconds: 8),
-      onlyOne: true,
-      clickClose: false,
-      crossPage: false,
-      animationDuration: const Duration(milliseconds: 300),
-      animationReverseDuration: const Duration(milliseconds: 300),
-      toastBuilder: (_) => Align(
-        alignment: Alignment.center,
-        child: Card(
-          margin: const EdgeInsets.all(20),
-          color: Colors.orange.shade600,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.error_outline, size: 24),
-                    SizedBox(width: 10),
-                    Text('ALL SOURCES UNAVAILABLE', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  ],
-                ),
-                const SizedBox(height: 15),
-                const Text(
-                  'All data sources (YATA, Prometheus, and Torn PDA backup) are currently unavailable.\n\nPlease try again later.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 14),
-                ),
-                const SizedBox(height: 15),
-                ElevatedButton.icon(
-                  onPressed: () => BotToast.cleanAll(),
-                  icon: const Icon(Icons.close, size: 18, color: Colors.black),
-                  label: const Text('Got it', style: TextStyle(color: Colors.black)),
-                  style: ElevatedButton.styleFrom(foregroundColor: Colors.orange.shade600),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+  void _showBackupNotification(int updated) {
+    final difference = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(updated * 1000));
+    final age = stockAgeText(difference);
+    final color = switch (stockFreshness(difference)) {
+      StockFreshness.fresh => Colors.blue.shade800,
+      StockFreshness.aging => Colors.orange.shade800,
+      StockFreshness.old => Colors.red.shade800,
+    };
+    BotToast.showText(
+      text: "Torn PDA backup, updated ${age == 'now' ? 'seconds' : age} ago",
+      textStyle: const TextStyle(fontSize: 14, color: Colors.white),
+      contentColor: color,
+      duration: const Duration(seconds: 4),
+      contentPadding: const EdgeInsets.all(10),
     );
   }
 
   /// Try providers with fallback system
   Future<({bool providersSuccess, String providersMessage})> _tryProvidersWithFallback(
     List<StockSource> sources,
+    int load,
   ) async {
+    const superseded = (providersSuccess: false, providersMessage: "Superseded by a newer load");
     final primary = sources.firstWhere((source) => source.url != null);
     final errors = <String>[];
     for (final source in sources) {
-      final result = await _getFromSource(source);
-      if (result.apiSuccess) {
+      final first = source == sources.first;
+      final result = await _getFromSource(source, first: first);
+      if (load != _loadId) return superseded;
+      if (result.model case final model?) {
+        _stocksModel = model;
+        _stockCategories = null;
+        _source = source;
         _apiSuccess = true;
         final label = source.label.toUpperCase();
         if (source.url != null && source != primary) {
           _showBackupProviderNotification(primary.label.toUpperCase(), label);
         }
-        final backup = source == sources.first ? "" : " (${sources.first.label} backup)";
+        final backup = first ? "" : " (${sources.first.label} backup)";
         return (providersSuccess: true, providersMessage: "Live data from $label API$backup");
       }
-      errors.add("${source.label.toUpperCase()}: ${result.apiMessage}");
+      errors.add("${source.label.toUpperCase()}: ${result.message}");
+      if (first && result.unreachable) break;
     }
 
     // Try Torn PDA backup as final fallback
     final tornPDAResult = await _getFromTornPDADatabase();
-    if (tornPDAResult.apiSuccess) {
+    if (load != _loadId) return superseded;
+    if (tornPDAResult.model case final model?) {
+      _stocksModel = model;
+      _stockCategories = null;
       _apiSuccess = true;
-      _isDataFromCache = true; // MARK AS CACHED - data comes from Firebase
-      _showCachedDataNotification();
+      _isDataFromCache = true;
+      _showBackupNotification(model.timestamp!);
       return (providersSuccess: true, providersMessage: "Cached data from Torn PDA backup");
     }
 
-    // All three sources failed
-    _showAllSourcesFailedDialog();
-    return (
-      providersSuccess: false,
-      providersMessage: [...errors, "Torn PDA DB: ${tornPDAResult.apiMessage}"].join("\n"),
-    );
+    return (providersSuccess: false, providersMessage: [...errors, "Torn PDA DB: ${tornPDAResult.message}"].join("\n"));
   }
 
-  Future<({bool providersSuccess, String providersMessage})> fetchApiProviders() async {
+  Future<({bool providersSuccess, String providersMessage})> fetchApiProviders(int load) async {
     _apiSuccess = false;
     _source = null;
     _isDataFromCache = false;
 
-    return await _tryProvidersWithFallback(_sources);
+    return await _tryProvidersWithFallback(_sources, load);
   }
 
   List<StockSource> get _sources => stockSources(
@@ -1273,7 +1217,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     preferred: _settingsProvider!.foreignStocksDataProvider,
   );
 
-  Future tornItems() async {
+  Future tornItems(int load) async {
     dynamic itemsResponse = await ApiCallsV1.getItems();
 
     String error = "";
@@ -1294,7 +1238,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     }
 
     if (itemsResponse is ApiError) {
-      _apiSuccess = false;
+      if (load == _loadId) _apiSuccess = false;
       if (itemsResponse.errorReason.isNotEmpty) {
         BotToast.showText(
           text: "Torn API response with error: $error",
@@ -1366,7 +1310,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     });
   }
 
-  Future profileMisc() async {
+  Future profileMisc(int load) async {
     dynamic profileResponse = await ApiCallsV1.getOwnProfileExtended(limit: 3);
 
     String error = "";
@@ -1387,7 +1331,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     }
 
     if (profileResponse is ApiError) {
-      _apiSuccess = false;
+      if (load == _loadId) _apiSuccess = false;
       if (profileResponse.errorReason.isNotEmpty) {
         BotToast.showText(
           text: "Torn API response with error: $error",
@@ -1454,7 +1398,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     }
 
     final countryMap = <String, CountryDetails>{};
-    _stocksModel.countries!.forEach((countryKey, countryDetails) {
+    _stocksModel.countries?.forEach((countryKey, countryDetails) {
       final stockList = CountryDetails()..stocks = <ForeignStock>[];
       stockList.update = countryDetails.update;
 
@@ -1499,7 +1443,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
         }
       });
 
-      _sortStocks(_currentSort);
+      if (_currentSort != null) _sortStocks(_currentSort);
     });
   }
 
@@ -1552,7 +1496,6 @@ class ForeignStockPageState extends State<ForeignStockPage> {
       }
     });
   }
-
 
   Future _restoreSharedPreferences() async {
     final flagStrings = await Prefs().getStockCountryFilter();
@@ -1722,7 +1665,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
 
   Future<void> _onRefresh() async {
     setState(() => _basketOpen = false);
-    await _fetchApiInformation();
+    await _fetchApiInformation(++_loadId);
     if (mounted) setState(() {});
   }
 
