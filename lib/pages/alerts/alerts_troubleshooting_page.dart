@@ -16,6 +16,7 @@ import 'package:torn_pda/utils/live_activities/racing_live_activity_background.d
 import 'package:torn_pda/utils/live_activities/racing_live_activity_parser.dart';
 import 'package:torn_pda/utils/live_activities/live_update_models.dart';
 import 'package:torn_pda/utils/user_helper.dart';
+import 'package:torn_pda/widgets/alerts/chat_push_register_row.dart';
 import 'package:torn_pda/widgets/alerts/notifications_off_banner.dart';
 
 enum _MockLiveUpdateDirection {
@@ -254,7 +255,7 @@ class _AlertsTroubleshootingPageState extends State<AlertsTroubleshootingPage> {
   Widget _buildAutomaticNotificationsContent() {
     return SingleChildScrollView(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 40.0),
+        padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 40.0 + MediaQuery.paddingOf(context).bottom),
         child: _buildAutomaticNotificationsContentInner(),
       ),
     );
@@ -381,6 +382,10 @@ class _AlertsTroubleshootingPageState extends State<AlertsTroubleshootingPage> {
           "whatever option you like in the cloud (you can do this in Settings).",
           style: TextStyle(fontSize: 14),
         ),
+        if (Platform.isAndroid || Platform.isIOS) ...[
+          const SizedBox(height: 24),
+          const ChatPushRegisterRow(),
+        ],
       ],
     );
   }
@@ -388,7 +393,7 @@ class _AlertsTroubleshootingPageState extends State<AlertsTroubleshootingPage> {
   Widget _buildLiveUpdatesContent() {
     return SingleChildScrollView(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 40.0),
+        padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 40.0 + MediaQuery.paddingOf(context).bottom),
         child: _buildLiveUpdatesContentInner(),
       ),
     );
