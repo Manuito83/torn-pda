@@ -37,7 +37,7 @@ function setup() {
   const t = {
     puts: [] as string[], sends: [] as admin.messaging.Message[][], failWrite: false, failKey: "",
     // R2 latency, moves the clock
-    putMs: 0, ms: 0,
+    putMs: 0, ms: 0, weatherDown: false,
   };
   const store = (control: Control): Store => ({
     async read() {
@@ -68,6 +68,10 @@ function setup() {
       return { successCount: messages.length, failureCount: 0, responses: [] };
     },
     clockMs: clock(now),
+    weather: (async () => {
+      if (t.weatherDown) throw new Error("timed out");
+      return new Response("[]");
+    }) as unknown as typeof fetch,
   } as TickDeps));
   return { t, tick, saved: () => saved };
 }
@@ -80,8 +84,22 @@ test("tick: the first saves without publishing, the second publishes under shado
   await s.tick(NOW + 120, WARS);
   assert.deepEqual(s.t.puts, ["shadow/state.json.gz", "shadow/heartbeat.json", "shadow/changes/2026-11-04.json.gz",
     "shadow/changes/2026-11-05.json.gz", "shadow/wars/46843.json.gz", "shadow/wars/46842.json.gz",
-    "shadow/wars/46841.json.gz", "shadow/wars/46840.json.gz"]);
+    "shadow/wars/46841.json.gz", "shadow/wars/46840.json.gz", "shadow/weather.json.gz"]);
   assert.deepEqual(s.t.sends, []);
+});
+
+test("tick: weather every ten minutes, a failure leaves the map alone", async () => {
+  const s = setup();
+  await s.tick(NOW, WARS);
+  s.t.weatherDown = true;
+  await s.tick(NOW + 120, WARS);
+  assert.ok(s.t.puts.includes("shadow/state.json.gz"));
+  assert.ok(!s.t.puts.includes("shadow/weather.json.gz"));
+  s.t.weatherDown = false;
+  await s.tick(NOW + 240, WARS);
+  assert.ok(!s.t.puts.includes("shadow/weather.json.gz"));
+  await s.tick(NOW + 720, WARS);
+  assert.equal(s.t.puts[s.t.puts.length - 1], "shadow/weather.json.gz");
 });
 
 test("tick: a failed war file upload is written again on the next tick", async () => {

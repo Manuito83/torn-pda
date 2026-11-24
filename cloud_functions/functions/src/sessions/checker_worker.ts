@@ -1,8 +1,13 @@
 import { readFileSync } from "fs";
 import { parentPort, workerData } from "worker_threads";
 
-parentPort?.postMessage({ started: true });
-const { checker, data, task, recording, seed } = workerData;
+const { checker, data, entry, args } = workerData;
 require(checker);
-const run = (globalThis as any).sessionCheck(new Uint8Array(readFileSync(data)));
-parentPort?.postMessage(run(task, recording, seed));
+const run = (globalThis as any)[entry](new Uint8Array(readFileSync(data)));
+// Same port as the answer, keeps order
+parentPort?.postMessage({ loaded: true });
+try {
+  parentPort?.postMessage(run(...args));
+} catch (e) {
+  parentPort?.postMessage(JSON.stringify({ error: `${e}` }));
+}

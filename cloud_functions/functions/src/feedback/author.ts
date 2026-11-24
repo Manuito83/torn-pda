@@ -18,6 +18,8 @@ export interface Author {
   modUntil?: number;
   // Named by the bot
   bot?: boolean;
+  // Verified faction, 0 if none
+  faction?: number;
 }
 
 type Reason = "no_player" | "no_key" | "not_verified" | "verify_busy";
@@ -26,11 +28,12 @@ export const modsRef = () => admin.firestore().collection("feedback_mods");
 
 // Server written fields only, never players.name
 function verifiedAuthor(player: any, now: number): Author | undefined {
-  const { verifiedPlayerId, verifiedName, verifiedAt } = player;
+  const { verifiedPlayerId, verifiedName, verifiedAt, verifiedFaction } = player;
   if (typeof verifiedAt !== "number" || now - verifiedAt >= MAX_RECHECK_MS) return undefined;
   if (!Number.isSafeInteger(verifiedPlayerId) || verifiedPlayerId <= 0) return undefined;
   if (typeof verifiedName !== "string" || verifiedName === "") return undefined;
-  return { playerId: verifiedPlayerId, name: verifiedName };
+  const faction = Number.isSafeInteger(verifiedFaction) && verifiedFaction > 0 ? verifiedFaction : 0;
+  return { playerId: verifiedPlayerId, name: verifiedName, faction };
 }
 
 // Per uid first, then the global cap

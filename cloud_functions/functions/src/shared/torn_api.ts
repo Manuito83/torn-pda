@@ -2,6 +2,7 @@ import { ForumsApiResponse } from '../forums/types';
 import { tornExtra } from './keys';
 
 export const INVALID_KEY_ERRORS = [2, 10, 13, 16, 18];
+export const TOO_MANY_REQUESTS = 5;
 
 export function tornUrl(url: string, extra: string = tornExtra()): string {
   if (!extra) return url;

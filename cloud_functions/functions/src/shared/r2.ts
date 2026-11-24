@@ -1,6 +1,6 @@
 import { logger } from "firebase-functions/v2";
 import { createHash, createHmac } from "crypto";
-import { gzipSync } from "zlib";
+import { gunzipSync, gzipSync } from "zlib";
 
 const TIMEOUT_MS = 10000;
 export const STATE_CACHE = "public, max-age=60, must-revalidate";
@@ -56,7 +56,7 @@ export class R2Client {
     this.host = `${config.r2AccountId}.r2.cloudflarestorage.com`;
   }
 
-  private async send(method: "GET" | "PUT", key: string, body: Buffer | null,
+  private async send(method: "GET" | "PUT" | "DELETE", key: string, body: Buffer | null,
     extra: Record<string, string>): Promise<Response> {
     const path = "/" + `${this.config.r2Bucket}/${key}`.split("/").map(encodeURIComponent).join("/");
     const payloadHash = sha256Hex(body ?? "");
@@ -93,6 +93,11 @@ export class R2Client {
     return Buffer.from(await response.arrayBuffer());
   }
 
+  async remove(key: string): Promise<void> {
+    const response = await this.send("DELETE", key, null, {});
+    if (!response.ok && response.status !== 404) await this.fail(key, response);
+  }
+
   // Public file status, with header
   async headPublic(path: string): Promise<number> {
     const response = await this.fetcher(`${this.config.publicBaseUrl}/${path}`, {
@@ -123,4 +128,8 @@ export function digest(doc: Record<string, unknown>, cacheControl: string): stri
 
 export function encodeGzip(doc: unknown): Buffer {
   return gzipSync(Buffer.from(JSON.stringify(doc)), { level: 9 });
+}
+
+export function decodeGzip(raw: Buffer): unknown {
+  return JSON.parse(gunzipSync(raw).toString());
 }

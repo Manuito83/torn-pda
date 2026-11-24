@@ -7,12 +7,22 @@ import {
 const result = (score: number, at: number): StoredResult =>
   ({ score, end: 9000, extra: 0, mark: "00ff00ff00ff00ff", format: 1, at });
 
-const levels = { 1: ["a", "b", "c"], 2: ["d"] };
+test("a task listed twice counts at the lower level", () => {
+  assert.equal(levelOfTask({ 3: ["a"], 2: ["a", "b"] }, "a"), 2);
+  assert.equal(levelOfTask({ 2: ["b"], 4: ["a"] }, "a"), 4);
+  assert.equal(levelOfTask({ 2: ["b"] }, "a"), undefined);
+});
+
+test("only basic tasks can be missing", () => {
+  const levels = { 2: ["a", "b"], 3: ["d"] };
+  const done = withResult(withResult(undefined, "a", result(80, 1)), "d", result(60, 2));
+  assert.deepEqual(missingTasks(levels, done), ["b"]);
+});
 
 test("level stays in range or shuts", () => {
   assert.equal(levelFrom(2), 2);
   assert.equal(levelFrom(2.9), 2);
-  assert.equal(levelFrom(9), 3);
+  assert.equal(levelFrom(9), 4);
   assert.equal(levelFrom(-1), 0);
   assert.equal(levelFrom("2"), 0);
   assert.equal(levelFrom(NaN), 0);
@@ -20,16 +30,11 @@ test("level stays in range or shuts", () => {
 });
 
 test("the higher level wins", () => {
-  assert.equal(effectiveLevel(0, undefined), 0);
   assert.equal(effectiveLevel(0, 1), 1);
   assert.equal(effectiveLevel(2, 1), 2);
-  assert.equal(effectiveLevel(NaN, 1), 1);
-});
-
-test("a task belongs to the level that lists it", () => {
-  assert.equal(levelOfTask(levels, "a"), 1);
-  assert.equal(levelOfTask(levels, "d"), 2);
-  assert.equal(levelOfTask(levels, "z"), undefined);
+  assert.equal(effectiveLevel(2, "3"), 2);
+  assert.equal(effectiveLevel(2, NaN), 2);
+  assert.equal(effectiveLevel(undefined, 2.7), 2);
 });
 
 test("only a better score replaces the result", () => {
@@ -58,10 +63,4 @@ test("a token works for its own task", () => {
   assert.equal(tokenIsValid(saved, "u1", 111, "b", 4000), false);
   assert.equal(tokenIsValid(saved, "u1", 111, "a", 5000), false);
   assert.equal(tokenIsValid(undefined, "u1", 111, "a", 4000), false);
-});
-
-test("missing tasks are listed", () => {
-  assert.deepEqual(missingTasks(levels, undefined), ["a", "b", "c"]);
-  const two = withResult(withResult(undefined, "a", result(80, 1)), "b", result(60, 2));
-  assert.deepEqual(missingTasks(levels, two), ["c"]);
 });

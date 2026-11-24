@@ -26,8 +26,10 @@ export function controlFrom(data: admin.firestore.DocumentData | undefined): Con
   };
 }
 
+export const controlRef = (db: admin.firestore.Firestore) => db.collection(COLLECTION).doc("control");
+
 export function firestoreStore(db: admin.firestore.Firestore): Store {
-  const control = db.collection(COLLECTION).doc("control");
+  const control = controlRef(db);
   const state = db.collection(COLLECTION).doc("state");
   return {
     async read() {

@@ -5,11 +5,13 @@ const tornKeySecret = defineSecret("TORN_KEY");
 const tornExtraSecret = defineSecret("TORN_API_EXTRA");
 const apnsKeySecret = defineSecret("APNS_KEY");
 const mapKeySecret = defineSecret("TERRITORY_MAP_KEY");
+const flightTicketSecret = defineSecret("FLIGHT_TICKET_KEY");
 
 export const TORN_SECRETS = [tornKeySecret];
 export const TORN_EXTRA_SECRETS = [tornExtraSecret];
 export const APNS_SECRETS = [apnsKeySecret];
 export const MAP_SECRETS = [mapKeySecret];
+export const FLIGHT_TICKET_SECRETS = [flightTicketSecret];
 
 export interface ApnsKey {
   privateKey: string;
@@ -49,3 +51,4 @@ export function apnsKey(): ApnsKey {
 export const tornKey = (): string => read(tornKeySecret.name);
 export const tornExtra = (): string => read(tornExtraSecret.name);
 export const territoryMapKey = (): Partial<R2Config> => readJson(mapKeySecret.name) as Partial<R2Config>;
+export const flightTicketKey = (): string => read(flightTicketSecret.name);

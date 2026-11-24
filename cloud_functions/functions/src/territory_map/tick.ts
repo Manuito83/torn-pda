@@ -10,6 +10,7 @@ import { TICK, readSources, run } from "./sources";
 import { Store, firestoreStore } from "./store";
 import { TornClient } from "./torn";
 import { MapState, emptyState } from "./types";
+import { weatherDue, weatherUpload } from "./weather";
 
 const QUIET_GAP = 30 * 60;
 const CALL_BUDGET_MS = 40000;
@@ -25,6 +26,7 @@ export interface TickDeps {
   r2: R2Files | null;
   send: Sender;
   clockMs: () => number;
+  weather: typeof fetch;
 }
 
 // Failed or out of time
@@ -87,6 +89,7 @@ export async function runTick(deps: TickDeps): Promise<void> {
       () => closeDays(state, prefix, now, r2, hasTime, control.close_missing));
   }
   const uploads = saved && r2 ? planUploads(state, control, now) : [];
+  const weatherNow = !!saved && !!r2 && weatherDue(state, now);
   const elapsedMs = deps.clockMs() - startMs;
   const turnOff = noteSlowTick(state, now, elapsedMs);
 
@@ -128,6 +131,13 @@ export async function runTick(deps: TickDeps): Promise<void> {
   } else {
     for (const m of messages) logger.info(`territoryMapTick: would send ${m.key} to ${m.topics.join(" ")}: ${m.title} | ${m.body}`);
   }
+  if (weatherNow && r2 && hasTime()) {
+    try {
+      await putAll(r2, [await weatherUpload(control.publish_prefix, now, deps.weather)], hasTime);
+    } catch (error) {
+      logger.warn("territoryMapTick: weather skipped", error);
+    }
+  }
   const seconds = ((deps.clockMs() - startMs) / 1000).toFixed(1);
   logger.info(`territoryMapTick: ${torn.tickCalls} calls, ${changes} changes, ${messages.length} alerts ` +
     `(${sent} sent), ${uploads.length} uploads${quiet ? ", quiet" : ""}, ${seconds} s`);
@@ -163,6 +173,7 @@ export const territoryMapTick = onSchedule(
       r2: r2Client(keys.map, "territoryMapTick"),
       send: (messages) => admin.messaging().sendEach(messages),
       clockMs: Date.now,
+      weather: fetch,
     });
   }
 );

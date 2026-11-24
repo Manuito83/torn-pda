@@ -158,6 +158,7 @@ export interface MapState {
   log: ChangeLog;
   reports: Record<string, Report>;
   geometry: GeometryScan | null;
+  weather_at: number;
 }
 
 export interface Control {
@@ -286,5 +287,6 @@ export function emptyState(): MapState {
     log: { since: 0, days: {}, changes_at: 0, closed: {} },
     reports: {},
     geometry: null,
+    weather_at: 0,
   };
 }

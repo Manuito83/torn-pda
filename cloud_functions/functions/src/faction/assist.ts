@@ -3,7 +3,7 @@ import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
 import { sendNotificationToUser } from "../alerts/notification";
 import { anHourInMilliseconds, isDiscreetNow } from "../shared/helpers";
-import { getUserSelections, INVALID_KEY_ERRORS, isApiKey } from "../shared/torn_api";
+import { getUserSelections, INVALID_KEY_ERRORS, TOO_MANY_REQUESTS, isApiKey } from "../shared/torn_api";
 import { TORN_EXTRA_SECRETS } from "../shared/keys";
 import { takeRateLimitSlot } from "../shared/rate_limit";
 import { MAX_RECHECK_MS, RECIPIENT_FACTION_FIELD } from "../players/verified_players";
@@ -16,7 +16,6 @@ const INVALID_API_KEY = -2;
 const TORN_API_UNAVAILABLE = -3;
 const ASSIST_LIMIT_REACHED = -4;
 const TORN_KEY_RATE_LIMITED = -5;
-const TOO_MANY_REQUESTS_ERROR = 5;
 
 const statsNumber = "-?[\\d.,]{1,12}[KMBkmb]?";
 const updatedTime = "(\\d{1,2}:\\d{2}( TCT)?|\\d{1,4} (day|days|week|weeks|month|months|year|years) ago)";
@@ -82,7 +81,7 @@ async function findRequester(uid: string, player: any): Promise<Requester | numb
         logger.info(`Call from uid ${uid}: Torn API error ${code} ${profile.error.error}`);
         return INVALID_API_KEY;
     }
-    if (code === TOO_MANY_REQUESTS_ERROR) {
+    if (code === TOO_MANY_REQUESTS) {
         logger.info(`Call from uid ${uid}: Torn API error ${code} ${profile.error.error}`);
         return TORN_KEY_RATE_LIMITED;
     }
