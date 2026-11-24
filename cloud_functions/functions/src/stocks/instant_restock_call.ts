@@ -143,15 +143,16 @@ export const restockNotify = onRequest(
         const result = instantRestockAlert(subscriber, restocks);
         if (!result.notification) return;
         const player = admin.firestore().collection("players").doc(subscriber.uid);
+        const mine = { ...effects, uid: subscriber.uid };
         try {
           // Mark before sending
-          if (mayAct(effects, "write", "players")) await player.update(result.firestoreUpdate);
+          if (mayAct(mine, "write", "players")) await player.update(result.firestoreUpdate);
         } catch (e) {
           failed++;
           logger.warn(`restockNotify: mark for ${subscriber.uid} failed: ${e}`);
           return;
         }
-        if (!mayAct(effects, "send", result.notification.channelId)) return;
+        if (!mayAct(mine, "send", result.notification.channelId)) return;
         try {
           await sendNotificationToUser(result.notification);
         } catch (e) {

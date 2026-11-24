@@ -14,6 +14,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
 import { FieldPath, FieldValue } from "firebase-admin/firestore";
+import { MAP_SECRETS, territoryMapKey } from "../shared/keys";
 import { r2Client } from "../shared/r2";
 import { CURRENT_FILE_KEY, CurrentItem, currentItem, missingFrom, publishCurrentFile } from "./current_file";
 import { nextStockEvents, stockEventFields, storedStockEvents } from "./events";
@@ -362,7 +363,8 @@ export const fillRestocks = onSchedule({
   schedule: "*/3 * * * *",
   region: "us-east4",
   memory: "512MiB",
-  timeoutSeconds: 540
+  timeoutSeconds: 540,
+  secrets: MAP_SECRETS,
 }, async () => {
   logger.info("🚀 FILLRESTOCKS STARTING");
 
@@ -465,7 +467,7 @@ export const fillRestocks = onSchedule({
     logger.info(`✅ Completed: ${totalStocksProcessed} stocks processed across ${allCountries.size} countries. Sources: YATA(${countriesFromYATA}), Prometheus(${countriesFromPrometheus}). New items: ${newItemsAdded}`);
 
     try {
-      const r2 = r2Client(require("../../key/territory_map_key.js"), "fillRestocks");
+      const r2 = r2Client(territoryMapKey(), "fillRestocks");
       if (r2) await publishCurrentFile(r2, written, Math.floor(Date.now() / 1000));
     } catch (e) {
       logger.error(`❌ fillRestocks: ${CURRENT_FILE_KEY} not published: ${e}`);

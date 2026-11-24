@@ -15,6 +15,7 @@ import {
   readVerification,
   setFlightSharing,
 } from "./flights";
+import { tornUrl } from "../shared/torn_api";
 
 const TORN_TIMEOUT_MS = 10_000;
 const RTDB_WAIT_MS = 3_000;
@@ -26,7 +27,7 @@ const TURNS_PATH = "factionFlights/turns";
 const HOUR_MS = 3_600_000;
 
 async function tornGet(path: string, apiKey: string): Promise<any> {
-  const response = await fetch(`https://api.torn.com/v2/${path}`, {
+  const response = await fetch(tornUrl(`https://api.torn.com/v2/${path}`), {
     headers: { Authorization: `ApiKey ${apiKey}`, "User-Agent": "PDA-Flights/1.0" },
     signal: AbortSignal.timeout(TORN_TIMEOUT_MS),
   });

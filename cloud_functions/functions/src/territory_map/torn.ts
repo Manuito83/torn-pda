@@ -1,5 +1,6 @@
 import { logger } from "firebase-functions/v2";
 import { MapState, utcDay } from "./types";
+import { tornUrl } from "../shared/torn_api";
 
 const API_BASE = "https://api.torn.com/v2";
 const COMMENT = "PDA-Map";
@@ -46,7 +47,7 @@ export class TornClient {
 
   url(path: string, params: Record<string, string | number>): string {
     const query = new URLSearchParams({ ...stringify(params), comment: COMMENT }).toString();
-    return `${API_BASE}/${path}?${query}${this.param ? `&${this.param}` : ""}`;
+    return tornUrl(`${API_BASE}/${path}?${query}`, this.param);
   }
 
   outOfTime(): boolean {

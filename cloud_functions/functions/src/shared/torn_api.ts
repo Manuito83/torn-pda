@@ -1,7 +1,11 @@
 import { ForumsApiResponse } from '../forums/types';
-const { tornParam } = require('../../key/torn_key.js');
 
 export const INVALID_KEY_ERRORS = [2, 10, 13, 16, 18];
+
+export function tornUrl(url: string, param: string = require('../../key/torn_key.js').tornParam ?? ""): string {
+  if (!param) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}${param}`;
+}
 
 export function isApiKey(apiKey: unknown): apiKey is string {
   return typeof apiKey === "string" && apiKey !== "";
@@ -13,7 +17,7 @@ export async function getUsersStat(apiKey: string) {
 
 export async function getUserSelections(apiKey: string, selections: string, comment: string, timeoutMs?: number) {
   return getTornJson(
-    `https://api.torn.com/user/?selections=${selections}&key=${encodeURIComponent(apiKey)}&comment=${comment}&${tornParam}`,
+    `https://api.torn.com/user/?selections=${selections}&key=${encodeURIComponent(apiKey)}&comment=${comment}`,
     timeoutMs
   );
 }
@@ -34,7 +38,7 @@ export async function getTornItem(id: number, apiKey: string, timeoutMs: number)
 }
 
 async function getTornJson(url: string, timeoutMs?: number, headers?: Record<string, string>) {
-  const response = await fetch(url, {
+  const response = await fetch(tornUrl(url), {
     headers,
     signal: timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs),
   });
@@ -50,13 +54,13 @@ async function getTornJson(url: string, timeoutMs?: number, headers?: Record<str
 }
 
 export async function getUsersRefills(apiKey: string) {
-  const response = await fetch(`https://api.torn.com/user/?selections=refills&key=${apiKey}&comment=PDA-Alerts&${tornParam}`);
+  const response = await fetch(tornUrl(`https://api.torn.com/user/?selections=refills&key=${apiKey}&comment=PDA-Alerts`));
   const data = await response.json() as any;
   return data;
 }
 
 export async function getUsersForums(apiKey: string): Promise<ForumsApiResponse> {
-  const response = await fetch("https://api.torn.com/v2/user/forumsubscribedthreads", {
+  const response = await fetch(tornUrl("https://api.torn.com/v2/user/forumsubscribedthreads"), {
     method: "GET",
     headers: {
       Authorization: `ApiKey ${apiKey}`,
@@ -72,7 +76,7 @@ export async function getUsersForums(apiKey: string): Promise<ForumsApiResponse>
 
 
 export async function checkUserIdKey(apiKey: string, userId: number) {
-  const response = await fetch(`https://api.torn.com/user/?selections=profile&key=${apiKey}&comment=PDA-Alerts&${tornParam}`);
+  const response = await fetch(tornUrl(`https://api.torn.com/user/?selections=profile&key=${apiKey}&comment=PDA-Alerts`));
   const data = await response.json() as any;
 
   if (data.error) {

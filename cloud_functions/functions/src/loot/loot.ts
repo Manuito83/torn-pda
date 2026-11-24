@@ -3,6 +3,7 @@ import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
 import { sendNotificationToUser } from "../alerts/notification";
 import { isDiscreetNow } from "../shared/helpers";
+import { tornUrl } from "../shared/torn_api";
 const privateKey = require("../../key/torn_key");
 
 const LOOT_DEFAULT_AHEAD = 360; // default before v3.10.1 (6 minutes)
@@ -10,7 +11,7 @@ const LOOT_BUCKETS = [180, 360, 600];
 
 
 async function getNpcHospital(npc: String, key: String) {
-    const response = await fetch(`https://api.torn.com/user/${npc}?selections=&key=${key}`);
+    const response = await fetch(tornUrl(`https://api.torn.com/user/${npc}?selections=&key=${key}`));
     return response.json();
 }
 

@@ -4,6 +4,7 @@ import * as admin from "firebase-admin";
 import { buildAlerts } from "./alerts";
 import { Sender, buildFcmMessages, sendAll } from "./fcm";
 import { Upload, closeDays, planUploads, publishTerritories, sampleUploads } from "./publish";
+import { MAP_SECRETS, TORN_EXTRA_SECRETS, TORN_SECRETS, territoryMapKey, tornExtra, tornKey } from "../shared/keys";
 import { R2Files, r2Client } from "../shared/r2";
 import { TICK, readSources, run } from "./sources";
 import { Store, firestoreStore } from "./store";
@@ -134,9 +135,9 @@ export async function runTick(deps: TickDeps): Promise<void> {
 
 function loadKeys() {
   try {
-    return { torn: require("../../key/torn_key.js"), map: require("../../key/territory_map_key.js") };
+    return { tornKey: tornKey(), tornExtra: tornExtra(), map: territoryMapKey() };
   } catch (error) {
-    logger.error("territoryMapTick: key files missing, tick skipped", error);
+    logger.error("territoryMapTick: secrets missing, tick skipped", error);
     return null;
   }
 }
@@ -151,14 +152,14 @@ export const territoryMapTick = onSchedule(
     concurrency: 1,
     retryCount: 0,
     minInstances: 0,
+    secrets: [...TORN_SECRETS, ...TORN_EXTRA_SECRETS, ...MAP_SECRETS],
   },
   async () => {
     const keys = loadKeys();
     if (!keys) return;
-    const { tornKey, tornParam } = keys.torn;
     await runTick({
       store: firestoreStore(admin.firestore()),
-      makeTorn: (state, now, deadlineMs) => new TornClient(tornKey, tornParam ?? "", state, now, deadlineMs),
+      makeTorn: (state, now, deadlineMs) => new TornClient(keys.tornKey, keys.tornExtra, state, now, deadlineMs),
       r2: r2Client(keys.map, "territoryMapTick"),
       send: (messages) => admin.messaging().sendEach(messages),
       clockMs: Date.now,

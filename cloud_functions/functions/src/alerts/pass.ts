@@ -20,7 +20,7 @@ import {
   NotificationParams,
   NotificationCheckResult,
 } from "./notification";
-import { getUsersStat } from "../shared/torn_api";
+import { getUsersStat, tornUrl } from "../shared/torn_api";
 import { KeyTracking, readKeyTracking, settleKeyFailures, trackKeyResult } from "../players/key_failures";
 import { verifiedUpdate } from "../players/verified_players";
 import { sendCityShopRestockNotification } from "../city_shops/city_shops";
@@ -178,7 +178,7 @@ export const SUBSCRIBER_QUERIES: SubscriberQuery[] = [
 
 export async function getStockMarket(apiKey: string) {
   const response = await fetch(
-    `https://api.torn.com/torn/?selections=stocks&key=${apiKey}`
+    tornUrl(`https://api.torn.com/torn/?selections=stocks&key=${apiKey}`)
   );
   if (!response.ok) {
     logger.warn(`Stock market API returned HTTP ${response.status}`);

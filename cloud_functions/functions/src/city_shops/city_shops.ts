@@ -14,6 +14,7 @@ import type {
 } from "./types";
 import { sendNotificationToUser, type NotificationCheckResult } from "../alerts/notification";
 import { isDiscreetNow, median } from "../shared/helpers";
+import { tornUrl } from "../shared/torn_api";
 const { tornKey } = require("../../key/torn_key.js");
 
 // Interval between scheduled API samples
@@ -425,7 +426,7 @@ export function sendCityShopRestockNotification(
 
 async function fetchCityShops(): Promise<CityShopsSample | null> {
   try {
-    const response = await fetch(`https://api.torn.com/v2/torn?selections=cityshops&key=${tornKey}`, {
+    const response = await fetch(tornUrl(`https://api.torn.com/v2/torn?selections=cityshops&key=${tornKey}`), {
       signal: AbortSignal.timeout(25000),
     });
     if (!response.ok) {

@@ -109,7 +109,7 @@ export function r2Client(config: Partial<R2Config>, caller: string): R2Client | 
     "publicBaseUrl", "mapHeader"];
   const missing = fields.filter((f) => !config[f]);
   if (missing.length) {
-    logger.error(`${caller}: key/territory_map_key.js lacks ${missing.join(", ")}, nothing is published`);
+    logger.error(`${caller}: TERRITORY_MAP_KEY lacks ${missing.join(", ")}, nothing is published`);
     return null;
   }
   return new R2Client(config as R2Config);

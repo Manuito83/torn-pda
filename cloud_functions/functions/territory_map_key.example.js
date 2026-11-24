@@ -1,4 +1,4 @@
-// Copy to key/territory_map_key.js and fill in
+// Fields of the TERRITORY_MAP_KEY secret (JSON)
 module.exports = {
   // R2 token with Object Read & Write
   r2AccountId: "",
