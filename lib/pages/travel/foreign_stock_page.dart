@@ -20,7 +20,6 @@ import 'package:torn_pda/models/profile/own_profile_model.dart';
 import 'package:torn_pda/models/travel/foreign_stock_in.dart';
 import 'package:torn_pda/models/travel/foreign_stock_sort.dart';
 import 'package:torn_pda/models/travel/shop_capacity.dart';
-import 'package:torn_pda/models/travel/stock_file.dart';
 import 'package:torn_pda/models/travel/stock_sources.dart';
 import 'package:torn_pda/models/travel/travel_window.dart';
 import 'package:torn_pda/models/travel/trip_profit.dart';
@@ -142,6 +141,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
   bool _apiSuccess = false;
   StockSource? _source;
   final _files = RemoteFiles();
+  late final _stockFiles = StockFileCache(_files);
   bool _isDataFromCache = false;
 
   Map<String, dynamic>? _activeRestocks = <String, dynamic>{};
@@ -1011,19 +1011,14 @@ class ForeignStockPageState extends State<ForeignStockPage> {
         Uint8List? body;
         Uint8List? workerFile;
         if (source == StockSource.tornPda) {
-          final viaWorker = _settingsProvider!.foreignStocksWorkerReadRemoteConfig;
-          const timeout = Duration(seconds: 6);
-          final worker = _settingsProvider!.foreignStocksWorkerFileRemoteConfig
-              ? _files
-                    .downloadStockFile(workerStockFilePath, viaWorker: viaWorker, timeout: timeout)
-                    .then<Uint8List?>((d) => d.bytes, onError: (_) => null)
-              : Future<Uint8List?>.value();
-          try {
-            body = (await _files.downloadStockFile(stockFilePath, viaWorker: viaWorker, timeout: timeout)).bytes!;
-          } catch (_) {
-            if (await worker == null) rethrow;
-          }
-          workerFile = await worker;
+          final files = await _stockFiles.read(
+            viaWorker: _settingsProvider!.foreignStocksWorkerReadRemoteConfig,
+            workerFile: _settingsProvider!.foreignStocksWorkerFileRemoteConfig,
+            timeout: const Duration(seconds: 6),
+          );
+          if (files.error case final error? when files.firebase == null && files.worker == null) throw error;
+          body = files.firebase;
+          workerFile = files.worker;
         } else {
           final response = await http.get(Uri.parse(source.url!)).timeout(const Duration(seconds: 6));
           if (response.statusCode != 200) throw HttpStatusException(response.statusCode);

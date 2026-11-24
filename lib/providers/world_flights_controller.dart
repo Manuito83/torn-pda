@@ -30,9 +30,7 @@ class WorldFlightsController extends ChangeNotifier {
   bool failed = false;
 
   ({List<FlightRoute> routes, int generatedAt})? _routesFile;
-  String _routesEtag = '';
-  String _eventsEtag = '';
-  String _statsEtag = '';
+  final _etags = <String, String>{};
   Timer? _timer;
   bool _disposed = false;
 
@@ -52,6 +50,19 @@ class WorldFlightsController extends ChangeNotifier {
     unawaited(refresh());
   }
 
+  // Keeps what it had on a 304
+  Future<void> _read<T>(String path, T Function(Uint8List bytes) parse, void Function(T file) keep) async {
+    final download = await _files.downloadStockFile(
+      path,
+      viaWorker: _settings.foreignStocksWorkerReadRemoteConfig,
+      etag: _etags[path] ?? '',
+    );
+    final bytes = download.bytes;
+    if (bytes == null) return;
+    keep(parse(bytes));
+    _etags[path] = download.etag;
+  }
+
   Future<void> refresh() async {
     if (loading) return;
     loading = true;
@@ -64,15 +75,7 @@ class WorldFlightsController extends ChangeNotifier {
       }
     }
     try {
-      final download = await _files.downloadStockFile(
-        flightsFilePath,
-        viaWorker: _settings.foreignStocksWorkerReadRemoteConfig,
-        etag: _routesEtag,
-      );
-      if (download.bytes case final bytes?) {
-        _routesFile = flightRoutesFromFile(bytes);
-        _routesEtag = download.etag;
-      }
+      await _read(flightsFilePath, flightRoutesFromFile, (file) => _routesFile = file);
       final file = _routesFile!;
       // Old and empty is a quiet night
       final down = file.routes.isNotEmpty && publishedFileOld(file.generatedAt, flightsFileMaxAge, now: DateTime.now());
@@ -83,28 +86,12 @@ class WorldFlightsController extends ChangeNotifier {
       log('world flights: routes unreadable: $e');
     }
     try {
-      final download = await _files.downloadStockFile(
-        stockEventsFilePath,
-        viaWorker: _settings.foreignStocksWorkerReadRemoteConfig,
-        etag: _eventsEtag,
-      );
-      if (download.bytes case final bytes?) {
-        events = stockEventsFromFile(bytes);
-        _eventsEtag = download.etag;
-      }
+      await _read(stockEventsFilePath, stockEventsFromFile, (file) => events = file);
     } catch (e) {
       log('world flights: events unreadable: $e');
     }
     try {
-      final download = await _files.downloadStockFile(
-        travelStatsFilePath,
-        viaWorker: _settings.foreignStocksWorkerReadRemoteConfig,
-        etag: _statsEtag,
-      );
-      if (download.bytes case final bytes?) {
-        stats = travelStatsFromFile(bytes);
-        _statsEtag = download.etag;
-      }
+      await _read(travelStatsFilePath, travelStatsFromFile, (file) => stats = file);
     } catch (e) {
       log('world flights: stats unreadable: $e');
     }

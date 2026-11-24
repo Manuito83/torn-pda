@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:developer';
 
 import 'package:flutter/foundation.dart';
 import 'package:torn_pda/models/items_model.dart';
@@ -17,7 +16,7 @@ import 'package:torn_pda/providers/travel_clocks_controller.dart';
 import 'package:torn_pda/utils/remote_files.dart';
 
 const _tick = Duration(seconds: 30);
-const _fileEvery = Duration(minutes: 3);
+const _stockFileEvery = Duration(minutes: 3);
 
 class BasketReadyController extends ChangeNotifier {
   BasketReadyController({required SettingsProvider settings, required bool Function() visible})
@@ -27,6 +26,7 @@ class BasketReadyController extends ChangeNotifier {
   final SettingsProvider _settings;
   final bool Function() _visible;
   final _files = RemoteFiles();
+  late final _stockFiles = StockFileCache(_files);
 
   late final _forecasts = ForeignStockForecastController(useFile: () => _settings.foreignStocksHistoryFromFile);
   late final baskets = ForeignStockBasketController(
@@ -37,8 +37,6 @@ class BasketReadyController extends ChangeNotifier {
 
   // Absent from a file is not gone
   final _stocks = <String, ForeignStock>{};
-  // Last bytes per file, for 304s
-  final _downloads = <String, ({Uint8List bytes, String etag, int generatedAt})>{};
   DateTime? _fileAt;
   bool _failed = false;
   ItemsModel? _items;
@@ -89,7 +87,7 @@ class BasketReadyController extends ChangeNotifier {
         return;
       }
       final now = DateTime.now();
-      final fileTurn = _fileAt == null || now.difference(_fileAt!) >= _fileEvery;
+      final fileTurn = _fileAt == null || now.difference(_fileAt!) >= _stockFileEvery;
       if (fileTurn) {
         _fileAt = now;
         _failed = !await _readFile(now);
@@ -122,34 +120,12 @@ class BasketReadyController extends ChangeNotifier {
       _forgetFile();
       return false;
     }
-    final paths = [stockFilePath, if (_settings.foreignStocksWorkerFileRemoteConfig) workerStockFilePath];
-    _downloads.removeWhere((path, _) => !paths.contains(path));
-    var reached = false;
-    for (final path in paths) {
-      try {
-        final download = await _files.downloadStockFile(
-          path,
-          viaWorker: _settings.foreignStocksWorkerReadRemoteConfig,
-          etag: _downloads[path]?.etag ?? '',
-        );
-        reached = true;
-        if (download.bytes case final bytes?) {
-          final generatedAt = stockFileFromGzip(bytes).generatedAt;
-          // R2 can lag behind the worker
-          if (generatedAt >= (_downloads[path]?.generatedAt ?? 0)) {
-            _downloads[path] = (bytes: bytes, etag: download.etag, generatedAt: generatedAt);
-          }
-        }
-      } catch (e) {
-        log('basket ready: $path failed: $e');
-      }
-    }
-    if (!reached) return false;
-    final file = newestStockFile(
-      firebase: _downloads[stockFilePath]?.bytes,
-      worker: _downloads[workerStockFilePath]?.bytes,
-      now: now,
+    final files = await _stockFiles.read(
+      viaWorker: _settings.foreignStocksWorkerReadRemoteConfig,
+      workerFile: _settings.foreignStocksWorkerFileRemoteConfig,
     );
+    if (!files.reached) return false;
+    final file = newestStockFile(firebase: files.firebase, worker: files.worker, now: now);
     if (file == null) {
       _forgetFile();
       return false;
@@ -161,7 +137,7 @@ class BasketReadyController extends ChangeNotifier {
   // Old stocks count as no data
   void _forgetFile() {
     _stocks.clear();
-    _downloads.clear();
+    _stockFiles.clear();
   }
 
   void _compute() {

@@ -18,6 +18,21 @@ const stockFileMaxAge = Duration(minutes: 10);
   return (body: json[key] as T, generatedAt: generatedAt);
 }
 
+typedef HeldFile<T> = ({T file, String etag, int generatedAt});
+
+// A 304 or older file keeps the held one
+HeldFile<T>? heldAfter<T>(
+  HeldFile<T>? held,
+  ({Uint8List? bytes, String etag}) download,
+  ({T file, int generatedAt}) Function(Uint8List bytes) parse,
+) {
+  final bytes = download.bytes;
+  if (bytes == null) return held;
+  final read = parse(bytes);
+  if (read.generatedAt < (held?.generatedAt ?? 0)) return held;
+  return (file: read.file, etag: download.etag, generatedAt: read.generatedAt);
+}
+
 bool publishedFileOld(int generatedAt, Duration maxAge, {required DateTime now}) =>
     now.difference(DateTime.fromMillisecondsSinceEpoch(generatedAt * 1000)) > maxAge;
 

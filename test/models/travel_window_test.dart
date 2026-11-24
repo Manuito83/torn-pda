@@ -235,7 +235,7 @@ void main() {
         (TripLeg.toThisCountry, after(78), after(78), after(39), now, true),
       );
 
-      // Back by private, 27 minutes, then out by standard
+      // Back by private in 27 minutes
       final private = from(CountryName.CANADA, const Duration(days: -4), flightTicket: TravelTicket.private);
       expect((private.arrival, private.back, private.backInTorn), (after(66), after(66), after(27)));
     });

@@ -1,6 +1,7 @@
 import 'dart:developer';
 
 import 'package:flutter/foundation.dart';
+import 'package:torn_pda/models/travel/stock_file.dart';
 import 'package:torn_pda/models/travel/stock_forecast.dart';
 import 'package:torn_pda/models/travel/stock_history_file.dart';
 import 'package:torn_pda/utils/firebase_firestore.dart';
@@ -8,7 +9,7 @@ import 'package:torn_pda/utils/remote_files.dart';
 
 const _readTimeout = Duration(seconds: 15);
 const _fileTimeout = Duration(seconds: 6);
-const _fileEvery = Duration(minutes: 10);
+const _historyFileEvery = Duration(minutes: 10);
 
 // Null when the document doesn't exist
 typedef StockHistoryRead = Future<Map<String, dynamic>?> Function(String codeName);
@@ -49,7 +50,7 @@ class ForeignStockForecastController extends ChangeNotifier {
   final _statuses = <String, StockHistoryStatus>{};
   final _pending = <String, Future<void>>{};
   // Per country, failures too
-  final _files = <String, ({StockHistoryFile? file, String etag, DateTime readAt})>{};
+  final _files = <String, ({HeldFile<StockHistoryFile>? held, DateTime readAt})>{};
   final _filesPending = <String, Future<StockHistoryFile?>>{};
   // Last file try per item
   final _fileTries = <String, DateTime>{};
@@ -64,7 +65,7 @@ class ForeignStockForecastController extends ChangeNotifier {
     if (_pending[codeName] case final reading?) return reading;
     final current = _statuses[codeName];
     final fileTry = _fileTries[codeName];
-    final refresh = fileTry != null && _now().difference(fileTry) >= _fileEvery;
+    final refresh = fileTry != null && _now().difference(fileTry) >= _historyFileEvery;
     if (current != null && !refresh && (current != StockHistoryStatus.failed || !retry)) return Future.value();
     return _pending[codeName] = _readHistory(codeName).whenComplete(() {
       _pending.remove(codeName);
@@ -117,7 +118,7 @@ class ForeignStockForecastController extends ChangeNotifier {
 
   Future<StockHistoryFile?> _countryFile(String country) {
     final cached = _files[country];
-    if (cached != null && _now().difference(cached.readAt) < _fileEvery) return Future.value(cached.file);
+    if (cached != null && _now().difference(cached.readAt) < _historyFileEvery) return Future.value(cached.held?.file);
     return _filesPending[country] ??= _downloadFile(country, cached).whenComplete(() {
       _filesPending.remove(country);
     });
@@ -125,25 +126,23 @@ class ForeignStockForecastController extends ChangeNotifier {
 
   Future<StockHistoryFile?> _downloadFile(
     String country,
-    ({StockHistoryFile? file, String etag, DateTime readAt})? cached,
+    ({HeldFile<StockHistoryFile>? held, DateTime readAt})? cached,
   ) async {
-    var file = cached?.file;
-    var etag = cached?.etag ?? '';
+    var held = cached?.held;
     try {
-      final download = await _readFile(stockHistoryPath(country), etag);
-      if (download.bytes case final bytes?) {
-        final read = stockHistoryFromGzip(bytes);
-        // R2 can lag behind the worker
-        if (read.generatedAt >= (file?.generatedAt ?? 0)) (file, etag) = (read, download.etag);
-      }
+      final download = await _readFile(stockHistoryPath(country), held?.etag ?? '');
+      held = heldAfter(held, download, (bytes) {
+        final file = stockHistoryFromGzip(bytes);
+        return (file: file, generatedAt: file.generatedAt);
+      });
     } on FormatException catch (e) {
       log('foreign stock forecast: $country file broken: $e');
-      (file, etag) = (null, '');
+      held = null;
     } catch (e) {
       log('foreign stock forecast: $country file failed: $e');
     }
-    _files[country] = (file: file, etag: etag, readAt: _now());
-    return file;
+    _files[country] = (held: held, readAt: _now());
+    return held?.file;
   }
 
   ItemForecast? forecast(

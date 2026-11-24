@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:torn_pda/config/territory_map_config.dart';
+import 'package:torn_pda/models/travel/stock_file.dart';
 
 const _devBaseUrl = String.fromEnvironment('TERRITORY_MAP_BASE_URL');
 const _timeout = Duration(seconds: 10);
@@ -75,4 +76,54 @@ class RemoteFiles {
     if (response.statusCode != 200) throw HttpStatusException(response.statusCode);
     return (bytes: response.bodyBytes, etag: response.headers['etag'] ?? '');
   }
+}
+
+// Stock files kept for 304s
+class StockFileCache {
+  StockFileCache([RemoteFiles? files]) : _files = files ?? RemoteFiles();
+
+  final RemoteFiles _files;
+  final _held = <String, HeldFile<Uint8List>>{};
+
+  // Reached: some path answered
+  Future<({Uint8List? firebase, Uint8List? worker, bool reached, Object? error})> read({
+    required bool viaWorker,
+    required bool workerFile,
+    Duration timeout = _timeout,
+  }) async {
+    final paths = [stockFilePath, if (workerFile) workerStockFilePath];
+    _held.removeWhere((path, _) => !paths.contains(path));
+    var reached = false;
+    final errors = await Future.wait(
+      paths.map((path) async {
+        try {
+          final download = await _files.downloadStockFile(
+            path,
+            viaWorker: viaWorker,
+            etag: _held[path]?.etag ?? '',
+            timeout: timeout,
+          );
+          reached = true;
+          final held = heldAfter(
+            _held[path],
+            download,
+            (bytes) => (file: bytes, generatedAt: stockFileFromGzip(bytes).generatedAt),
+          );
+          if (held != null) _held[path] = held;
+          return null;
+        } catch (e) {
+          log('stock file $path failed: $e');
+          return e;
+        }
+      }),
+    );
+    return (
+      firebase: _held[stockFilePath]?.file,
+      worker: _held[workerStockFilePath]?.file,
+      reached: reached,
+      error: errors.nonNulls.firstOrNull,
+    );
+  }
+
+  void clear() => _held.clear();
 }

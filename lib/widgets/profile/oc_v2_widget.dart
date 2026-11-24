@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_material_design_icons/flutter_material_design_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_pda/models/api_v2/torn_v2.swagger.dart';
+import 'package:torn_pda/models/travel/oc_travel_check.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/utils/time_formatter.dart';
@@ -77,18 +78,12 @@ class OrganizedCrimeWidgetState extends State<OrganizedCrimeWidget> {
       },
     );
 
-    if (playerSlot == null) {
+    final ready = ocReadyAt(crime: organizedCrime, playerId: widget.playerId, onlyOpen: false);
+    if (playerSlot == null || ready == null) {
       return const SizedBox.shrink();
     }
 
-    int missingSlots = slots.where((slot) => slot['user'] == null).length;
-    int readyTimestamp = organizedCrime['ready_at'] as int;
-    DateTime planningDateTime = DateTime.fromMillisecondsSinceEpoch(readyTimestamp * 1000);
-
-    if (missingSlots > 0) {
-      planningDateTime = planningDateTime.add(Duration(hours: 24 * missingSlots));
-    }
-
+    final planningDateTime = ready.at;
     final now = DateTime.now();
     final hasExpired = now.isAfter(planningDateTime);
     final remaining = planningDateTime.difference(now);
@@ -121,13 +116,13 @@ class OrganizedCrimeWidgetState extends State<OrganizedCrimeWidget> {
           )
         : TextSpan(
             children: [
-              if (missingSlots > 0)
+              if (ready.incomplete)
                 const TextSpan(
                   text: 'incomplete, ',
                   style: TextStyle(fontSize: 14, color: Colors.red),
                 ),
               TextSpan(
-                text: missingSlots > 0 ? 'earliest possible start at ' : 'planned to start at ',
+                text: ready.incomplete ? 'earliest possible start at ' : 'planned to start at ',
                 style: TextStyle(fontSize: 14, color: themeProvider.mainText),
               ),
               TextSpan(

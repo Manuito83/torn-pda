@@ -11,6 +11,25 @@ class OcTravelCheck {
   const OcTravelCheck({required this.name, required this.untilReady, required this.incomplete, required this.fits});
 }
 
+/// Player's OC ready time, from v2
+({DateTime at, bool incomplete})? ocReadyAt({required Object? crime, required int playerId, bool onlyOpen = true}) {
+  if (crime is! Map) return null;
+  final readyAt = crime['ready_at'];
+  if (readyAt is! int) return null;
+  if (onlyOpen && crime['status'] != 'Recruiting' && crime['status'] != 'Planning') return null;
+
+  final slots = crime['slots'] is List ? crime['slots'] as List : const [];
+  final playerIn = slots.any((s) => s is Map && s['user'] is Map && s['user']['id'] == playerId);
+  if (!playerIn) return null;
+
+  // Same estimate as the profile: a day per empty slot
+  final emptySlots = slots.where((s) => s is Map && s['user'] == null).length;
+  return (
+    at: DateTime.fromMillisecondsSinceEpoch(readyAt * 1000).add(Duration(hours: 24 * emptySlots)),
+    incomplete: emptySlots > 0,
+  );
+}
+
 OcTravelCheck? checkOcBeforeTravel({
   required Object? crime,
   required int playerId,

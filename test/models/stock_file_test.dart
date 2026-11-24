@@ -109,6 +109,29 @@ void main() {
     });
   });
 
+  group('held file after a download', () {
+    ({Uint8List file, int generatedAt}) parse(Uint8List bytes) =>
+        (file: bytes, generatedAt: stockFileFromGzip(bytes).generatedAt);
+    final first = gzipped(stockFile({'jap-Xanax': xanax}));
+    final later = gzipped(stockFile({'jap-Xanax': xanax}, generatedAt: stockFileDate + 60));
+    final held = (file: first, etag: 'a', generatedAt: stockFileDate);
+
+    test('a 304 keeps the held file', () {
+      expect(heldAfter(held, (bytes: null, etag: 'a'), parse), held);
+    });
+
+    test('a newer or equal file replaces it, with its etag', () {
+      expect(heldAfter(held, (bytes: later, etag: 'b'), parse)!.etag, 'b');
+      expect(heldAfter(held, (bytes: first, etag: 'c'), parse)!.etag, 'c');
+      expect(heldAfter(null, (bytes: first, etag: 'a'), parse)!.generatedAt, stockFileDate);
+    });
+
+    test('an older file keeps the held one', () {
+      final newer = (file: later, etag: 'b', generatedAt: stockFileDate + 60);
+      expect(heldAfter(newer, (bytes: first, etag: 'c'), parse), newer);
+    });
+  });
+
   test('another format is refused', () {
     expect(() => stockFileFromGzip(gzipped(stockFile({'jap-Xanax': xanax}, format: 2))), throwsFormatException);
     expect(() => stockFileFromGzip(gzipped('[]')), throwsFormatException);
