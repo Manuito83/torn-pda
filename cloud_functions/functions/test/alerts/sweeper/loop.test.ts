@@ -423,11 +423,10 @@ test("the lease waits for running players", async () => {
   }
 });
 
-test("Torn errors or a long pass go back to 180 s", async () => {
+test("Torn errors or two long passes go back to 180 s", async () => {
   const cases: [Options, RegExp][] = [
     [{ tornErrors: { "8": 1 } }, /1 IP blocks \(code 8\)/],
     [{ tornErrors: { "5": 101, "2": 40 } }, /101 rate limits \(code 5\)/],
-    [{ passMs: 31000 }, /pass took 49s of a 60s interval/],
   ];
   for (const [options, reason] of cases) {
     const fast = world({ interval_s: 60 });
@@ -438,6 +437,32 @@ test("Torn errors or a long pass go back to 180 s", async () => {
     assert.equal(fast.w.control.interval_s, 180);
     assert.equal(rest.intervalMs, 180000);
   }
+
+  const slow = world({ interval_s: 60 });
+  const c = sweeper(slow, "c", { passMs: 31000 });
+  await c.s.tick();
+  assert.deepEqual(slow.w.backs, []);
+  await c.s.tick();
+  assert.match(slow.w.backs[0], /pass took 49s of a 60s interval, 2 slow passes in a row/);
+
+  const broken = world({ interval_s: 60 });
+  const pace: Options = { passMs: 31000 };
+  const d = sweeper(broken, "d", pace);
+  await d.s.tick();
+  pace.passMs = 0;
+  await d.s.tick();
+  pace.passMs = 31000;
+  await d.s.tick();
+  broken.w.t += 10 * 60 * 1000;
+  await d.s.tick();
+  assert.deepEqual(broken.w.backs, []);
+
+  const lowered = world({ interval_s: 180 });
+  const e = sweeper(lowered, "e", { passMs: 150000 });
+  await e.s.tick();
+  lowered.w.control = { ...lowered.w.control, interval_s: 60 };
+  await e.s.tick();
+  assert.deepEqual(lowered.w.backs, []);
 
   const calm = world({ interval_s: 60 });
   const b = sweeper(calm, "b", { passMs: 29000, tornErrors: { "5": 100 } });

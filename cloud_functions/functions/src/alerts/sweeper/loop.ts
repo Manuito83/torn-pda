@@ -17,6 +17,7 @@ const RUNNING_WAIT_MS = 30 * 1000;
 const RUNNING_POLL_MS = 500;
 const RUNNING_MAX_MS = 5 * 60 * 1000;
 const STOP_BUDGET_MS = 35 * 1000;
+const SLOW_PASSES_TO_BACK = 2;
 
 export interface Clock {
   now(): number;
@@ -124,7 +125,9 @@ function sameMode(a: SweeperControl, b: SweeperControl): boolean {
   return a.owner === b.owner && a.send === b.send && a.write === b.write;
 }
 
-function backReason(control: SweeperControl, tornErrors: Record<string, number>, passMs: number): string | undefined {
+function backReason(
+  control: SweeperControl, tornErrors: Record<string, number>, passMs: number, slowPasses: number
+): string | undefined {
   if (!control.auto_back || control.interval_s >= DEFAULT_INTERVAL_S) return undefined;
   const ipBlocks = tornErrors["8"] ?? 0;
   const rateLimits = tornErrors["5"] ?? 0;
@@ -134,8 +137,8 @@ function backReason(control: SweeperControl, tornErrors: Record<string, number>,
   if (rateLimits > control.max_rate_limits) {
     return `${rateLimits} rate limits (code 5) in one pass at ${control.interval_s}s`;
   }
-  if (passMs > control.interval_s * 1000 * control.max_pass_ratio) {
-    return `pass took ${Math.round(passMs / 1000)}s of a ${control.interval_s}s interval`;
+  if (slowPasses >= SLOW_PASSES_TO_BACK) {
+    return `pass took ${Math.round(passMs / 1000)}s of a ${control.interval_s}s interval, ${slowPasses} slow passes in a row`;
   }
   return undefined;
 }
@@ -158,6 +161,8 @@ export class Sweeper {
   private stopping = false;
   private lastNote = "";
   private stopByMs = Infinity;
+  private slowPasses = 0;
+  private lastSlowMs = -Infinity;
   readonly running = new Map<string, number>();
   private wakeStop: () => void = () => undefined;
   private readonly stopped = new Promise<void>((resolve) => (this.wakeStop = resolve));
@@ -285,11 +290,17 @@ export class Sweeper {
       return { fromMs: clock.now(), intervalMs: 0 };
     }
 
-    const reason = backReason(control, tornErrors, passMs);
+    const canBack = control.auto_back && control.interval_s < DEFAULT_INTERVAL_S;
+    const slow = canBack && passMs > intervalMs * control.max_pass_ratio;
+    const inARow = startMs - this.lastSlowMs <= 2 * intervalMs;
+    this.slowPasses = slow ? (inARow ? this.slowPasses + 1 : 1) : 0;
+    if (slow) this.lastSlowMs = startMs;
+    const reason = backReason(control, tornErrors, passMs, this.slowPasses);
     if (reason) {
       logger.warn(`Sweeper back to ${DEFAULT_INTERVAL_S}s: ${reason}`);
       try {
         await this.deps.control.back(reason);
+        this.slowPasses = 0;
       } catch (e) {
         logger.error(`Sweeper could not write back_reason: ${e}`);
       }
