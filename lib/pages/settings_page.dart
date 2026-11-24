@@ -1213,7 +1213,6 @@ class SettingsPageState extends State<SettingsPage> {
     }
 
     List<SearchableRow> rows = [
-      cooldownModeRow,
       SearchableRow(
         label: "Dark mode",
         searchText: _searchText,
@@ -1300,6 +1299,7 @@ class SettingsPageState extends State<SettingsPage> {
           ),
         ),
       ),
+      cooldownModeRow,
       SearchableRow(
         label: "Cooldown tap launches browser",
         searchText: _searchText,
