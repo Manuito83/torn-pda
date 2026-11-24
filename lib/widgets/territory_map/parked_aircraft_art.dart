@@ -2,9 +2,15 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:torn_flight/torn_flight.dart';
 import 'package:torn_pda/widgets/territory_map/aircraft_badge.dart';
 
-const aircraftName = 'Sparrow RG';
+String aircraftNameOf(AircraftKind kind) => switch (kind) {
+  AircraftKind.sparrow => 'Sparrow RG',
+  AircraftKind.dragonfly => 'Dragonfly',
+  AircraftKind.jet => jetName,
+};
+
 const _tarpColor = Color(0xFF2F6EA5);
 const _poleColor = Color(0xFFD4D9DF);
 const _lampColor = Color(0xFFFF6A3D);
@@ -13,19 +19,26 @@ const _lampColor = Color(0xFFFF6A3D);
 double parkedMapAngle(double heading) => heading - pi / 2;
 
 class ParkedAircraftArt {
-  final _silhouette = AircraftSilhouette();
+  final _silhouettes = {for (final kind in AircraftKind.values) kind: AircraftSilhouette(kind)};
   final _ring = Paint()
     ..style = PaintingStyle.stroke
     ..color = Colors.white.withValues(alpha: 0.55);
-  final _label = TextPainter(
-    text: const TextSpan(
-      text: aircraftName,
-      style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-    ),
-    textDirection: TextDirection.ltr,
-  )..layout();
+  final _labels = {
+    for (final kind in AircraftKind.values)
+      kind: TextPainter(
+        text: TextSpan(
+          text: aircraftNameOf(kind),
+          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(),
+  };
 
-  void dispose() => _label.dispose();
+  void dispose() {
+    for (final label in _labels.values) {
+      label.dispose();
+    }
+  }
 
   void _glow(Canvas canvas, Offset at, double radius, Color color, double alpha) => canvas.drawCircle(
     at,
@@ -66,13 +79,21 @@ class ParkedAircraftArt {
     }
   }
 
-  void aircraft(Canvas canvas, Offset at, double radius, double heading, double unit) {
+  void aircraft(
+    Canvas canvas,
+    Offset at,
+    double radius,
+    double heading,
+    double unit, {
+    AircraftKind kind = AircraftKind.sparrow,
+    bool locked = false,
+  }) {
     canvas.drawCircle(at, radius * 1.5, _ring..strokeWidth = unit);
-    _silhouette.paint(canvas, at, radius, parkedMapAngle(heading));
+    _silhouettes[kind]!.paint(canvas, at, radius, parkedMapAngle(heading), locked: locked);
   }
 
-  void label(Canvas canvas, Offset at, double radius, double unit) =>
-      _paintMapPill(canvas, _label, at + Offset(0, radius * 1.5 + 6 * unit), unit);
+  void label(Canvas canvas, Offset at, double radius, double unit, [AircraftKind kind = AircraftKind.sparrow]) =>
+      _paintMapPill(canvas, _labels[kind]!, at + Offset(0, radius * 1.5 + 6 * unit), unit);
 }
 
 void _paintMapPill(Canvas canvas, TextPainter text, Offset top, double unit) {

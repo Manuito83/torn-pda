@@ -41,6 +41,8 @@ class FlightHostController extends ChangeNotifier {
   Weather weather = parseMetar(flightReport(null, DateTime.now()));
 
   RideEnd parked = hangarSpot;
+  Map<AircraftKind, RideEnd> spares = const {};
+  AircraftKind sheetAircraft = AircraftKind.sparrow;
 
   List<AirportBuilding> airport = const [];
   AirportGroundPlan? ground;
@@ -83,6 +85,7 @@ class FlightHostController extends ChangeNotifier {
       if (_disposed || plan == null) return;
       airport = airportBuildings(plan, hangarSpot.spot);
       ground = airportGroundPlan(world);
+      spares = spareAircraft(airportGround(world));
       final ways = terminalTaxiRoutes(world);
       _taxiways = (inbound: taxiRoutesFrom(ways.inbound), outbound: taxiRoutesFrom(ways.outbound));
       notifyListeners();
@@ -121,7 +124,10 @@ class FlightHostController extends ChangeNotifier {
 
   void touchWorks() => progress.usage.count(flightHangarTapFeature);
 
-  void touchAircraft() => progress.usage.count(flightAircraftTapFeature);
+  void touchAircraft([AircraftKind kind = AircraftKind.sparrow]) {
+    sheetAircraft = kind;
+    progress.usage.count(flightAircraftTapFeature);
+  }
 
   FlightBoardsController boardsFor(FriendsProvider friends) =>
       _boards ??= FlightBoardsController(friends: friends)..addListener(notifyListeners);
@@ -190,14 +196,14 @@ class FlightHostController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void startRide() {
+  void startRide({double? dark}) {
     if (_disposed) return;
     loader.keep();
     riding = true;
     sheetOpen = false;
     _turnedPhone = !_orientation.landscape;
     if (_turnedPhone) _orientation.toggle();
-    loader.scene?.setTime(night().dark);
+    loader.scene?.setTime(dark ?? night().dark);
     _restoreBars = saveBars();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     notifyListeners();

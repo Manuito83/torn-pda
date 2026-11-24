@@ -189,8 +189,6 @@ class CityLifeController extends ChangeNotifier {
     _sync();
   }
 
-  String? tap(Offset point, double scale) => tapPlane(planeAt(planes, point, scale));
-
   // Null without a plane there
   String? tapPlane(Plane? plane) {
     wake();

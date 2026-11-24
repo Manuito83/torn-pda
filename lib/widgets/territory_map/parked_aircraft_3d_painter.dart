@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:torn_flight/torn_flight.dart';
 import 'package:torn_pda/models/territory_map/airport_buildings.dart';
 import 'package:torn_pda/models/territory_map/city_camera.dart';
 import 'package:torn_pda/models/territory_map/city_mesh.dart';
@@ -18,8 +19,8 @@ class ParkedAircraft3dPainter extends CustomPainter {
   final ParkedAircraftArt art;
   final _matrix = Float64List(16);
 
-  void _aircraft(Canvas canvas, CityProjection p, Size size) {
-    final spot = host.parked.spot;
+  void _aircraft(Canvas canvas, CityProjection p, Size size, AircraftKind kind, RideEnd parked) {
+    final spot = parked.spot;
     if (!p.place(spot.dx, spot.dy, 0)) return;
     if (p.sx < -60 || p.sy < -60 || p.sx > size.width + 60 || p.sy > size.height + 60) return;
     final k = p.k;
@@ -29,17 +30,21 @@ class ParkedAircraft3dPainter extends CustomPainter {
       canvas
         ..save()
         ..transform(_matrix);
-      art.aircraft(canvas, spot, aircraftMarkerRadius * unit, host.parked.heading, unit);
+      final locked = !aircraftOpen(kind, host.progress.book);
+      art.aircraft(canvas, spot, aircraftMarkerRadius * unit, parked.heading, unit, kind: kind, locked: locked);
       canvas.restore();
     }
-    if (aircraftLabelShown(k)) art.label(canvas, screen, aircraftMarkerRadius, 1);
+    if (aircraftLabelShown(k)) art.label(canvas, screen, aircraftMarkerRadius, 1, kind);
   }
 
   @override
   void paint(Canvas canvas, Size size) {
     if (!host.gameShown || host.riding || scene.mesh == null || size.isEmpty) return;
     canvas.clipRect(Offset.zero & size);
-    _aircraft(canvas, scene.projection, size);
+    for (final MapEntry(:key, :value) in host.spares.entries) {
+      _aircraft(canvas, scene.projection, size, key, value);
+    }
+    _aircraft(canvas, scene.projection, size, AircraftKind.sparrow, host.parked);
   }
 
   @override
@@ -74,8 +79,15 @@ Object? parkedAircraftHit3d(
     toAircraft: toAircraft,
     toDoor: toDoor,
   );
+  final spare = hit != null
+      ? null
+      : spareTouched({
+          for (final MapEntry(:key, :value) in host.spares.entries)
+            if (p.place(value.spot.dx, value.spot.dy, 0) && markerSize(p.k) > 0)
+              key: (Offset(p.sx, p.sy) - at).distance,
+        });
   final cup = boardsCupAt(host.airport, boards);
-  if (hit != null || boards == null || cup == null) return hit;
+  if (hit != null || spare != null || boards == null || cup == null) return hit ?? spare;
   if (!p.place(cup.dx, cup.dy, 0) || markerSize(p.k) == 0) return null;
   final touched = boardsHangarTouched(
     inside: insideRing(ground.dx, ground.dy, boards.ring),

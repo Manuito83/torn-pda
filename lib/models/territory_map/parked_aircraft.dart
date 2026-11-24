@@ -52,6 +52,33 @@ Object? parkedTouch({
   return doorShut && inHangar ? hangar : null;
 }
 
+// Helicopter on the H, jet on pad
+Map<AircraftKind, RideEnd> spareAircraft(AirportGround? ground) {
+  final pad = ground?.pads.firstOrNull;
+  return {
+    AircraftKind.dragonfly: RideEnd(
+      spot: Offset(hangarH.mapX, hangarH.mapZ),
+      heading: hangarSpot.heading,
+      parked: true,
+    ),
+    if (pad != null && pad.length >= 8)
+      AircraftKind.jet: RideEnd(
+        spot: Offset(pad[0] + pad[4], pad[1] + pad[5]) / 2,
+        heading: headingOfXZ(pad[2] - pad[0], pad[3] - pad[1]),
+        parked: true,
+      ),
+  };
+}
+
+// Nearest one under the finger, in dp
+AircraftKind? spareTouched(Map<AircraftKind, double> distances) {
+  AircraftKind? best;
+  for (final MapEntry(:key, :value) in distances.entries) {
+    if (value < parkedTouchRadius && value < (distances[best] ?? double.infinity)) best = key;
+  }
+  return best;
+}
+
 final class BoardsHangar {
   const BoardsHangar(this.ring, this.centre);
 

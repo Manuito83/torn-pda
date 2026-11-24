@@ -151,6 +151,7 @@ void main() {
   group('session', skip: needsGame, () {
     late List<String> calls;
     late bool held;
+    late List<String> badges;
 
     FlightProgressController withDesk({int playerId = 7}) => FlightProgressController(
       readLevel: () => schoolLevel,
@@ -159,7 +160,7 @@ void main() {
       desk: SessionDesk(
         call: (name, data) async {
           calls.add(name);
-          return {'token': 'tok', 'seed': 7, 'missing': const <String>[]};
+          return {'token': 'tok', 'seed': 7, 'missing': const <String>[], 'badges': badges};
         },
         hasBasicBadge: () async => held,
         readOutbox: () async => null,
@@ -170,6 +171,7 @@ void main() {
     setUp(() async {
       calls = [];
       held = false;
+      badges = [];
       controller.dispose();
       controller = withDesk();
       await controller.loadLevel();
@@ -184,12 +186,24 @@ void main() {
       expect(controller.book.basic, BadgeState.valid);
     });
 
-    test('a valid badge flies with a local seed and asks nothing', () async {
+    test('a valid PPL flies its lessons offline, exams and races ask the server', () async {
       controller.saveBook(PilotBook.fromJson('{"basic":"valid"}'));
-      final ticket = await controller.sessionTicket('task_a');
+      final lesson = await controller.sessionTicket('crosswind');
       await controller.syncSession();
-      expect(ticket.token, isNull);
+      expect(lesson.token, isNull);
       expect(calls, isEmpty);
+      final exam = await controller.sessionTicket('night_rating');
+      await controller.sessionTicket('rings_skyline');
+      expect(exam.token, 'tok');
+      expect(calls, ['beginSession', 'beginSession']);
+    });
+
+    test('every rating the server holds turns valid', () async {
+      badges = ['basic', 'night'];
+      controller.saveBook(PilotBook.fromJson('{"basic":"valid","badges":{"night":"pending","fog":"pending"}}'));
+      await controller.syncSession();
+      expect(controller.book.badges, containsPair('night', BadgeState.valid));
+      expect(controller.book.badges, containsPair('fog', BadgeState.pending));
     });
 
     test('signed out, the server is never called', () async {

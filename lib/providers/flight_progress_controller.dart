@@ -155,8 +155,13 @@ class FlightProgressController extends ChangeNotifier {
     _syncOnce();
   }
 
-  Future<SessionTicket> sessionTicket(String task) =>
-      desk.ticket(task, online: _online && book.basic != BadgeState.valid);
+  // A valid PPL flies its lessons offline
+  Future<SessionTicket> sessionTicket(String task, {BoardSpot? board}) => desk.ticket(
+    task,
+    online: _online && !(book.basic == BadgeState.valid && basicTasks.contains(task)),
+    turn: ticketTurn(task, book),
+    board: board,
+  );
 
   Future<void> sessionTaken(SessionTicket ticket, SessionTake take) async {
     await desk.queue(ticket, take);
@@ -172,7 +177,9 @@ class FlightProgressController extends ChangeNotifier {
 
   Future<void> syncSession() async {
     if (!_online) return;
-    if (await desk.sync(book.basic)) saveBook(book.withBasicBadge());
+    final held = await desk.sync(book);
+    final next = held.fold(book, (b, id) => b.withBadge(id));
+    if (!identical(next, book)) saveBook(next);
   }
 
   void step(HangarStep step) {

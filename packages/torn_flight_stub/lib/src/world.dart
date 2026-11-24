@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 const double degree = math.pi / 180;
 
+const double metresPerUnit = 1;
+
 double headingOfXZ(double x, double z) => 0;
 
 final class Weather {
@@ -41,6 +43,16 @@ class RunwayEnd {
 }
 
 List<RunwayEnd> runwayEnds(List<Runway> runways) => const [];
+
+RunwayEnd? jetRunwayEnd(World world, Weather weather) => null;
+
+class Helipad {
+  const Helipad(this.mapX, this.mapZ);
+
+  final double mapX, mapZ;
+}
+
+const hangarH = Helipad(0, 0);
 
 class WorldBuilding {
   const WorldBuilding({required this.ring, required this.height, required this.territory});

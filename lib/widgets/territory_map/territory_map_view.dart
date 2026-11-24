@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:torn_pda/models/territory_map/city_planes.dart';
 import 'package:torn_pda/models/territory_map/horizon.dart';
 import 'package:torn_pda/models/territory_map/map_coordinates.dart';
 import 'package:torn_pda/models/territory_map/map_views.dart';
@@ -213,8 +214,9 @@ class _TerritoryMapViewState extends State<TerritoryMapView> with SingleTickerPr
       if (hit != null) return widget.onLayerTap?.call(hit);
     }
     final gameHit = _parked?.hitTest(point, scale) ?? _airport?.hitTest(point, scale);
-    if (widget.flight case final flight? when _flightActions(flight).tapped(gameHit)) return;
-    if (_life?.tap(point, scale) case final joke?) return planePoked(widget.flight, joke);
+    final flight = widget.flight, actions = flight == null ? null : _flightActions(flight);
+    if (actions != null && actions.tapped(gameHit)) return;
+    if (_life case final life? when planeTapped(life, planeAt(life.planes, point, scale), actions)) return;
     final around = _controller.surroundings;
     final code = _controller.index?.territoryAt(point)?.code ?? (around == null ? null : closureAt(around, point));
     _controller.select(code == _controller.selected ? null : code);

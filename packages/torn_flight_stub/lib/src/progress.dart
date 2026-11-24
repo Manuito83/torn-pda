@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'ride.dart';
+import 'world.dart';
 
 enum HangarState { closed, seen, key, open }
 
@@ -29,6 +30,7 @@ const fogBadge = 'fog';
 const dukeBadge = 'duke';
 const rotorBadge = 'rotor';
 const manuitoBadge = 'manuito';
+const basicTasks = <String>{};
 
 Map<String, List<String>> examLevels() => const {};
 
@@ -41,16 +43,73 @@ enum BadgeState { none, pending, valid }
 String airTimeText(int seconds) => '';
 
 class Lesson {
-  const Lesson({required this.id, required this.title, this.aircraft = AircraftKind.sparrow});
+  const Lesson({required this.id, required this.title, this.aircraft = AircraftKind.sparrow, this.night = 0});
 
   final String id;
   final String title;
   final AircraftKind aircraft;
+  final double night;
 }
 
 const lessons = <Lesson>[];
 
+Lesson? lessonFor(String? id, int level) => null;
+
 List<Lesson> racesOffered(PilotBook book, int level) => const [];
+
+class Contract {
+  const Contract({required this.run, this.alwaysNight = false});
+
+  final String run;
+  final bool alwaysNight;
+}
+
+const contracts = <Contract>[];
+
+String contractTask(Contract c) => '';
+
+class Job {
+  const Job(this.lesson);
+
+  final Lesson lesson;
+
+  String get id => lesson.id;
+}
+
+const jobs = <Job>[];
+
+String jobTask(Job j) => '';
+
+int ticketTurn(String task, PilotBook book) => 0;
+
+bool aircraftOpen(AircraftKind kind, PilotBook book) => false;
+
+const boardMissionsNeeded = 0;
+
+int scoredMissions(PilotBook book) => 0;
+
+Set<BoardScenario> boardPassed(PilotBook book) => const {};
+
+const tornEvents = <String>{};
+
+class TornToday {
+  const TornToday({this.faction = const {}, this.event});
+
+  final Set<String> faction;
+  final String? event;
+}
+
+class Locker {
+  const Locker();
+}
+
+final class WheelSpin {
+  const WheelSpin._();
+}
+
+(PilotBook, WheelSpin)? spinFor(PilotBook book, {required String day, required int pilot, required int at}) => null;
+
+String utcDay(DateTime time) => '';
 
 class ExamSummary {
   const ExamSummary({required this.mission, required this.score});
@@ -86,12 +145,15 @@ class PilotBook {
   BadgeState get basic => BadgeState.none;
   int get basicDone => 0;
   String get basicText => '';
+  Locker get locker => const Locker();
 
   bool done(String mission) => false;
 
   PilotBook withNews(NewsFact fact, int at) => this;
 
-  PilotBook withBasicBadge() => this;
+  PilotBook withLocker(Locker locker) => this;
+
+  PilotBook withBadge(String id) => this;
 
   String toJson() => '{}';
 }
@@ -118,6 +180,10 @@ final class SessionTake {
   const SessionTake._();
 }
 
+BoardingRequest? boardingOf(SessionTicket ticket) => null;
+
+({Weather weather, double night})? ticketSky(SessionTicket? ticket) => null;
+
 class SessionDesk extends ChangeNotifier {
   SessionDesk({
     required SessionCall call,
@@ -133,9 +199,10 @@ class SessionDesk extends ChangeNotifier {
 
   Future<void> load() async {}
 
-  Future<SessionTicket> ticket(String task, {required bool online}) async => SessionTicket(task: task, seed: 0);
+  Future<SessionTicket> ticket(String task, {required bool online, int turn = 0, BoardSpot? board}) async =>
+      SessionTicket(task: task, seed: 0);
 
   Future<void> queue(SessionTicket ticket, SessionTake take) async {}
 
-  Future<bool> sync(BadgeState basic) async => false;
+  Future<Set<String>> sync(PilotBook book) async => const {};
 }

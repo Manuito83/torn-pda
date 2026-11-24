@@ -382,9 +382,8 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
       if (_flightActions(flight).tapped(hit)) return;
     }
     if (_life case final life? when widget.showLife && !_scene.cityShown) {
-      if (life.tapPlane(planeOnScreen(life.planes, details.localPosition, _scene.projection)) case final joke?) {
-        return planePoked(widget.flight, joke);
-      }
+      final plane = planeOnScreen(life.planes, details.localPosition, _scene.projection), flight = widget.flight;
+      if (planeTapped(life, plane, flight == null ? null : _flightActions(flight))) return;
     }
     var code = _scene.territoryAt(details.localPosition);
     if (code == null && _map.surroundings != null) {

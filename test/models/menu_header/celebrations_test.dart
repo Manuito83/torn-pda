@@ -44,6 +44,13 @@ void main() {
     expect(celebrationOn(DateTime.utc(2028, 4, 21)), TornCelebration.fourTwenty);
   });
 
+  test('a day lists every celebration running', () {
+    expect(celebrationsOn(DateTime.utc(2028, 4, 18, 23, 59)), [TornCelebration.easter]);
+    expect(celebrationsOn(DateTime.utc(2028, 4, 19)), [TornCelebration.easter, TornCelebration.fourTwenty]);
+    expect(celebrationsOn(DateTime.utc(2026, 11, 15)), [TornCelebration.diabetes, TornCelebration.anniversary]);
+    expect(celebrationsOn(DateTime.utc(2026, 2, 3)), isEmpty);
+  });
+
   test('days start and end at midnight UTC', () {
     expect(celebrationOn(DateTime.utc(2026, 12, 18, 23, 59, 59)), isNull);
     expect(celebrationOn(DateTime.utc(2026, 12, 19)), TornCelebration.christmasTown);

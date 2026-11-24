@@ -105,6 +105,43 @@ void main() {
     });
   });
 
+  group('spare aircraft', () {
+    AirportGround ground(List<List<double>> pads) => AirportGround(
+      runways: const [],
+      taxiways: const [],
+      hangarLink: const [],
+      apron: const [],
+      pads: pads,
+      stands: const [],
+      fence: const [],
+      cars: const [],
+    );
+
+    test('the jet waits in the middle of the first pad', () {
+      final spares = spareAircraft(
+        ground([
+          [10, 20, 30, 20, 30, 28, 10, 28],
+          [100, 100, 120, 100, 120, 108, 100, 108],
+        ]),
+      );
+      expect(spares[AircraftKind.jet]?.spot, const Offset(20, 24));
+      expect(spares[AircraftKind.dragonfly]?.spot, Offset(hangarH.mapX, hangarH.mapZ));
+    });
+
+    test('without a pad only the helicopter is out', () {
+      expect(spareAircraft(ground(const [])).keys, [AircraftKind.dragonfly]);
+      expect(spareAircraft(null).keys, [AircraftKind.dragonfly]);
+    });
+
+    test('the nearest one inside the finger takes the tap', () {
+      expect(spareTouched({AircraftKind.dragonfly: parkedTouchRadius - 1, AircraftKind.jet: 4}), AircraftKind.jet);
+      expect(
+        spareTouched({AircraftKind.dragonfly: parkedTouchRadius, AircraftKind.jet: parkedTouchRadius + 9}),
+        isNull,
+      );
+    });
+  });
+
   test('markers shrink with the map and hide when tiny', () {
     expect(markerSize(aircraftLabelScale), 1);
     expect(markerSize(100), 1);

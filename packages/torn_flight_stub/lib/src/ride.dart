@@ -8,6 +8,41 @@ import 'world.dart';
 
 enum AircraftKind { sparrow, dragonfly, jet }
 
+const jetName = '';
+
+enum BoardPhase { approaching, climbing, cruising }
+
+enum BoardScenario {
+  goAround;
+
+  String get id => '';
+  String get title => '';
+}
+
+List<BoardScenario> boardChoices(BoardPhase phase) => const [];
+
+typedef BoardSpot = ({double x, double z, double metres, double heading, BoardPhase phase});
+
+class BoardingRequest {
+  const BoardingRequest({
+    required this.x,
+    required this.z,
+    required this.metres,
+    required this.heading,
+    required this.phase,
+    this.weather = const Weather(),
+    this.night = 0,
+    this.seed = 0,
+    this.scenario,
+  });
+
+  final double x, z, metres, heading, night;
+  final BoardPhase phase;
+  final Weather weather;
+  final int seed;
+  final BoardScenario? scenario;
+}
+
 const int maxRecordingBytes = 256 * 1024;
 
 const int physicsVersion = 0;
@@ -78,9 +113,17 @@ class FlightRide extends StatelessWidget {
     this.onLowFps,
     this.lesson,
     this.race,
+    this.contract,
+    this.job,
+    this.board,
+    this.daily = false,
+    this.today = const TornToday(),
+    this.aircraft = AircraftKind.sparrow,
+    this.ticket,
     this.ghostBytes,
     this.ghostName,
     this.lessonSeed = 0,
+    this.night = 0,
   });
 
   final FlightScene flight;
@@ -108,9 +151,17 @@ class FlightRide extends StatelessWidget {
   final VoidCallback? onLowFps;
   final String? lesson;
   final String? race;
+  final String? contract;
+  final String? job;
+  final BoardingRequest? board;
+  final bool daily;
+  final TornToday today;
+  final AircraftKind aircraft;
+  final SessionTicket? ticket;
   final Uint8List? ghostBytes;
   final String? ghostName;
   final int lessonSeed;
+  final double night;
 
   @override
   Widget build(BuildContext context) => const SizedBox.shrink();
@@ -132,6 +183,10 @@ class SchoolList extends StatelessWidget {
     required this.level,
     required this.onPick,
     required this.onClose,
+    this.onRace,
+    this.onContract,
+    this.onJob,
+    this.onDaily,
     this.note,
     this.again = const [],
   });
@@ -139,9 +194,54 @@ class SchoolList extends StatelessWidget {
   final PilotBook book;
   final int level;
   final ValueChanged<String> onPick;
+  final ValueChanged<String>? onRace;
+  final ValueChanged<String>? onContract;
+  final ValueChanged<String>? onJob;
+  final VoidCallback? onDaily;
   final VoidCallback onClose;
   final String? note;
   final List<String> again;
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+class LockerList extends StatelessWidget {
+  const LockerList({
+    super.key,
+    required this.book,
+    required this.onLocker,
+    required this.onSpin,
+    required this.onPrize,
+    required this.onClose,
+  });
+
+  final PilotBook book;
+  final ValueChanged<Locker> onLocker;
+  final VoidCallback onSpin;
+  final VoidCallback onPrize;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+class LeslieWheelView extends StatelessWidget {
+  const LeslieWheelView({super.key, required this.spin, this.onClose});
+
+  final WheelSpin spin;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+class CosmeticChooser extends StatelessWidget {
+  const CosmeticChooser({super.key, required this.book, required this.onChoose, this.onClose});
+
+  final PilotBook book;
+  final ValueChanged<Locker> onChoose;
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) => const SizedBox.shrink();

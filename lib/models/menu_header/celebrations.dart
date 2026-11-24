@@ -105,13 +105,11 @@ DateTime _nthWeekday(int year, int month, int weekday, int n) {
 
 // When two overlap, the shortest wins
 TornCelebration? celebrationOn(DateTime moment) {
-  final utc = moment.toUtc();
-  final today = DateTime.utc(utc.year, utc.month, utc.day);
+  final year = moment.toUtc().year;
   TornCelebration? active;
   Duration? shortest;
-  for (final celebration in TornCelebration.values) {
-    final (first, last) = celebrationDays(celebration, utc.year);
-    if (today.isBefore(first) || today.isAfter(last)) continue;
+  for (final celebration in celebrationsOn(moment)) {
+    final (first, last) = celebrationDays(celebration, year);
     final length = last.difference(first);
     if (shortest == null || length < shortest) {
       active = celebration;
@@ -119,6 +117,18 @@ TornCelebration? celebrationOn(DateTime moment) {
     }
   }
   return active;
+}
+
+// Every one running that day
+List<TornCelebration> celebrationsOn(DateTime moment) {
+  final utc = moment.toUtc();
+  final today = DateTime.utc(utc.year, utc.month, utc.day);
+  bool running(TornCelebration celebration) {
+    final (first, last) = celebrationDays(celebration, utc.year);
+    return !today.isBefore(first) && !today.isAfter(last);
+  }
+
+  return TornCelebration.values.where(running).toList();
 }
 
 // Null shows the city

@@ -14,6 +14,7 @@ import 'package:torn_pda/providers/flight_scene_loader.dart';
 import 'package:torn_pda/providers/friends_provider.dart';
 import 'package:torn_pda/widgets/territory_map/flight_boards_sheet.dart';
 import 'package:torn_pda/widgets/territory_map/flight_race_entry_dialog.dart';
+import 'package:torn_pda/widgets/territory_map/locker_dialog.dart';
 import 'package:torn_pda/widgets/territory_map/logbook_dialog.dart';
 import 'package:torn_pda/widgets/territory_map/map_sheet.dart';
 import 'package:torn_pda/widgets/territory_map/parked_aircraft_art.dart';
@@ -24,14 +25,14 @@ class AircraftSheet extends StatefulWidget {
     super.key,
     required this.host,
     required this.onBoard,
-    required this.onLesson,
+    required this.onSchool,
     required this.onRetry,
     this.onRace,
   });
 
   final FlightHostController host;
-  final VoidCallback onBoard;
-  final ValueChanged<String> onLesson;
+  final ValueChanged<AircraftKind> onBoard;
+  final ValueChanged<SchoolPick> onSchool;
   final VoidCallback onRetry;
 
   final RaceGhostCall? onRace;
@@ -53,23 +54,34 @@ class _AircraftSheetState extends State<AircraftSheet> {
 
   Future<void> _openSchool(BuildContext context) async {
     host.progress.usage.count(flightSchoolOpenFeature);
-    final lesson = await showSchool(context, host);
-    if (lesson != null) widget.onLesson(lesson);
+    final pick = await showSchool(context, host);
+    if (pick != null) widget.onSchool(pick);
   }
 
   @override
   Widget build(BuildContext context) {
     final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
-    final world = host.loader.world, prep = host.loader.prep;
-    final runway = world == null ? null : runwayInUse(runwayEnds(world.runways), host.weather, host.parked.spot);
+    final world = host.loader.world, prep = host.loader.prep, kind = host.sheetAircraft;
+    final runway = world == null
+        ? null
+        : switch (kind) {
+            AircraftKind.sparrow => runwayInUse(runwayEnds(world.runways), host.weather, host.parked.spot),
+            AircraftKind.jet => jetRunwayEnd(world, host.weather)?.name,
+            AircraftKind.dragonfly => null,
+          };
     final dark = host.night().dark;
-    final asking = host.progress.desk.asking;
+    final asking = host.progress.desk.asking, open = aircraftOpen(kind, host.progress.book);
+    final type = switch (kind) {
+      AircraftKind.sparrow => 'Retractable single',
+      AircraftKind.dragonfly => 'Light helicopter',
+      AircraftKind.jet => 'Private jet',
+    };
     return MapSheet(
-      title: const Column(
+      title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(aircraftName, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          Text('Retractable single', style: TextStyle(color: Colors.grey, fontSize: 12)),
+          Text(aircraftNameOf(kind), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          Text(type, style: const TextStyle(color: Colors.grey, fontSize: 12)),
         ],
       ),
       onClose: host.closeSheet,
@@ -86,25 +98,31 @@ class _AircraftSheetState extends State<AircraftSheet> {
           ],
         ),
         const SizedBox(height: 12),
-        switch (prep) {
-          FlightPrep.ready => FilledButton.icon(
-            onPressed: asking
-                ? null
-                : () {
-                    host.progress.usage.count(flightBoardFeature);
-                    widget.onBoard();
-                  },
-            icon: Icon(portrait ? Icons.screen_rotation : Icons.flight_takeoff),
-            label: const Text('Board'),
+        if (!open)
+          Text(
+            kind == AircraftKind.dragonfly ? 'Duke has the key!' : 'Manuito has the key!',
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-          FlightPrep.failed => OutlinedButton.icon(
+        if (prep == FlightPrep.failed)
+          OutlinedButton.icon(
             onPressed: widget.onRetry,
             icon: const Icon(Icons.refresh),
             label: const Text('Could not load. Retry'),
-          ),
-          _ => const _BoardingWait(),
-        },
-        if (host.schoolShown)
+          )
+        else if (open)
+          prep == FlightPrep.ready
+              ? FilledButton.icon(
+                  onPressed: asking
+                      ? null
+                      : () {
+                          host.progress.usage.count(flightBoardFeature);
+                          widget.onBoard(kind);
+                        },
+                  icon: Icon(portrait ? Icons.screen_rotation : Icons.flight_takeoff),
+                  label: const Text('Board'),
+                )
+              : const _BoardingWait(),
+        if (host.schoolShown) ...[
           TextButton.icon(
             onPressed: host.sceneReady ? () => _openSchool(context) : null,
             icon: asking
@@ -112,6 +130,12 @@ class _AircraftSheetState extends State<AircraftSheet> {
                 : const Icon(Icons.school_outlined),
             label: const Text('School'),
           ),
+          TextButton.icon(
+            onPressed: () => showLocker(context, host),
+            icon: const Icon(Icons.checkroom_outlined),
+            label: const Text('Locker'),
+          ),
+        ],
         TextButton.icon(
           onPressed: () {
             host.progress.usage.count(flightLogbookOpenFeature);

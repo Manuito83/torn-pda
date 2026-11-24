@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +6,8 @@ import 'package:torn_flight/torn_flight.dart';
 import 'package:torn_pda/providers/flight_host_controller.dart';
 import 'package:torn_pda/providers/flight_ride_tally.dart';
 import 'package:torn_pda/widgets/territory_map/aircraft_badge.dart';
+import 'package:torn_pda/widgets/territory_map/flight_board_parts.dart';
+import 'package:torn_pda/widgets/territory_map/locker_dialog.dart';
 
 const _turnWait = Duration(seconds: 2);
 const _coverFade = Duration(milliseconds: 180);
@@ -48,17 +51,60 @@ Future<void> rideFromMap(
   required CameraShot Function(Offset spot) centreMap,
   String? lesson,
   String? race,
+  String? contract,
+  String? job,
+  ({BoardSpot spot, BoardScenario scenario})? board,
+  bool daily = false,
+  AircraftKind aircraft = AircraftKind.sparrow,
+  TornToday today = const TornToday(),
   Uint8List? ghostBytes,
   String? ghostName,
 }) async {
   final loader = host.loader;
   if (loader.scene == null || loader.world == null) return;
-  final task = lesson ?? race;
-  final ticket = task == null ? null : await host.progress.sessionTicket(task);
+  final duke = contracts.where((c) => c.run == contract).firstOrNull;
+  final hangarJob = jobs.where((j) => j.id == job).firstOrNull;
+  final task =
+      lesson ??
+      race ??
+      (duke == null ? null : contractTask(duke)) ??
+      (hangarJob == null ? null : jobTask(hangarJob)) ??
+      board?.scenario.id;
+  final ticket = task == null ? null : await host.progress.sessionTicket(task, board: board?.spot);
   final scene = loader.scene, world = loader.world;
   if (!context.mounted || scene == null || world == null) return;
-  final silhouette = AircraftSilhouette();
+  final flown =
+      lessonFor(lesson ?? duke?.run, host.progress.level)?.aircraft ??
+      hangarJob?.lesson.aircraft ??
+      (race == null ? null : raceAircraft(host, race)) ??
+      aircraft;
+  final silhouette = AircraftSilhouette(board == null ? flown : AircraftKind.jet);
   final parked = host.parked;
+  final runway = aircraft == AircraftKind.jet ? jetRunwayEnd(world, host.weather) : null;
+  final from = switch (aircraft) {
+    _ when board != null => Offset(board.spot.x, board.spot.z),
+    AircraftKind.dragonfly => Offset(hangarH.mapX, hangarH.mapZ),
+    AircraftKind.jet when runway != null => Offset(runway.x, runway.z),
+    _ => parked.spot,
+  };
+  // A night exam is dark at noon
+  final fixedNight = (duke?.alwaysNight ?? false) ? 1.0 : lessonFor(lesson, host.progress.level)?.night ?? 0;
+  final night = max(host.night().dark, fixedNight);
+  // The server's sky, else the map's
+  final boarding = board == null || ticket == null
+      ? null
+      : boardingOf(ticket) ??
+            BoardingRequest(
+              x: board.spot.x,
+              z: board.spot.z,
+              metres: board.spot.metres,
+              heading: board.spot.heading,
+              phase: board.spot.phase,
+              weather: host.weather,
+              night: night,
+              seed: ticket.seed,
+              scenario: board.scenario,
+            );
   final camera = ValueNotifier<CameraShot?>(null);
   FlightRideTally? tally;
   // Popup route hides the chat bubble
@@ -75,8 +121,8 @@ Future<void> rideFromMap(
               world: world,
               weather: host.weather,
               mapCamera: shot,
-              spot: parked.spot,
-              heading: parked.heading,
+              spot: from,
+              heading: board?.spot.heading ?? (aircraft == AircraftKind.sparrow ? parked.heading : hangarSpot.heading),
               hangar: hangarSpot,
               decal: loader.decal,
               tint: loader.tint,
@@ -93,11 +139,21 @@ Future<void> rideFromMap(
               level: host.progress.level,
               lesson: lesson,
               race: race,
+              contract: contract,
+              job: job,
+              board: boarding,
+              daily: daily,
+              today: today,
+              aircraft: aircraft,
+              ticket: ticket,
               ghostBytes: ghostBytes,
               ghostName: ghostName,
               lessonSeed: ticket?.seed ?? 0,
+              night: night,
               icon: (angle) => AircraftBadge(angle: angle, silhouette: silhouette),
               onLeaving: (end) {
+                // Only the Sparrow parks on the map
+                if (aircraft != AircraftKind.sparrow || board != null) return centreMap(parked.spot);
                 host.land(end);
                 return centreMap(end.parked ? end.spot : hangarSpot.spot);
               },
@@ -106,16 +162,20 @@ Future<void> rideFromMap(
     ),
   );
   final ridden = Navigator.of(context, rootNavigator: true).push(route);
-  final shot = await _readyShot(context, route, host, mapCamera);
+  // Dark when the flight is
+  final flightNight = boarding?.night ?? ticketSky(ticket)?.night ?? 0;
+  final shot = await _readyShot(context, route, host, mapCamera, max(night, flightNight));
   if (shot != null) {
-    tally = FlightRideTally(host.progress.usage, host.progress.book, free: task == null);
+    tally = FlightRideTally(host.progress.usage, host.progress.book, free: task == null && !daily);
     camera.value = shot;
   }
   await ridden;
   camera.dispose();
   if (host.disposed) return;
   tally?.ended(host.progress.book);
-  if (context.mounted) host.endRide();
+  if (!context.mounted) return;
+  host.endRide();
+  await spinWheel(context, host);
 }
 
 // Null if the cover went away first
@@ -124,10 +184,11 @@ Future<CameraShot?> _readyShot(
   Route<void> route,
   FlightHostController host,
   CameraShot Function() mapCamera,
+  double night,
 ) async {
   await Future<void>.delayed(_coverFade);
   if (!context.mounted || !route.isActive || host.disposed) return null;
-  host.startRide();
+  host.startRide(dark: night);
   final clock = Stopwatch()..start();
   while (clock.elapsed < _turnWait) {
     final size = MediaQuery.sizeOf(context);
