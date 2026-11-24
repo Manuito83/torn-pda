@@ -632,6 +632,11 @@ export function sendMessagesNotification(userStats: any, subscriber: any) {
   return result;
 }
 
+export function isItemReceivedEvent(eventText: string): boolean {
+  const text = eventText.trimStart();
+  return text.startsWith('You were sent ') && !text.startsWith('You were sent $');
+}
+
 export function sendEventsNotification(userStats: any, subscriber: any) {
   const result: NotificationCheckResult = {};
 
@@ -704,6 +709,12 @@ export function sendEventsNotification(userStats: any, subscriber: any) {
         }
 
         if (filters.length > 0) {
+
+          if (filters.includes('items_received') && isItemReceivedEvent(tradeCheck)) {
+            newEventsDescriptions.splice(i--, 1);
+            newGeneralEvents--;
+            continue;
+          }
 
           // Avoid personal messages with giveaways triggering other filter
           if (newEventsDescriptions[i].includes('with the message:')) {

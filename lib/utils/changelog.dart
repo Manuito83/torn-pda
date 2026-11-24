@@ -153,6 +153,7 @@ List<_MVersion> _modernChangelog() => [
           _MItem('Chat: format text from the selection menu'),
           _MItem('Chat: copy notes without title'),
           _MItem('Feedback: suggest ideas and report bugs'),
+          _MItem('Alerts: events filter for received items'),
         ],
       ),
       _MSection(

@@ -250,6 +250,32 @@ class EventsFilterDialogState extends State<EventsFilterDialog> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
+                  const Text("Items received"),
+                  Switch(
+                    value: _firebaseUserModel!.eventsFilter.contains('items_received'),
+                    onChanged: (value) {
+                      if (value) {
+                        setState(() {
+                          FirestoreHelper().addToEventsFilter('items_received');
+                        });
+                      } else {
+                        setState(() {
+                          FirestoreHelper().removeFromEventsFilter('items_received');
+                        });
+                      }
+                    },
+                    activeTrackColor: Colors.redAccent[100],
+                    activeThumbColor: Colors.red,
+                    inactiveThumbColor: Colors.green[100],
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: <Widget>[
                   const Text("Bounty claims"),
                   Switch(
                     value: _firebaseUserModel!.eventsFilter.contains('bounty_claims'),
