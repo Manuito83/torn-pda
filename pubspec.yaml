@@ -116,12 +116,12 @@ dependencies:
     git:
       url: https://github.com/Manuito83/torn-chat-ui.git
       path: packages/torn_chat_core
-      ref: 3403bbcdf9c776afaaf9c61692829cc4f42109d1
+      ref: 97dc48456025c0cc319f991b738bea150e24cb64
   torn_chat_ui:
     git:
       url: https://github.com/Manuito83/torn-chat-ui.git
       path: packages/torn_chat_ui
-      ref: 3403bbcdf9c776afaaf9c61692829cc4f42109d1
+      ref: 97dc48456025c0cc319f991b738bea150e24cb64
   torn_flight:
     path: packages/torn_flight_stub
   url_launcher: 6.3.2

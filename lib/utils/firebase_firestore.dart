@@ -45,6 +45,7 @@ class FirestoreHelper {
   bool _alreadyUploaded = false;
   DateTime? _lastTokenReconcile;
   bool _reconcilingToken = false;
+  bool _syncingPermission = false;
   Future<void> _keyRemoval = Future.value();
   Future<void>? _profileDeletion;
   FirebaseUserModel? _firebaseUserModel;
@@ -881,6 +882,26 @@ class FirestoreHelper {
       log("Failed to sync FCM token: $e");
       logErrorToCrashlytics("Failed to sync FCM token", e, s);
       return false;
+    }
+  }
+
+  Future<void> syncNotificationPermission(String permission) async {
+    if (_syncingPermission) return;
+    _syncingPermission = true;
+    try {
+      await uidCompleter.future;
+      final playerDoc = _playerDoc();
+      if (playerDoc == null) return;
+      final synced = "${playerDoc.id}:$permission";
+      if (synced == await Prefs().getNotificationPermissionSynced()) return;
+      // Update, not set: never create a partial player
+      await playerDoc.update({"notificationPermission": permission});
+      await Prefs().setNotificationPermissionSynced(synced);
+    } catch (e, s) {
+      if (e is FirebaseException && e.code == "not-found") return;
+      logErrorToCrashlytics("Failed to sync notification permission", e, s);
+    } finally {
+      _syncingPermission = false;
     }
   }
 

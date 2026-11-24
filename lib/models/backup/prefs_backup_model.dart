@@ -59,6 +59,7 @@ const Set<String> shareableExcludedKeys = {
   'pda_splitBrowsersLayout',
   'pda_fcmToken',
   'pda_fcmTokenSynced',
+  'pda_notificationPermissionSynced',
   'pda_iosLiveActivityTravelPushToken',
   'pda_iosLiveActivityRacingPushToken',
   'pda_chatImgurClientId',

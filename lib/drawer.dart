@@ -76,6 +76,7 @@ import 'package:torn_pda/providers/periodic_execution_controller.dart';
 import 'package:torn_pda/providers/player_notes_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/stakeouts_controller.dart';
+import 'package:torn_pda/providers/notification_permission_controller.dart';
 import 'package:torn_pda/providers/restock_widget_topics_controller.dart';
 import 'package:torn_pda/providers/territory_alerts_controller.dart';
 import 'package:torn_pda/providers/flight_progress_controller.dart';
@@ -435,6 +436,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
 
         // Heal tokens that rotated before we listened
         FirestoreHelper().reconcileMessagingToken();
+        context.read<NotificationPermissionController>().refresh();
         final territoryAlerts = context.read<TerritoryAlertsController>();
         _preferencesCompleter.future.then((_) => territoryAlerts.resubscribe());
         _preferencesCompleter.future.then((_) => _settingsProvider.resubscribeNewItemAlerts());
@@ -890,6 +892,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       unawaited(retryStopSharingFlights());
       FirestoreHelper().syncDiscreetScheduleOffset();
       FirestoreHelper().reconcileMessagingToken();
+      context.read<NotificationPermissionController>().refresh();
       context.read<RestockWidgetTopicsController>().reconcile();
       unawaited(FirestoreHelper().syncRestockWidgetFlag());
 

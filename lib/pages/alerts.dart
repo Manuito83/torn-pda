@@ -32,6 +32,7 @@ import 'package:torn_pda/widgets/alerts/alert_cards.dart';
 import 'package:torn_pda/widgets/alerts/discreet_info.dart';
 import 'package:torn_pda/widgets/alerts/events_filter_dialog.dart';
 import 'package:torn_pda/widgets/alerts/loot_npc_dialog.dart';
+import 'package:torn_pda/widgets/alerts/notifications_off_banner.dart';
 import 'package:torn_pda/widgets/alerts/refills_requested_dialog.dart';
 import 'package:torn_pda/widgets/alerts/work_stats_targets_dialog.dart';
 import 'package:torn_pda/widgets/chat/native_chat.dart';
@@ -140,6 +141,7 @@ class AlertsSettingsState extends State<AlertsSettings> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      const NotificationsOffBanner(padding: EdgeInsets.fromLTRB(16, 14, 16, 0)),
                       _summaryHeader(),
                       if (_liveActivitiesSupported()) _liveActivitiesCard(),
                       _barsCard(),
@@ -1483,23 +1485,17 @@ class AlertsSettingsState extends State<AlertsSettings> {
             ),
           ]),
         if (pdaChat().session.compiled)
-          ListenableBuilder(
-            listenable: pdaChat().prefs,
-            builder: (context, _) => AlertRow(
-              title: "DM notifications",
-              subtitle:
-                  "$alertDmPushText. Sound, vibration and glow while the chat is open are in the chat settings",
-              extra: Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
-                  onPressed: () => showChatSettingsFrom(context, alerts: true),
-                  child: const Text("Chat settings"),
-                ),
+          DmPushRow(
+            subtitle: "$alertDmPushText. Sound, vibration and glow while the chat is open are in the chat settings",
+            extra: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                onPressed: () => showChatSettingsFrom(context, alerts: true),
+                child: const Text("Chat settings"),
               ),
-              value: pdaChat().prefs.dmPush,
-              onChanged: (enabled) => setState(() => pdaChat().prefs.setDmPush(enabled)),
             ),
+            onChanged: (_) => setState(() {}),
           ),
         AlertRow(
           title: "Forums subscribed threads",

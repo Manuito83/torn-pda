@@ -4,6 +4,7 @@ import 'package:bot_toast/bot_toast.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:torn_pda/models/firebase_user_model.dart';
 import 'package:torn_pda/models/profile/own_profile_basic.dart';
+import 'package:torn_pda/models/test_notification_result.dart';
 import 'package:torn_pda/providers/api/api_v1_calls.dart';
 import 'package:torn_pda/utils/firebase_firestore.dart';
 import 'package:torn_pda/utils/firebase_functions.dart';
@@ -67,7 +68,8 @@ class _AlertsTsmDialogState extends State<AlertsTsmDialog> {
                         _isTestingNotification = true;
                       });
 
-                      success = await firebaseFunctions.sendAlertsTroubleshootingTest();
+                      success = (await firebaseFunctions.sendAlertsTroubleshootingTest()).result ==
+                          TestNotificationResult.accepted;
 
                       if (success) {
                         BotToast.showText(

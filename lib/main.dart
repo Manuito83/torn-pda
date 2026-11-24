@@ -58,6 +58,7 @@ import 'package:torn_pda/providers/spies_controller.dart';
 import 'package:torn_pda/providers/stakeouts_controller.dart';
 import 'package:torn_pda/providers/targets_provider.dart';
 import 'package:torn_pda/providers/terminal_provider.dart';
+import 'package:torn_pda/providers/notification_permission_controller.dart';
 import 'package:torn_pda/providers/restock_widget_topics_controller.dart';
 import 'package:torn_pda/providers/flight_progress_controller.dart';
 import 'package:torn_pda/providers/territory_alerts_controller.dart';
@@ -305,6 +306,9 @@ Future<void> main() async {
         ChangeNotifierProvider<TerritoryWarsController>(create: (context) => TerritoryWarsController()),
         ChangeNotifierProvider<TerritoryAlertsController>(create: (context) => TerritoryAlertsController()),
         Provider<RestockWidgetTopicsController>(create: (context) => RestockWidgetTopicsController()),
+        ChangeNotifierProvider<NotificationPermissionController>(
+          create: (context) => NotificationPermissionController(),
+        ),
         ChangeNotifierProvider<ForeignStockCountryController>(create: (context) => ForeignStockCountryController()),
         ChangeNotifierProvider<TerritoryHistoryController>(create: (context) => TerritoryHistoryController()),
         ChangeNotifierProvider<TerritoryShareController>(create: (context) => TerritoryShareController()),

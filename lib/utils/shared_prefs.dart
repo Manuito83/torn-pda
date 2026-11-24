@@ -685,6 +685,7 @@ class Prefs with ChatPrefsStorage {
   final String _kFCMToken = "pda_fcmToken";
   // Last FCM token we confirmed written to Firestore
   final String _kFCMTokenSynced = "pda_fcmTokenSynced";
+  final String _kNotificationPermissionSynced = "pda_notificationPermissionSynced";
 
   final String _kBringBrowserForwardOnStart = "pda_bringBrowserForwardOnStart";
 
@@ -5609,6 +5610,14 @@ class Prefs with ChatPrefsStorage {
 
   Future setFCMTokenSynced(String value) async {
     return await PrefsDatabase.setString(_kFCMTokenSynced, value);
+  }
+
+  Future<String> getNotificationPermissionSynced() async {
+    return await PrefsDatabase.getString(_kNotificationPermissionSynced, "");
+  }
+
+  Future setNotificationPermissionSynced(String value) async {
+    return await PrefsDatabase.setString(_kNotificationPermissionSynced, value);
   }
 
   ///////

@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:http/http.dart' as http;
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:torn_pda/models/test_notification_result.dart';
 
 final firebaseFunctions = _FirebaseFunctions();
 
@@ -135,7 +136,7 @@ class _FirebaseFunctions {
 
   Future<dynamic> _callCallable(String functionName, Map<String, dynamic> data, Duration timeout) async {
     if (Platform.isWindows) {
-      return _callHttpFunctionForDesktop(functionName, data, wrapDataAsJsonString: false);
+      return _callHttpFunctionForDesktop(functionName, data, wrapDataAsJsonString: false).timeout(timeout);
     }
     final HttpsCallable callable = FirebaseFunctions.instanceFor(
       region: region,
@@ -156,19 +157,16 @@ class _FirebaseFunctions {
   Future<dynamic> callFlightFunction(String functionName, [Map<String, dynamic> data = const {}]) =>
       _callCallable(functionName, data, Duration(seconds: functionName == 'endSession' ? 45 : 20));
 
-  Future<bool> sendAlertsTroubleshootingTest() async {
-    final String functionName = 'troubleshooting-sendTroubleshootingAutoNotification';
-
-    if (Platform.isWindows) {
-      final result = await _callHttpFunctionForDesktop(functionName, {});
-      return result as bool;
-    } else {
-      final HttpsCallable callable = FirebaseFunctions.instanceFor(
-        region: 'us-east4',
-      ).httpsCallable(functionName);
-
-      final HttpsCallableResult results = await callable.call();
-      return results.data;
+  Future<TestNotificationOutcome> sendAlertsTroubleshootingTest() async {
+    try {
+      final data = await _callCallable('troubleshooting-sendTroubleshootingAutoNotification', {
+        'detail': true,
+      }, const Duration(seconds: 20));
+      return testNotificationOutcome(data);
+    } on FirebaseFunctionsException catch (e) {
+      return (result: TestNotificationResult.error, code: e.code);
+    } catch (e) {
+      return (result: TestNotificationResult.error, code: null);
     }
   }
 
