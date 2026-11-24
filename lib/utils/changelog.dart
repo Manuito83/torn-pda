@@ -132,11 +132,13 @@ List<_MVersion> _modernChangelog() => [
           ),
           _MItem(
             'Widgets: added cooldowns, statuses, travel, chain, events, messages, logs, stocks and foreign restocks',
+            pinned: true,
             detail: 'Add them to your home screen. Tap a row in a list widget to open it in the app.',
             diagrams: [FeatureDiagramScene.widgetMain, FeatureDiagramScene.widgetLists, FeatureDiagramScene.widgetStocks],
           ),
           _MItem(
             'Foreign stocks: added shopping basket, highlighted in foreign shops',
+            pinned: true,
             detail:
                 'Add items to a basket in Foreign Stock to see the trip profit and capacity. The items are '
                 'highlighted in the shop when you land.',
