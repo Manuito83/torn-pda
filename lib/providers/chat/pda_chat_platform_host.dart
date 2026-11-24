@@ -31,6 +31,24 @@ class PdaChatPlatformHost extends ChatPlatformHost {
   String get appName => 'Torn PDA';
 
   @override
+  bool get hasBrowser => true;
+
+  @override
+  bool get hasSideMenu => true;
+
+  @override
+  bool get sharesToChat => true;
+
+  @override
+  String? get loginSettingsPath => 'Settings > Torn Authentication';
+
+  @override
+  String? get sideMenuSettingsPath => 'Settings > Drawer sections';
+
+  @override
+  String? get highlightSettingsPath => 'Settings > Browser';
+
+  @override
   String get appIconAsset => 'images/icons/pda_icon.png';
 
   @override
