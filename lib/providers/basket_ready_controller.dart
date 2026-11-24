@@ -55,6 +55,8 @@ class BasketReadyController extends ChangeNotifier {
 
   OwnProfileExtended? get profile => _profile;
 
+  String itemName(int itemId) => _items?.items?['$itemId']?.name ?? '#$itemId';
+
   // Once, then only follows the profile
   void start(OwnProfileExtended? profile) {
     useProfile(profile);
@@ -154,11 +156,22 @@ class BasketReadyController extends ChangeNotifier {
       final basket = baskets.basket(code);
       final country = CountryHelper.fromCode(code);
       if (basket == null || country == null) continue;
+      final stocks = basketStocks(model, _items, code);
+      final view = isHere(country, flight, now)
+          ? baskets.view(
+              code,
+              stocks,
+              flight: flight,
+              feePercent: _settings.foreignStockSellingFee,
+              limit: clocks.limit(now),
+              now: now,
+            )
+          : null;
       final result = basketReady(
         basket,
         baskets.itemsAt(
           code,
-          basketStocks(model, _items, code),
+          stocks,
           arrival: nextBasketTrip(country, flight, now: now).arrival,
           now: now,
         ),
@@ -166,6 +179,12 @@ class BasketReadyController extends ChangeNotifier {
         feePercent: _settings.foreignStockSellingFee,
         now: now,
         limit: clocks.limit(now),
+        here: view == null
+            ? null
+            : basketHere(basket, [
+                for (final line in view.lines)
+                  (itemId: line.stock.itemId, quantity: line.quantity, profit: line.profit, forecast: line.forecast),
+              ], view.trip),
       );
       if (result != null) ready.add(result);
     }

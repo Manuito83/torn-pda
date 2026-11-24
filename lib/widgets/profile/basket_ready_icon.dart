@@ -45,47 +45,54 @@ class _BasketReadyIconState extends State<BasketReadyIcon> {
             ? Colors.orange
             : Colors.grey;
         final count = summary?.ready ?? 0;
+        final buyNow = (summary?.buyNow ?? 0) > 0;
 
         return Padding(
           padding: const EdgeInsets.only(left: 10),
           child: Semantics(
             button: true,
-            label: 'Basket',
-            child: Material(
-              color: color,
-              elevation: 3,
-              shape: const StadiumBorder(),
-              child: InkWell(
-                customBorder: const StadiumBorder(),
-                onTap: summary == null
-                    ? null
-                    : () => showDialog(
-                        context: context,
-                        builder: (_) => BasketReadyDialog(controller: _controller, launchBrowser: widget.launchBrowser),
-                      ),
-                child: Container(
-                  height: 32,
-                  constraints: const BoxConstraints(minWidth: 32),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (summary == null)
-                        const SizedBox.square(
-                          dimension: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                        )
-                      else
-                        const Icon(MdiIcons.basket, size: 16, color: Colors.white),
-                      if (count > 0) ...[
-                        const SizedBox(width: 4),
-                        Text(
-                          '$count',
-                          style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+            label: buyNow ? 'Basket, buy now' : 'Basket',
+            child: Badge(
+              isLabelVisible: buyNow,
+              smallSize: 10,
+              backgroundColor: Colors.orange[800],
+              child: Material(
+                color: color,
+                elevation: 3,
+                shape: const StadiumBorder(),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: summary == null
+                      ? null
+                      : () => showDialog(
+                          context: context,
+                          builder: (_) =>
+                              BasketReadyDialog(controller: _controller, launchBrowser: widget.launchBrowser),
                         ),
+                  child: Container(
+                    height: 32,
+                    constraints: const BoxConstraints(minWidth: 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (summary == null)
+                          const SizedBox.square(
+                            dimension: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        else
+                          const Icon(MdiIcons.basket, size: 16, color: Colors.white),
+                        if (count > 0) ...[
+                          const SizedBox(width: 4),
+                          Text(
+                            '$count',
+                            style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),

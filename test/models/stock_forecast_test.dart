@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:torn_pda/models/travel/basket_line_text.dart';
 import 'package:torn_pda/models/travel/stock_forecast.dart';
 
 import 'stock_documents.dart';
@@ -222,6 +223,23 @@ void main() {
     expect(marginText(const Duration(minutes: 120, seconds: 30)), '2h');
     expect(marginText(const Duration(minutes: 121)), '2h');
     expect(marginText(const Duration(minutes: 1830)), '31h');
+  });
+
+  test('basket line text', () {
+    final restock = forecastRestock(stocked, time(12, 0));
+    final reliability = 'Reliability ${restock.confidence}%';
+    ItemForecast item(ArrivalStock? arrival, {RestockForecast? override}) =>
+        (stock: 300, history: stocked, restock: override ?? restock, perSecond: 1, arrival: arrival);
+    BasketLineText line(ItemForecast? forecast) => basketLineText(forecast, 1200, now: time(12, 0));
+
+    expect(restock.confidence, greaterThan(0));
+    expect(line(null), (text: 'No forecast - +\$1.2K', empty: false));
+    expect(line(item((units: 0, margin: 0, top: 0))), (text: 'Empty on arrival - +\$1.2K - $reliability', empty: true));
+    expect(line(item((units: 500, margin: 100, top: 1000))).text, '400 to 600 on arrival - +\$1.2K - $reliability');
+    expect(line(item((units: 500, margin: 0, top: 500))).text, '500 on arrival - +\$1.2K');
+
+    final unknown = forecastRestock(StockHistory(points: []), time(12, 0));
+    expect(line(item((units: 0, margin: 0, top: 0), override: unknown)).text, 'Empty on arrival - +\$1.2K');
   });
 
   test('stock before the shelf empties', () {
