@@ -4,12 +4,9 @@ import {
   CHANGES_EVERY, LOG_DAYS, buildDayChanges, dayChangesFor, factionNames, finishRows, firstFullDay, lastClosableDay,
   openDays, rowContext,
 } from "./day_changes";
-import {
-  FOREVER_CACHE, GZIP, HEARTBEAT_CACHE, OPEN_WAR_CACHE, STATE_CACHE, TODAY_CACHE, buildHeartbeat, buildState,
-  digest, encodeGzip,
-} from "./exports";
+import { GZIP, R2Files, STATE_CACHE, digest, encodeGzip } from "../shared/r2";
+import { FOREVER_CACHE, HEARTBEAT_CACHE, OPEN_WAR_CACHE, TODAY_CACHE, buildHeartbeat, buildState } from "./exports";
 import { HistoryDoc, addDay, emptyHistory, historyCache, historyKey, stateWars, yearOf } from "./history";
-import { R2Files } from "./r2";
 import { TerritoriesFile, nextTerritories, territoriesKey } from "./territories";
 import { Control, DAY, MapState, Published, dayStart, nextDay, utcDay } from "./types";
 import { WAR_FILES_PER_TICK, buildWarFile, isClosed, isDue, warFileCandidates, warKey } from "./war_files";

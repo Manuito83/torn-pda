@@ -606,18 +606,21 @@ class Travel {
     this.timestamp,
     this.departed,
     this.timeLeft,
+    this.method,
   });
 
   String? destination;
   int? timestamp;
   int? departed;
   int? timeLeft;
+  String? method;
 
   factory Travel.fromJson(Map<String, dynamic> json) => Travel(
         destination: json["destination"],
         timestamp: json["timestamp"],
         departed: json["departed"],
         timeLeft: json["time_left"],
+        method: json["method"],
       );
 
   Map<String, dynamic> toJson() => {
@@ -625,6 +628,7 @@ class Travel {
         "timestamp": timestamp,
         "departed": departed,
         "time_left": timeLeft,
+        "method": method,
       };
 }
 

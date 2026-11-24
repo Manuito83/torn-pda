@@ -19,6 +19,10 @@ import 'package:showcaseview/showcaseview.dart';
 import 'package:torn_pda/models/profile/own_profile_model.dart';
 // Project imports:
 import 'package:torn_pda/models/travel/foreign_stock_in.dart';
+import 'package:torn_pda/models/travel/stock_forecast.dart';
+import 'package:torn_pda/models/travel/travel_window.dart';
+import 'package:torn_pda/models/travel/trip_profit.dart';
+import 'package:torn_pda/providers/foreign_stock_forecast_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
@@ -30,7 +34,10 @@ import 'package:torn_pda/utils/travel/profit_formatter.dart';
 import 'package:torn_pda/utils/travel/travel_times.dart';
 import 'package:torn_pda/widgets/chat/chat_share_widgets.dart';
 import 'package:torn_pda/widgets/chat/native_chat.dart';
+import 'package:torn_pda/widgets/travel/basket_panel.dart';
+import 'package:torn_pda/widgets/travel/country_code_and_flag.dart';
 import 'package:torn_pda/widgets/travel/delayed_travel_dialog.dart';
+import 'package:torn_pda/widgets/travel/foreign_stock_forecast_lines.dart';
 import 'package:torn_pda/widgets/webviews/webview_stackview.dart';
 
 class ForeignStockCard extends StatefulWidget {
@@ -40,13 +47,17 @@ class ForeignStockCard extends StatefulWidget {
   final bool showBarsCooldownAnalysis;
   final int? capacity;
   final OwnProfileExtended? profile;
-  final Function flagPressedCallback;
+  final void Function(bool shortTap, ForeignStock stock, int? alternativeId) flagPressedCallback;
+  final bool inBasket;
+  final void Function(ForeignStock stock, int? alternativeId) basketCallback;
   final Function requestMoneyRefresh;
   final Function(ForeignStock) memberHiddenCallback;
   final Function(ForeignStock) memberBlacklistCallback;
   final TravelTicket? ticket;
   final Map<String, dynamic>? activeRestocks;
   final String? providerName;
+  final ForeignStockForecastController stockForecast;
+  final List<ForeignStock> countryStocks;
 
   final int? travelingTimeStamp;
   final CountryName travelingCountry;
@@ -63,6 +74,8 @@ class ForeignStockCard extends StatefulWidget {
     required this.capacity,
     required this.profile,
     required this.flagPressedCallback,
+    required this.inBasket,
+    required this.basketCallback,
     required this.requestMoneyRefresh,
     required this.memberHiddenCallback,
     required this.memberBlacklistCallback,
@@ -74,6 +87,8 @@ class ForeignStockCard extends StatefulWidget {
     required this.displayShowcase,
     required this.isDataFromCache,
     required this.providerName,
+    required this.stockForecast,
+    required this.countryStocks,
     required Key key,
   }) : super(key: key);
 
@@ -82,23 +97,10 @@ class ForeignStockCard extends StatefulWidget {
 }
 
 class ForeignStockCardState extends State<ForeignStockCard> {
-  static const _restockSoonMaxAverage = Duration(hours: 5);
-
   final _expandableController = ExpandableController();
 
-  Future? _footerInformationRetrieved;
-  bool _footerSuccessful = false;
-  String errorReason = "";
-
-  var _periodicMap = SplayTreeMap();
-
-  var _averageTimeToRestock = 0;
-  var _averageTimeToSellout = 0;
-  var _restockReliability = 0;
-  var _projectedRestockDateTime = DateTime.now();
-  var _hasProjectedRestockDateTime = false;
-  var _restockExpectedSoon = false;
-  var _depletionTrendPerSecond = 0.0;
+  StockHistory? _chartHistory;
+  SplayTreeMap<dynamic, dynamic> _periodicMap = SplayTreeMap();
 
   var _delayedDepartureTime = DateTime.now();
   String _codeName = "";
@@ -142,15 +144,13 @@ class ForeignStockCardState extends State<ForeignStockCard> {
     _calculateDetails();
     _themeProvider = Provider.of<ThemeProvider>(context, listen: false);
     _expandableController.addListener(() {
-      if (_expandableController.expanded == true && !_footerSuccessful) {
-        _footerInformationRetrieved = _getFooterInformation();
-      }
+      if (_expandableController.expanded) _loadForecast();
     });
 
     _ticker = Timer.periodic(const Duration(minutes: 1), (Timer t) => _timerUpdate());
 
     // Build code name
-    _codeName = "${widget.foreignStock.countryCode}-${widget.foreignStock.name}";
+    _codeName = stockCodeName(widget.foreignStock);
 
     // Join a stream that will notify when the browser closes (a browser initiated in Profile or elsewhere)
     // So that we can 1) refresh the API, 2) start the API timer again
@@ -171,42 +171,6 @@ class ForeignStockCardState extends State<ForeignStockCard> {
     _expandableController.dispose();
     _browserHasClosedSubscription.cancel();
     super.dispose();
-  }
-
-  ({DateTime dateTime, bool expectedSoon}) _nextProjectedRestockDateTime(DateTime lastEmptyDateTime) {
-    final now = DateTime.now();
-    final averageDuration = Duration(seconds: _averageTimeToRestock);
-    var projected = lastEmptyDateTime.add(averageDuration);
-
-    if (!projected.isAfter(now)) {
-      final soonCutoff = projected.add(Duration(seconds: _averageTimeToRestock ~/ 2));
-      if (averageDuration < _restockSoonMaxAverage && now.isBefore(soonCutoff)) {
-        return (dateTime: projected, expectedSoon: true);
-      }
-
-      final elapsedSeconds = now.difference(lastEmptyDateTime).inSeconds;
-      final intervalsToSkip = elapsedSeconds ~/ _averageTimeToRestock + 1;
-      projected = lastEmptyDateTime.add(
-        Duration(seconds: _averageTimeToRestock * intervalsToSkip),
-      );
-    }
-
-    return (dateTime: projected, expectedSoon: false);
-  }
-
-  String _projectedRestockText() {
-    if (!_hasProjectedRestockDateTime ||
-        _projectedRestockDateTime.isAfter(DateTime.now().add(const Duration(days: 7)))) {
-      return 'unknown';
-    }
-
-    if (_restockExpectedSoon) return 'anytime soon';
-
-    return TimeFormatter(
-      inputTime: _projectedRestockDateTime,
-      timeFormatSetting: _settingsProvider.currentTimeFormat,
-      timeZoneSetting: _settingsProvider.currentTimeZone,
-    ).formatHourWithDaysElapsed(includeToday: true);
   }
 
   @override
@@ -366,323 +330,271 @@ class ForeignStockCardState extends State<ForeignStockCard> {
   }
 
   Widget _footer() {
-    // AVERAGE CALCULATION
-    var average = "unknown";
-    var reliability = "";
-    var reliabilityColor = Colors.transparent;
-    if (_averageTimeToRestock > 0) {
-      average = _formatDuration(Duration(seconds: _averageTimeToRestock));
-      if (_restockReliability < 33) {
-        reliability = "low";
-        reliabilityColor = _themeProvider.getTextColor(Colors.red);
-      } else if (_restockReliability >= 33 && _restockReliability < 66) {
-        reliability = "medium";
-        reliabilityColor = _themeProvider.getTextColor(Colors.orangeAccent);
-      } else if (_restockReliability >= 66 && _restockReliability < 80) {
-        reliability = "medium-high";
-        reliabilityColor = _themeProvider.getTextColor(Colors.green);
-      } else {
-        reliability = "high";
-        reliabilityColor = _themeProvider.getTextColor(Colors.green);
-      }
+    return ListenableBuilder(
+      listenable: widget.stockForecast,
+      builder: (context, _) {
+        final status = widget.stockForecast.status(_codeName);
+        final quantity = widget.foreignStock.quantity!;
+        final quantityAt = widget.foreignStock.timestamp ?? 0;
+        if (status == StockHistoryStatus.ready) {
+          final forecast = widget.stockForecast.forecast(
+            _codeName,
+            quantity: quantity,
+            quantityAt: quantityAt,
+            arrival: _earliestArrival,
+          )!;
+          return _footerDetails(
+            forecast,
+            ForeignStockForecastLines(
+              stockForecast: widget.stockForecast,
+              forecast: forecast,
+              codeName: _codeName,
+              quantity: quantity,
+              quantityAt: quantityAt,
+              arrivalTime: _earliestArrival,
+              alternatives: _alternatives(),
+            ),
+          );
+        }
+        if (status == StockHistoryStatus.failed || status == StockHistoryStatus.missing) {
+          return Padding(
+            padding: const EdgeInsets.all(20),
+            child: Text(
+              status == StockHistoryStatus.missing
+                  ? "There's no further information for this item yet!\n\nIt could be an issue with the "
+                        "server or either a very rare item that hasn't been reported a minimum number of times."
+                  : "There is an issue contacting the server, please try again later",
+              style: TextStyle(
+                color: _themeProvider.getTextColor(status == StockHistoryStatus.missing ? Colors.orange : Colors.red),
+                fontSize: 12,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          );
+        }
+        return const Padding(
+          padding: EdgeInsets.fromLTRB(8, 20, 8, 8),
+          child: Center(child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))),
+        );
+      },
+    );
+  }
+
+  List<StockAlternative> _alternatives() {
+    return [
+      for (final other in widget.countryStocks)
+        (
+          codeName: stockCodeName(other),
+          name: other.name ?? "",
+          quantity: other.quantity ?? 0,
+          quantityAt: other.timestamp ?? 0,
+          profit: other.value,
+        ),
+    ];
+  }
+
+  void _flagPressed(ForeignStock stock, {required bool shortTap}) {
+    _launchMoneyWarning(stock);
+    widget.flagPressedCallback(shortTap, stock, _alternativeId());
+  }
+
+  int? _alternativeId() {
+    final search = widget.stockForecast.alternative(
+      _codeName,
+      quantity: widget.foreignStock.quantity ?? 0,
+      quantityAt: widget.foreignStock.timestamp ?? 0,
+      arrival: _earliestArrival,
+      options: _alternatives(),
+    );
+    final best = search == null || search.loading ? null : search.best;
+    if (best == null) return null;
+    return widget.countryStocks.where((other) => stockCodeName(other) == best.codeName).firstOrNull?.id;
+  }
+
+  void _loadForecast({bool retry = true}) {
+    widget.stockForecast.loadWithAlternatives(
+      _codeName,
+      quantity: widget.foreignStock.quantity ?? 0,
+      quantityAt: widget.foreignStock.timestamp ?? 0,
+      arrival: _earliestArrival,
+      options: _alternatives(),
+      retry: retry,
+    );
+  }
+
+  Widget _footerDetails(ItemForecast forecast, Widget forecastLines) {
+    if (!identical(forecast.history, _chartHistory)) {
+      _chartHistory = forecast.history;
+      _periodicMap = SplayTreeMap.fromIterable(
+        forecast.history.points,
+        key: (point) => point.at,
+        value: (point) => point.quantity,
+      );
     }
+    final now = DateTime.now();
+    final (:leaveAt, :emptyAt) = whenToLeave(forecast, now: now, arrival: _earliestArrival);
 
     // WHEN TO TRAVEL
     var whenToTravel = "";
     var arrivalTime = "";
     var depletesTime = "";
     Color? whenToTravelColor = _themeProvider.mainText;
+    final delayDeparture = leaveAt != null && leaveAt.isAfter(now);
 
-    bool delayDeparture = false;
-
-    // Calculates when to leave, taking into account:
-    //  - If there are items: arrive before depletion
-    //  - If there are no items: arrive when restock happens
-    //  - Does NOT take into account a restock that depletes quickly
-
-    if (_earliestArrival.isAfter(_projectedRestockDateTime) || widget.foreignStock.quantity! > 0) {
-      // Checks > 0 in case restock has happened already
-
-      delayDeparture = false;
-
-      // Avoid dividing by 0 if we have no trend
-      if (widget.foreignStock.quantity! > 0 && _depletionTrendPerSecond > 0) {
-        final secondsToDeplete = widget.foreignStock.quantity! / _depletionTrendPerSecond;
-
-        // If depleting very slowly (more than a day)
-        if (secondsToDeplete > 86400) {
-          whenToTravel = "Travel NOW";
-          depletesTime = "Depletes in more than a day";
-        }
-        // If we won't arrive before depletion
-        else {
-          final depletionDateTime = DateTime.now().add(Duration(seconds: secondsToDeplete.round()));
-          if (_earliestArrival.isAfter(depletionDateTime)) {
-            whenToTravel = "Caution, depletes at ${_timeFormatter(depletionDateTime)}";
-            whenToTravelColor = Colors.orangeAccent;
-          }
-          // If we arrive before depletion
-          else {
-            whenToTravel = "Travel NOW";
-            depletesTime = "Depletes at ${_timeFormatter(depletionDateTime)}";
-          }
-        }
+    if (delayDeparture) {
+      _delayedDepartureTime = leaveAt;
+      whenToTravel = "Travel at ${_timeFormatter(leaveAt)}";
+      if (leaveAt.difference(now).inHours > 24) {
+        whenToTravel += " on ${_dateFormatter(leaveAt)}";
       }
-      // Item is either empty or is not depleting
-      else {
-        // This will avoid recommending to travel with empty empty with no known
-        // average restock time
-        if (widget.foreignStock.quantity! > 0 || average != "unknown") {
-          whenToTravel = "Travel NOW";
-        }
+      final delayedArrival = leaveAt.add(Duration(seconds: _travelSeconds));
+      arrivalTime = "You will be there at ${_timeFormatter(delayedArrival)}";
+      if (delayedArrival.difference(now).inHours > 24) {
+        arrivalTime += " on ${_dateFormatter(delayedArrival)}";
+      }
+    } else {
+      if (emptyAt == null) {
+        if (leaveAt != null) whenToTravel = "Travel NOW";
+      } else if (emptyAt.difference(now) > const Duration(days: 1)) {
+        whenToTravel = "Travel NOW";
+        depletesTime = "Depletes in more than a day";
+      } else if (_earliestArrival.isAfter(emptyAt)) {
+        whenToTravel = "Caution, depletes at ${_timeFormatter(emptyAt)}";
+        whenToTravelColor = Colors.orangeAccent;
+      } else {
+        whenToTravel = "Travel NOW";
+        depletesTime = "Depletes at ${_timeFormatter(emptyAt)}";
       }
       arrivalTime = "You will be there at ${_timeFormatter(_earliestArrival)}";
     }
-    // If we arrive before restock if we depart now
-    else {
-      delayDeparture = true;
 
-      final additionalWait = _projectedRestockDateTime.difference(_earliestArrival).inSeconds;
-
-      _delayedDepartureTime = DateTime.now().add(Duration(seconds: additionalWait));
-
-      whenToTravel = "Travel at ${_timeFormatter(_delayedDepartureTime)}";
-      if (_delayedDepartureTime.difference(DateTime.now()).inHours > 24) {
-        whenToTravel += " on ${_dateFormatter(_delayedDepartureTime)}";
-      }
-      final delayedArrival = _delayedDepartureTime.add(Duration(seconds: _travelSeconds));
-      arrivalTime = "You will be there at ${_timeFormatter(delayedArrival)}";
-      if (delayedArrival.difference(DateTime.now()).inHours > 24) {
-        arrivalTime += " on ${_dateFormatter(delayedArrival)}";
-      }
-    }
-
-    return FutureBuilder(
-      future: _footerInformationRetrieved,
-      builder: (BuildContext context, AsyncSnapshot<dynamic> snapshot) {
-        if (snapshot.connectionState == ConnectionState.done) {
-          if (_footerSuccessful) {
-            return Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                children: [
-                  if (_flyingElsewhere || _flyingToThisCountry)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                _tripExplanatory,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (depletesTime.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 10),
-                            child: Text(
-                              depletesTime,
-                              style: const TextStyle(
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                      ],
-                    )
-                  else
-                    Row(
-                      children: [
-                        if (delayDeparture)
-                          IconButton(
-                            iconSize: 22,
-                            icon: const Icon(Icons.notifications_none),
-                            onPressed: () {
-                              _showDelayedTravelDialog();
-                            },
-                          ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              whenToTravel,
-                              style: TextStyle(fontSize: 12, color: whenToTravelColor),
-                            ),
-                            if (depletesTime.isNotEmpty)
-                              Text(
-                                depletesTime,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                ),
-                              ),
-                            Text(
-                              arrivalTime,
-                              style: const TextStyle(
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  const SizedBox(height: 15),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        "Average restock time: $average",
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        children: [
+          if (_flyingElsewhere || _flyingToThisCountry)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        _tripExplanatory,
                         style: const TextStyle(
                           fontSize: 12,
                         ),
                       ),
-                      if (_averageTimeToSellout > 0)
-                        Text(
-                          "Average time to sell out: ${_formatDuration(Duration(seconds: _averageTimeToSellout))}",
-                          style: const TextStyle(
-                            fontSize: 12,
-                          ),
-                        ),
-                      if (widget.foreignStock.quantity == 0)
-                        Row(
-                          children: [
-                            const Flexible(
-                              child: Text(
-                                "Next restock might happen at: ",
-                                style: TextStyle(fontSize: 12),
-                              ),
-                            ),
-                            Text(
-                              _projectedRestockText(),
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: reliabilityColor,
-                              ),
-                            ),
-                          ],
-                        ),
-                      if (reliability.isNotEmpty)
-                        Row(
-                          children: [
-                            const Text(
-                              "Reliability: ",
-                              style: TextStyle(
-                                fontSize: 12,
-                              ),
-                            ),
-                            Text(
-                              reliability,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: reliabilityColor,
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-                  if (widget.showBarsCooldownAnalysis) _affectedBars(),
-                  const SizedBox(height: 20),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      _chartRangeDescription(),
-                      style: TextStyle(
-                        color: _themeProvider.mainText.withAlpha(180),
-                        fontSize: 11,
-                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 200,
-                    width: 600,
-                    child: LineChart(_mainChartData()),
-                  ),
-                  SizedBox(
-                      height: _settingsProvider.currentTimeFormat == TimeFormatSetting.h12 ||
-                              _settingsProvider.currentTimeZone == TimeZoneSetting.tornTime
-                          ? 60
-                          : 40),
-                  Text(
-                    // Only include more than 0 per hour and
-                    (_depletionTrendPerSecond * 3600).floor() > 0 && _depletionTrendPerSecond < 86400
-                        ? "Depletion rate: ${(_depletionTrendPerSecond * 3600).floor()}/hour"
-                        : "Depletion rate: unknown",
-                    style: const TextStyle(
-                      fontSize: 11,
-                    ),
-                  ),
-                  const SizedBox(height: 15),
-                  if (!Platform.isWindows)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-                      child: CheckboxListTile(
-                        checkColor: Colors.white,
-                        activeColor: Colors.blue,
-                        value: widget.activeRestocks!.keys.contains(_codeName) ? true : false,
-                        title: const Text(
-                          "Restock alert (auto)",
-                          style: TextStyle(
-                            fontSize: 12,
-                          ),
-                        ),
-                        subtitle: Text(
-                          "Get notified whenever ${widget.foreignStock.name} is restocked in "
-                          "${widget.foreignStock.countryFullName}",
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontStyle: FontStyle.italic,
-                          ),
-                        ),
-                        onChanged: (ticked) async {
-                          if (ticked!) {
-                            await _addToActiveRestockAlerts();
-                          } else {
-                            await _removeToActiveRestockAlerts();
-                          }
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            );
-          } else {
-            String errorMessage = "There is an issue contacting the server, please try again later";
-            Color errorColor = _themeProvider.getTextColor(Colors.red);
-
-            if (errorReason.contains("cannot get field")) {
-              errorMessage = "There's no further information for this item yet!\n\nIt could be an issue with the "
-                  "server or either a very rare item that hasn't been reported a minumum number of times.";
-              errorColor = _themeProvider.getTextColor(Colors.orange);
-            }
-
-            return Padding(
-              padding: const EdgeInsets.all(20),
-              child: Text(
-                errorMessage,
-                style: TextStyle(
-                  color: errorColor,
-                  fontSize: 12,
-                  fontStyle: FontStyle.italic,
+                  ],
                 ),
-              ),
-            );
-          }
-        } else {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(8, 20, 8, 8),
-              child: CircularProgressIndicator(),
+                if (depletesTime.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      depletesTime,
+                      style: const TextStyle(
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+              ],
+            )
+          else
+            Row(
+              children: [
+                if (delayDeparture)
+                  IconButton(
+                    iconSize: 22,
+                    icon: const Icon(Icons.notifications_none),
+                    onPressed: () {
+                      _showDelayedTravelDialog();
+                    },
+                  ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (whenToTravel.isNotEmpty)
+                      Text(
+                        whenToTravel,
+                        style: TextStyle(fontSize: 12, color: whenToTravelColor),
+                      ),
+                    if (depletesTime.isNotEmpty)
+                      Text(
+                        depletesTime,
+                        style: const TextStyle(
+                          fontSize: 12,
+                        ),
+                      ),
+                    Text(
+                      arrivalTime,
+                      style: const TextStyle(
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          );
-        }
-      },
+          const SizedBox(height: 15),
+          Align(alignment: Alignment.centerLeft, child: forecastLines),
+          if (widget.showBarsCooldownAnalysis) _affectedBars(),
+          const SizedBox(height: 20),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              _chartRangeDescription(),
+              style: TextStyle(
+                color: _themeProvider.mainText.withAlpha(180),
+                fontSize: 11,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 200,
+            width: 600,
+            child: LineChart(_mainChartData()),
+          ),
+          SizedBox(
+              height: _settingsProvider.currentTimeFormat == TimeFormatSetting.h12 ||
+                      _settingsProvider.currentTimeZone == TimeZoneSetting.tornTime
+                  ? 60
+                  : 40),
+          if (!Platform.isWindows)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+              child: CheckboxListTile(
+                checkColor: Colors.white,
+                activeColor: Colors.blue,
+                value: widget.activeRestocks!.keys.contains(_codeName) ? true : false,
+                title: const Text(
+                  "Restock alert (auto)",
+                  style: TextStyle(
+                    fontSize: 12,
+                  ),
+                ),
+                subtitle: Text(
+                  "Get notified whenever ${widget.foreignStock.name} is restocked in "
+                  "${widget.foreignStock.countryFullName}",
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+                onChanged: (ticked) async {
+                  if (ticked!) {
+                    await _addToActiveRestockAlerts();
+                  } else {
+                    await _removeToActiveRestockAlerts();
+                  }
+                },
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -748,7 +660,27 @@ class ForeignStockCardState extends State<ForeignStockCard> {
           children: [
             SizedBox(
               width: 100,
-              child: Text(stock.name!),
+              child: Text.rich(
+                TextSpan(
+                  text: stock.name!.contains(' ') ? stock.name!.substring(0, stock.name!.lastIndexOf(' ') + 1) : null,
+                  children: [
+                    // Last word and button wrap together
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(child: Text(stock.name!.split(' ').last)),
+                          BasketButton(
+                            inBasket: widget.inBasket,
+                            onPressed: () => widget.basketCallback(stock, _alternativeId()),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
             if (widget.inventoryEnabled && stock.inventoryQuantity != null)
               SizedBox(
@@ -788,15 +720,12 @@ class ForeignStockCardState extends State<ForeignStockCard> {
     // We recalculate profit here so that it changes with capacity or ticket type
     // in realtime. The profit that came from the parent was only for sorting just
     // after retrieving data
-    stock.profit = (stock.value /
-            (TravelTimes.travelTimeMinutesOneWay(
-                  ticket: widget.ticket,
-                  countryCode: widget.foreignStock.country,
-                  reductionPercent: _settingsProvider.travelTimeReduction,
-                ) *
-                2 /
-                60))
-        .round();
+    stock.profit = hourlyProfit(
+      stock.value,
+      country: widget.foreignStock.country,
+      ticket: widget.ticket,
+      reductionPercent: _settingsProvider.travelTimeReduction,
+    );
 
     // Currency configuration
     final costCurrency = NumberFormat("#,##0", "en_US");
@@ -1016,14 +945,8 @@ class ForeignStockCardState extends State<ForeignStockCard> {
             tooltipPadding: const EdgeInsets.all(20),
             child: CountryCodeAndFlag(stock: stock),
           ),
-          onLongPress: () {
-            _launchMoneyWarning(stock);
-            widget.flagPressedCallback(true, false);
-          },
-          onTap: () {
-            _launchMoneyWarning(stock);
-            widget.flagPressedCallback(true, true);
-          },
+          onLongPress: () => _flagPressed(stock, shortTap: false),
+          onTap: () => _flagPressed(stock, shortTap: true),
         ),
         Showcase(
           key: _showcaseExpandIcon,
@@ -1161,106 +1084,6 @@ class ForeignStockCardState extends State<ForeignStockCard> {
     );
   }
 
-  Future _getFooterInformation() async {
-    try {
-      // Get the stock
-      final firestoreData = await FirestoreHelper().getStockInformation(_codeName);
-
-      // Chart date
-      final responseMap = firestoreData.get('periodicMap');
-      Map<int, int> firestoreMap = <int, int>{};
-      responseMap.forEach((key, value) {
-        firestoreMap.putIfAbsent(int.parse(key), () => value);
-      });
-
-      _periodicMap = SplayTreeMap<int, int>.from(firestoreMap, (a, b) => a.compareTo(b));
-
-      // RESTOCK AVERAGE AND RELIABILITY
-      final restockList = firestoreData.get('restockElapsed');
-
-      if (restockList.length > 0) {
-        var sum = 0;
-        for (final int res in restockList) {
-          sum += res;
-        }
-        _averageTimeToRestock = sum ~/ restockList.length;
-
-        final twentyPercent = _averageTimeToRestock * 0.2;
-        var insideTenPercentAverage = 0;
-        for (final res in restockList) {
-          if ((_averageTimeToRestock + twentyPercent > res) && (_averageTimeToRestock - twentyPercent < res)) {
-            insideTenPercentAverage++;
-          }
-        }
-        // We need a minimum number of restocks to give credibility
-        if (restockList.length > 5) {
-          _restockReliability = insideTenPercentAverage * 100 ~/ restockList.length;
-        } else {
-          _restockReliability = 0;
-        }
-      }
-
-      // AVERAGE TIME TO SELL OUT (might not exist in stocks that have not been depleted yet)
-      final selloutList = (firestoreData.data() as Map<String, dynamic>?)?['selloutElapsed'];
-      if (selloutList is List && selloutList.isNotEmpty) {
-        var sum = 0;
-        for (final sellout in selloutList) {
-          if (sellout is int) sum += sellout;
-        }
-        _averageTimeToSellout = sum ~/ selloutList.length;
-      }
-
-      // TIMES TO RESTOCK
-      final lastEmpty = firestoreData.get('lastEmpty');
-      final lastEmptyDateTime = DateTime.fromMillisecondsSinceEpoch(lastEmpty * 1000);
-      _hasProjectedRestockDateTime = _averageTimeToRestock > 0 && lastEmpty > 0;
-      _restockExpectedSoon = false;
-      if (_hasProjectedRestockDateTime) {
-        final projectedRestock = _nextProjectedRestockDateTime(lastEmptyDateTime);
-        _projectedRestockDateTime = projectedRestock.dateTime;
-        _restockExpectedSoon = projectedRestock.expectedSoon;
-      }
-
-      // CURRENT DEPLETION TREND
-      if (widget.foreignStock.quantity! > 0) {
-        final inverseList = [];
-        final inverseMap = SplayTreeMap<int, int>.from(firestoreMap, (a, b) => b.compareTo(a));
-        for (final e in inverseMap.entries) {
-          inverseList.add("${e.key}, ${e.value}");
-        }
-        final currentTimestamp = int.parse(inverseList[0].split(",")[0]);
-        final currentQuantity = int.parse(inverseList[0].split(",")[1]);
-        var fullTimestamp = 0;
-        var fullQuantity = 0;
-        // We look from now until the last full quantity (list comes from reversed map)
-        for (var i = 0; i < inverseList.length; i++) {
-          final qty = int.parse(inverseList[i].split(",")[1]);
-          final ts = int.parse(inverseList[i].split(",")[0]);
-          if (qty == 0) break;
-          fullQuantity = qty;
-          fullTimestamp = ts;
-        }
-        final quantityVariation = fullQuantity - currentQuantity;
-        final secondsInVariation = currentTimestamp - fullTimestamp;
-
-        final ratio = quantityVariation / secondsInVariation;
-        if (ratio > 0) {
-          _depletionTrendPerSecond = ratio;
-        }
-      }
-
-      setState(() {
-        _footerSuccessful = true;
-      });
-    } catch (e) {
-      log(e.toString());
-      errorReason = e.toString();
-      setState(() {
-        _footerSuccessful = false;
-      });
-    }
-  }
-
   /// Helper to build a single bar/cooldown check widget
   /// Returns a tuple of (widget, wasAffected) where wasAffected is true if the bar/cooldown
   /// will be ready before the return time
@@ -1281,7 +1104,7 @@ class ForeignStockCardState extends State<ForeignStockCard> {
       } else if (gap.inHours > 24) {
         message = "$labelWillBeFull more than a day before your return";
       } else {
-        message = "$labelWillBeFull ${_formatDuration(gap)} before your return";
+        message = "$labelWillBeFull ${durationText(gap)} before your return";
       }
       
       return (
@@ -1722,149 +1545,63 @@ class ForeignStockCardState extends State<ForeignStockCard> {
     );
   }
 
-  String _formatDuration(Duration duration) {
-    String twoDigits(int n) => n.toString().padLeft(2, "0");
-    final String twoDigitMinutes = twoDigits(duration.inMinutes.remainder(60));
-    return "${twoDigits(duration.inHours)}h ${twoDigitMinutes}m";
-  }
-
   void _calculateDetails() {
-    // ARRIVAL TIMES
-    _flyingToThisCountry = false;
-    _flyingElsewhere = false;
-    _tripExplanatory = "";
-
     final now = DateTime.now();
-    final travelTs = DateTime.fromMillisecondsSinceEpoch(widget.travelingTimeStamp! * 1000);
+    final trip = countryArrival(
+      country: widget.foreignStock.country!,
+      traveling: widget.travelingCountry,
+      landsAt: DateTime.fromMillisecondsSinceEpoch(widget.travelingTimeStamp! * 1000),
+      ticket: widget.ticket,
+      reductionPercent: _settingsProvider.travelTimeReduction,
+      now: now,
+    );
+    _earliestArrival = trip.arrival;
+    _earliestBackToTorn = trip.back;
+    _flyingToThisCountry = trip.leg == TripLeg.toThisCountry;
+    _flyingElsewhere = trip.leg == TripLeg.toTorn || trip.leg == TripLeg.elsewhere;
+    if (_flyingToThisCountry && trip.landed) _landedInWidgetCountry = true;
+    if (trip.leg == TripLeg.home) _travelSeconds = trip.arrival.difference(now).inSeconds;
 
-    // If we are traveling or stopped in another country abroad
-    if (travelTs.isAfter(now) || widget.travelingCountry != CountryName.TORN) {
-      // If we are in flight to Torn
-      if (widget.travelingCountry == CountryName.TORN) {
-        _flyingElsewhere = true;
-        var timeToTorn = travelTs.difference(now).inSeconds;
-        if (timeToTorn < 0) {
-          timeToTorn = 0;
-          // We are in Torn (after updating without refresh this might happen)
-          _flyingElsewhere = false;
-        }
-        final timeToWidgetCountry = TravelTimes.travelTimeMinutesOneWay(
-              ticket: widget.ticket,
-              countryCode: widget.foreignStock.country,
-              reductionPercent: _settingsProvider.travelTimeReduction,
-            ) *
-            60;
-        final totalNeeded = timeToWidgetCountry + timeToTorn;
-        _earliestArrival = DateTime.now().add(Duration(seconds: totalNeeded));
-
-        _tripExplanatory = "You are flying back to Torn\n\n"
-            "${_timeFormatter(_earliestArrival)} is your earliest possible arrival time to "
-            "${widget.foreignStock.countryFullName} after you land";
-
-        _earliestBackToTorn = DateTime.now().add(Duration(seconds: timeToWidgetCountry * 2 + timeToTorn));
-      }
-      // If this stock is in the country we are flying to, just look at time remaining
-      else if (widget.travelingCountry == widget.foreignStock.country) {
-        _flyingToThisCountry = true;
-        var timeToWidgetCountry = travelTs.difference(now).inSeconds;
-        if (timeToWidgetCountry < 0) {
-          _landedInWidgetCountry = true;
-          timeToWidgetCountry = 0;
-        }
-        _earliestArrival = travelTs;
-
-        // If we want to come back (we only show this in the footer)
-        final timeToTornAndBack = TravelTimes.travelTimeMinutesOneWay(
-              ticket: widget.ticket,
-              countryCode: widget.foreignStock.country,
-              reductionPercent: _settingsProvider.travelTimeReduction,
-            ) *
-            60 *
-            2;
-        final totalNeeded = timeToTornAndBack + timeToWidgetCountry;
-        final earliestArrivalToSame = DateTime.now().add(Duration(seconds: totalNeeded));
-
-        if (timeToWidgetCountry == 0) {
-          _tripExplanatory = "You are visiting ${widget.travelingCountryFullName}\n\n"
-              "If you like it here and would like to come back later, ${_timeFormatter(earliestArrivalToSame)} "
-              "is your earliest possible return time if you leave now";
-        } else {
-          _tripExplanatory = "You are flying to ${widget.travelingCountryFullName}\n\n"
-              "If you like it there and would like to come back later, ${_timeFormatter(earliestArrivalToSame)} "
-              "is your earliest possible return time if you leave quickly";
-        }
-
-        _earliestBackToTorn = DateTime.now().add(Duration(seconds: totalNeeded));
-      }
-      // If we are flying to a different country, account for the whole trip and
-      // return flight from the first country
-      else if (widget.travelingCountry != widget.foreignStock.country) {
-        _flyingElsewhere = true;
-        var timeToFirstCountryFromTorn = travelTs.difference(now).inSeconds;
-        if (timeToFirstCountryFromTorn < 0) {
-          timeToFirstCountryFromTorn = 0;
-        }
-        final timeBackToTorn = TravelTimes.travelTimeMinutesOneWay(
-              ticket: widget.ticket,
-              countryCode: widget.travelingCountry,
-              reductionPercent: _settingsProvider.travelTimeReduction,
-            ) *
-            60;
-        final timeToWidgetCountry = TravelTimes.travelTimeMinutesOneWay(
-              ticket: widget.ticket,
-              countryCode: widget.foreignStock.country,
-              reductionPercent: _settingsProvider.travelTimeReduction,
-            ) *
-            60;
-        final totalNeeded = timeToFirstCountryFromTorn + timeBackToTorn + timeToWidgetCountry;
-        _earliestArrival = DateTime.now().add(Duration(seconds: totalNeeded));
-
-        if (timeToFirstCountryFromTorn == 0) {
-          _tripExplanatory = "You are visiting ${widget.travelingCountryFullName}\n\n"
-              "${_timeFormatter(_earliestArrival)} is your earliest possible arrival time "
-              "to ${widget.foreignStock.countryFullName} after you make your way back to Torn.";
-        } else {
-          _tripExplanatory = "You are flying to ${widget.travelingCountryFullName}.\n\n"
-              "${_timeFormatter(_earliestArrival)} is your earliest possible arrival time to ${widget.foreignStock.countryFullName} "
-              "after you make your way back to Torn.";
-        }
-
-        _earliestBackToTorn = DateTime.now().add(Duration(seconds: totalNeeded + timeBackToTorn));
-      }
-    } else {
-      _travelSeconds = TravelTimes.travelTimeMinutesOneWay(
-            ticket: widget.ticket,
-            countryCode: widget.foreignStock.country,
-            reductionPercent: _settingsProvider.travelTimeReduction,
-          ) *
-          60;
-      _earliestArrival = DateTime.now().add(Duration(seconds: _travelSeconds));
-
-      _earliestBackToTorn = DateTime.now().add(Duration(seconds: _travelSeconds * 2));
-    }
+    final arrival = _timeFormatter(trip.arrival);
+    final back = _timeFormatter(trip.back);
+    final there = widget.foreignStock.countryFullName;
+    final current = widget.travelingCountryFullName;
+    _tripExplanatory = switch (trip.leg) {
+      TripLeg.home => "",
+      TripLeg.toTorn =>
+        "You are flying back to Torn\n\n$arrival is your earliest possible arrival time to $there after you land",
+      TripLeg.toThisCountry when trip.landed => "You are visiting $current\n\n"
+          "If you like it here and would like to come back later, $back is your earliest possible return time if you leave now",
+      TripLeg.toThisCountry => "You are flying to $current\n\n"
+          "If you like it there and would like to come back later, $back is your earliest possible return time if you leave quickly",
+      TripLeg.elsewhere when trip.landed => "You are visiting $current\n\n"
+          "$arrival is your earliest possible arrival time to $there after you make your way back to Torn.",
+      TripLeg.elsewhere => "You are flying to $current.\n\n"
+          "$arrival is your earliest possible arrival time to $there after you make your way back to Torn.",
+    };
   }
 
   Future<void> _showDelayedTravelDialog() {
-    return showDialog<void>(
-      context: context,
-      barrierDismissible: false, // user must tap button!
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          elevation: 0.0,
-          backgroundColor: Colors.transparent,
-          content: DelayedTravelDialog(
-            stockName: widget.foreignStock.name,
-            boardingTime: _delayedDepartureTime,
-            country: widget.foreignStock.countryFullName,
-            stockCodeName: _codeName,
-            itemId: widget.foreignStock.id,
-            countryId: widget.foreignStock.country!.index,
-          ),
-        );
-      },
+    final stock = widget.foreignStock;
+    final suffix = '${stock.country!.index}${stock.id}';
+    return showDelayedTravelDialog(
+      context,
+      DelayedTravelDialog(
+        boardingTime: _delayedDepartureTime,
+        country: stock.countryFullName,
+        title: "Your flight to ${stock.countryFullName} is ready for boarding!",
+        body: "Remember to bring your ${stock.name} import papers!",
+        alarmLabel: stock.name,
+        hint:
+            'Be aware that the restock time calculation might not be exact. You can '
+            'shift your notification earlier or later here',
+        ids: (
+          notification: int.parse('211$suffix'),
+          inAppAlarm: int.parse('212$suffix'),
+          alarmKit: 'delayed_travel_${stock.country!.index}_${stock.id}',
+        ),
+        payload: '211',
+      ),
     );
   }
 
@@ -1888,6 +1625,7 @@ class ForeignStockCardState extends State<ForeignStockCard> {
     setState(() {
       _calculateDetails();
     });
+    if (_expandableController.expanded) _loadForecast(retry: false);
   }
 
   Widget _arrivalTime() {
@@ -2301,108 +2039,5 @@ class ForeignStockCardState extends State<ForeignStockCard> {
     } else {
       return 'cached';
     }
-  }
-}
-
-class CountryCodeAndFlag extends StatelessWidget {
-  final ForeignStock stock;
-  final bool dense;
-
-  const CountryCodeAndFlag({required this.stock, this.dense = false});
-
-  @override
-  Widget build(BuildContext context) {
-    late String countryCode;
-    late String flag;
-
-    if (stock.country != null) {
-      switch (stock.country!) {
-        case CountryName.JAPAN:
-          countryCode = 'JPN';
-          flag = 'images/flags/stock/japan.png';
-        case CountryName.HAWAII:
-          countryCode = 'HAW';
-          flag = 'images/flags/stock/hawaii.png';
-        case CountryName.CHINA:
-          countryCode = 'CHN';
-          flag = 'images/flags/stock/china.png';
-        case CountryName.ARGENTINA:
-          countryCode = 'ARG';
-          flag = 'images/flags/stock/argentina.png';
-        case CountryName.UNITED_KINGDOM:
-          countryCode = 'UK';
-          flag = 'images/flags/stock/uk.png';
-        case CountryName.CAYMAN_ISLANDS:
-          countryCode = 'CAY';
-          flag = 'images/flags/stock/cayman.png';
-        case CountryName.SOUTH_AFRICA:
-          countryCode = 'AFR';
-          flag = 'images/flags/stock/south-africa.png';
-        case CountryName.SWITZERLAND:
-          countryCode = 'SWI';
-          flag = 'images/flags/stock/switzerland.png';
-        case CountryName.MEXICO:
-          countryCode = 'MEX';
-          flag = 'images/flags/stock/mexico.png';
-        case CountryName.UAE:
-          countryCode = 'UAE';
-          flag = 'images/flags/stock/uae.png';
-        case CountryName.CANADA:
-          countryCode = 'CAN';
-          flag = 'images/flags/stock/canada.png';
-        case CountryName.TORN:
-          break;
-      }
-    } else if (stock.countryCode != null) {
-      // Requested from hidden stocks, codes differ!
-
-      switch (stock.countryCode!.toUpperCase()) {
-        case 'JAP':
-          countryCode = 'JPN';
-          flag = 'images/flags/stock/japan.png';
-        case 'HAW':
-          countryCode = 'HAW';
-          flag = 'images/flags/stock/hawaii.png';
-        case 'CHI':
-          countryCode = 'CHN';
-          flag = 'images/flags/stock/china.png';
-        case 'ARG':
-          countryCode = 'ARG';
-          flag = 'images/flags/stock/argentina.png';
-        case 'UNI':
-          countryCode = 'UK';
-          flag = 'images/flags/stock/uk.png';
-        case 'CAY':
-          countryCode = 'CAY';
-          flag = 'images/flags/stock/cayman.png';
-        case 'SOU':
-          countryCode = 'AFR';
-          flag = 'images/flags/stock/south-africa.png';
-        case 'SWI':
-          countryCode = 'SWI';
-          flag = 'images/flags/stock/switzerland.png';
-        case 'MEX':
-          countryCode = 'MEX';
-          flag = 'images/flags/stock/mexico.png';
-        case 'UAE':
-          countryCode = 'UAE';
-          flag = 'images/flags/stock/uae.png';
-        case 'CAN':
-          countryCode = 'CAN';
-          flag = 'images/flags/stock/canada.png';
-      }
-    } else {
-      return const SizedBox.shrink();
-    }
-
-    return Column(
-      children: [
-        Text(countryCode, style: TextStyle(fontSize: dense ? 12 : 14)),
-        Image.asset(
-          flag,
-          width: dense ? 20 : 30,
-        ),
-      ],
-    );
   }
 }

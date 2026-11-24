@@ -9,7 +9,7 @@ import {
   LOG_MAX_DAYS, addRows, bombRows, ownershipRows, pruneLog, racketRows, rowFactionIds, warRows,
 } from "./day_changes";
 import { keepForHistory } from "./history";
-import { R2Files } from "./r2";
+import { R2Files } from "../shared/r2";
 import { GEOMETRY_EVERY, GEOMETRY_PAGE, TerritoriesFile, newScan, scanPage, territoriesKey } from "./territories";
 import { MAX_CALLS_PER_TICK, TornClient, TornError, pauseFor } from "./torn";
 import {

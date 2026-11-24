@@ -4,14 +4,19 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:get/get.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart';
 import 'package:http/http.dart' as http;
 import 'package:torn_pda/main.dart';
 import 'package:torn_pda/models/items_model.dart';
 import 'package:torn_pda/models/travel/foreign_stock_out.dart';
+import 'package:torn_pda/models/travel/shop_capacity.dart';
+import 'package:torn_pda/models/travel/stock_sources.dart';
+import 'package:torn_pda/models/travel/travel_window.dart';
 import 'package:torn_pda/providers/api/api_v1_calls.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
+import 'package:torn_pda/providers/travel_report_controller.dart';
 import 'package:torn_pda/torn-pda-native/stats/usage_counters.dart';
 import 'package:torn_pda/utils/js_snippets/js_snippets.dart';
 import 'package:torn_pda/utils/js_snippets/remote_snippets.dart';
@@ -19,6 +24,10 @@ import 'package:torn_pda/utils/shared_prefs.dart';
 
 const _travelHomeSelector = ".travel-home, .travel-home-header-button";
 const _stockRowsSelector = 'div[class*="stockTableWrapper"] div[class*="row___"]';
+const _shopTitle = "[class*='titleContainer'] h4";
+const _oldShopTitle = ".content-title > h4";
+const _shopTitleSelector = "$_shopTitle, $_oldShopTitle";
+const _shopMessage = '[class*="messageContent___"]';
 
 // Answers once, also on page exit
 const _waitForSelectorJS = '''
@@ -52,6 +61,7 @@ class ForeignStocksWebviewHandler {
   DateTime? _foreignStocksSentTime;
   // Newest travel check wins
   int _travelCheck = 0;
+  ({String country, int carried})? _landing;
 
   ForeignStocksWebviewHandler({
     required this.webViewController,
@@ -108,7 +118,7 @@ class ForeignStocksWebviewHandler {
     if (check != _travelCheck) return;
 
     if (abroad) {
-      _handleTravelUI();
+      _handleTravelUI(document);
       _sendStockInformation(document);
       onTravelStatusChanged(true);
     } else {
@@ -116,7 +126,7 @@ class ForeignStocksWebviewHandler {
     }
   }
 
-  Future<void> _handleTravelUI() async {
+  Future<void> _handleTravelUI(dom.Document document) async {
     final shouldHideInfo = await Prefs().getRemoveForeignItemsDetails();
     final preventBasketKeyboard = await Prefs().getPreventBasketKeyboard();
     final foreignStocksBuyMaxEnabled = await Prefs().getForeignStocksBuyMaxEnabled();
@@ -126,6 +136,56 @@ class ForeignStocksWebviewHandler {
     if (foreignStocksBuyMaxEnabled) {
       await webViewController?.evaluateJavascript(source: buyMaxAbroadJS(preventBasketKeyboard: preventBasketKeyboard));
     }
+    await _showBasket(document);
+  }
+
+  Future<void> _showBasket(dom.Document document) async {
+    if (_shopCountry(document).isEmpty) {
+      if (!await _pageShows(_shopTitleSelector, const Duration(seconds: 7))) return;
+      document = await _freshDocument(document);
+    }
+    final country = _shopCountry(document);
+    if (country.isEmpty) return;
+    if (_shopCarrying(document) == null && await _pageShows(_shopMessage, const Duration(seconds: 7))) {
+      document = await _freshDocument(document);
+    }
+    final carrying = _shopCarrying(document);
+
+    if (carrying != null) {
+      await Prefs().setForeignStocksShopCapacity(baseShopCapacity(carrying, DateTime.now()));
+      final landing = _landing;
+      if (landing == null || landing.country != country || carrying.carried < landing.carried) {
+        _landing = (country: country, carried: carrying.carried);
+      }
+    }
+
+    if (!settingsProvider.travelBasketShopEnabledRemoteConfig) return;
+    if (!await Prefs().getForeignStocksHighlightBasket()) return;
+    final basket = (await Prefs().getForeignStocksBaskets())[country];
+    final valid =
+        basket != null &&
+        savedForThisTrip(
+          countryCode: basket.countryCode,
+          savedAt: basket.savedAt,
+          shopCountryCode: country,
+          now: DateTime.now(),
+          reductionPercent: settingsProvider.travelTimeReduction,
+        );
+    await webViewController?.evaluateJavascript(
+      source: basketAbroadJS(valid ? basket : null, carriedAtLanding: _landing?.carried ?? 0),
+    );
+  }
+
+  ShopCarrying? _shopCarrying(dom.Document document) {
+    final message = document.querySelector(_shopMessage)?.text;
+    return message == null ? null : shopCarrying(message);
+  }
+
+  // Three letter code, empty if unknown
+  String _shopCountry(dom.Document document) {
+    final h4 = document.querySelector(_shopTitle) ?? document.querySelector(_oldShopTitle);
+    final title = h4?.text.trim() ?? "";
+    return title.length < 3 ? "" : title.substring(0, 3).toLowerCase();
   }
 
   List<dom.Element> _stockRows(dom.Document document) {
@@ -192,18 +252,8 @@ class ForeignStocksWebviewHandler {
           }
         }
 
-        // Country
-        String country = "";
-        final h4 = document.querySelector("[class*='titleContainer'] h4");
-        if (h4 != null) {
-          country = h4.text.trim().substring(0, 3).toLowerCase();
-        } else {
-          // Fallback
-          final oldH4 = document.querySelector(".content-title > h4");
-          if (oldH4 != null) {
-            country = oldH4.text.trim().substring(0, 3).toLowerCase();
-          }
-        }
+        final country = _shopCountry(document);
+        if (country.isEmpty) return;
 
         final stockModel = ForeignStockOutModel(
           client: "Torn PDA",
@@ -237,9 +287,10 @@ class ForeignStocksWebviewHandler {
           );
         }
         if (settingsProvider.prometheusUploadEnabledRemoteConfig) {
-          futures.add(
-            _uploadStocks(provider: "Prometheus", url: Uri.parse('https://api.prombot.co.uk/api/travel'), body: body),
-          );
+          futures.add(_uploadStocks(provider: "Prometheus", url: Uri.parse(StockSource.prometheus.url!), body: body));
+        }
+        if (Get.isRegistered<TravelReportController>()) {
+          futures.add(Get.find<TravelReportController>().sendVisit(stockModel));
         }
 
         await Future.wait(futures);

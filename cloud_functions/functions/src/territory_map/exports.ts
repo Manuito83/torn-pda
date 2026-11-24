@@ -1,17 +1,13 @@
-import { createHash } from "crypto";
-import { gzipSync } from "zlib";
 import { RECENT_WINDOW, WAR_MAX_SECONDS } from "./compare";
 import { MapState, POINT_ID, Price, Racket, Sample, Source, War } from "./types";
 
 export const FORMAT = 1;
 export const REVISION = 2;
-export const STATE_CACHE = "public, max-age=60, must-revalidate";
 export const HEARTBEAT_CACHE = "no-store";
 export const TODAY_CACHE = "public, max-age=60";
 export const OPEN_WAR_CACHE = "public, max-age=300";
 export const YEAR_CACHE = "public, max-age=3600";
 export const FOREVER_CACHE = "public, max-age=31536000, immutable";
-export const GZIP = "application/gzip";
 const READ_SOURCES: Source[] = ["ownership", "wars", "rackets", "bombs", "factions"];
 const BOMB_WINDOW = 7 * 86400;
 const RATE_MIN_GAP = 300;
@@ -153,14 +149,4 @@ function bombsOut(state: MapState, now: number) {
 
 export function buildHeartbeat(state: MapState, now: number) {
   return { format: FORMAT, source: "function", at: now, read_at: readAt(state) };
-}
-
-// Without generated_at, which always changes
-export function digest(doc: Record<string, unknown>, cacheControl: string): string {
-  const rest = Object.fromEntries(Object.entries(doc).filter(([k]) => k !== "generated_at"));
-  return createHash("sha256").update(cacheControl + JSON.stringify(rest)).digest("hex");
-}
-
-export function encodeGzip(doc: unknown): Buffer {
-  return gzipSync(Buffer.from(JSON.stringify(doc)), { level: 9 });
 }

@@ -190,6 +190,7 @@ class AlertsSettingsState extends State<AlertsSettings> {
     return [
       m.travelNotification,
       m.foreignRestockNotification,
+      _settingsProvider.newItemAlerts,
       m.cityShopRestockNotification,
       m.abroadStayNotification,
     ];
@@ -596,6 +597,14 @@ class AlertsSettingsState extends State<AlertsSettings> {
           },
         ),
         if (m.foreignRestockNotification ?? false) _foreignRestockOptions(),
+        AlertRow(
+          title: "New items abroad",
+          subtitle: "Get notified when a shop abroad starts selling a new item",
+          value: _settingsProvider.newItemAlerts,
+          onChanged: (value) {
+            setState(() => _settingsProvider.newItemAlerts = value);
+          },
+        ),
         AlertRow(
           title: "City shops",
           subtitle: "Get notified about restocks of city shop items you follow",

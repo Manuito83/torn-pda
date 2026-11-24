@@ -105,6 +105,9 @@ class ForeignStock {
       };
 }
 
+// Id of its stocks-main document
+String stockCodeName(ForeignStock stock) => "${stock.countryCode}-${stock.name}";
+
 enum CountryName {
   ARGENTINA,
   CANADA,
@@ -118,6 +121,29 @@ enum CountryName {
   UAE,
   UNITED_KINGDOM,
   TORN,
+}
+
+const _countryFlags = {
+  CountryName.ARGENTINA: (code: 'ARG', file: 'argentina'),
+  CountryName.CANADA: (code: 'CAN', file: 'canada'),
+  CountryName.CAYMAN_ISLANDS: (code: 'CAY', file: 'cayman'),
+  CountryName.CHINA: (code: 'CHN', file: 'china'),
+  CountryName.HAWAII: (code: 'HAW', file: 'hawaii'),
+  CountryName.JAPAN: (code: 'JPN', file: 'japan'),
+  CountryName.MEXICO: (code: 'MEX', file: 'mexico'),
+  CountryName.SOUTH_AFRICA: (code: 'AFR', file: 'south-africa'),
+  CountryName.SWITZERLAND: (code: 'SWI', file: 'switzerland'),
+  CountryName.UAE: (code: 'UAE', file: 'uae'),
+  CountryName.UNITED_KINGDOM: (code: 'UK', file: 'uk'),
+};
+
+extension CountryFlag on CountryName {
+  String get code => _countryFlags[this]?.code ?? 'TORN';
+
+  String? get flagAsset {
+    final file = _countryFlags[this]?.file;
+    return file == null ? null : 'images/flags/stock/$file.png';
+  }
 }
 
 /// Centralized country mapping utilities

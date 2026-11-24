@@ -34,6 +34,7 @@ import 'package:torn_pda/widgets/settings/alarm_permissions_dialog.dart';
 // 678000 -> 678999 native chat reminders
 // 777 script updates
 const webviewNotificationIdPrefix = 88; // 88001, 88002, etc
+const newItemsChannel = 'Alerts new items';
 
 Future showNotification(Map payload, int notId) async {
   showNotificationBoth(payload, notId);
@@ -260,6 +261,12 @@ Future showNotificationBoth(Map payload, int notId) async {
     channelId = territoryAlertsChannel;
     channelName = territoryAlertsChannel;
     channelDescription = 'Assaults and territory changes on the map';
+  } else if (channel == newItemsChannel) {
+    notificationIcon = "notification_travel";
+    notificationColor = const Color(0xFF389500);
+    channelId = newItemsChannel;
+    channelName = newItemsChannel;
+    channelDescription = 'New items in foreign shops';
   }
 
   String title = payload["title"] ?? "";
@@ -284,7 +291,7 @@ Future showNotificationBoth(Map payload, int notId) async {
     if (channelId.contains("travel") || channelId.contains("assists") || channelId.contains("loot")) {
       channelId = "$channelId ${modifier.channelIdModifier} s";
       channelName = "$channelName ${modifier.channelIdModifier} s";
-    } else if (channelId != territoryAlertsChannel) {
+    } else if (channelId != territoryAlertsChannel && channelId != newItemsChannel) {
       channelId = "$channelId ${modifier.channelIdModifier}";
       channelName = "$channelName ${modifier.channelIdModifier}";
     }
@@ -1041,6 +1048,17 @@ Future configureNotificationChannels({String? mod = ""}) async {
       territoryAlertsChannel,
       territoryAlertsChannel,
       description: 'Assaults and territory changes on the map',
+      importance: Importance.max,
+      enableLights: true,
+      ledColor: Color.fromARGB(255, 255, 0, 0),
+    ),
+  );
+
+  channels.add(
+    const AndroidNotificationChannel(
+      newItemsChannel,
+      newItemsChannel,
+      description: 'New items in foreign shops',
       importance: Importance.max,
       enableLights: true,
       ledColor: Color.fromARGB(255, 255, 0, 0),

@@ -1,0 +1,107 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:torn_pda/models/travel/stock_sources.dart';
+
+import 'stock_documents.dart';
+
+final _generated = DateTime.fromMillisecondsSinceEpoch(stockFileDate * 1000);
+
+void main() {
+  test('order follows the switch and the player', () {
+    const pda = StockSource.tornPda;
+    const yata = StockSource.yata;
+    const prometheus = StockSource.prometheus;
+    const cases = [
+      (fileFirst: true, filePicked: true, preferred: 'yata', order: [pda, yata, prometheus]),
+      (fileFirst: true, filePicked: true, preferred: 'prometheus', order: [pda, prometheus, yata]),
+      (fileFirst: true, filePicked: false, preferred: 'yata', order: [yata, pda, prometheus]),
+      (fileFirst: true, filePicked: false, preferred: 'prometheus', order: [prometheus, pda, yata]),
+      (fileFirst: false, filePicked: true, preferred: 'yata', order: [yata, prometheus]),
+    ];
+    for (final c in cases) {
+      expect(
+        stockSources(fileFirst: c.fileFirst, filePicked: c.filePicked, preferred: c.preferred),
+        c.order,
+        reason: '$c',
+      );
+    }
+  });
+
+  test('file is used up to 10 minutes old', () {
+    final cases = [
+      (now: _generated, used: true),
+      (now: _generated.add(stockFileMaxAge), used: true),
+      (now: _generated.add(stockFileMaxAge + const Duration(seconds: 1)), used: false),
+      (now: _generated.subtract(const Duration(minutes: 2)), used: true),
+    ];
+    for (final c in cases) {
+      final model = stockSourceModel(StockSource.tornPda, gzipped(stockFile({'jap-Xanax': xanax})), now: c.now);
+      expect(model != null, c.used, reason: '${c.now}');
+    }
+  });
+
+  test('file keeps each item time and its own date', () {
+    final model = stockSourceModel(
+      StockSource.tornPda,
+      gzipped(
+        stockFile({
+          'jap-Xanax': xanax,
+          'jap-Sake': {...xanax, 'id': 294, 'name': 'Sake', 'updated': 1795854100},
+        }),
+      ),
+      now: _generated,
+    )!;
+
+    expect(model.timestamp, stockFileDate);
+    expect(model.countries!['jap']!.stocks!.map((s) => s.timestamp), [1795854363, 1795854100]);
+  });
+
+  test('empty or undated file is not used', () {
+    expect(stockSourceModel(StockSource.tornPda, gzipped(stockFile({})), now: _generated), isNull);
+    expect(
+      () => stockSourceModel(
+        StockSource.tornPda,
+        gzipped(stockFile({'jap-Xanax': xanax}, generatedAt: null)),
+        now: _generated,
+      ),
+      throwsFormatException,
+    );
+  });
+
+  test('YATA stocks take their country time', () {
+    final body = jsonEncode({
+      'stocks': {
+        'jap': {
+          'update': 1795854000,
+          'stocks': [
+            {'id': 206, 'name': 'Xanax', 'quantity': 120, 'cost': 707852},
+          ],
+        },
+      },
+      'timestamp': 1795854050,
+    });
+    final model = stockSourceModel(StockSource.yata, Uint8List.fromList(utf8.encode(body)), now: _generated)!;
+
+    expect(model.timestamp, 1795854050);
+    expect(model.countries!['jap']!.stocks!.single.timestamp, 1795854000);
+  });
+
+  test('database stocks need a date', () {
+    final model = stockDatabaseModel({
+      'a': {'country': 'Japan', 'name': 'Xanax', 'quantity': 120, 'id': 206, 'cost': 707852, 'lastUpdated': 1795854000},
+      'b': {'country': 'Japan', 'name': 'Sake', 'id': 294, 'cost': 1000, 'lastUpdated': 1795854100},
+      'c': {'country': 'Japan', 'name': 'Old', 'quantity': 5, 'id': 1, 'cost': 1},
+      'd': {'country': 'Japan', 'name': '', 'quantity': 5, 'id': 2, 'cost': 1, 'lastUpdated': 1795854100},
+    }, now: _generated);
+
+    expect(model.timestamp, stockFileDate);
+    expect(model.countries!.keys, ['jap']);
+    expect(model.countries!['jap']!.update, stockFileDate);
+    expect(model.countries!['jap']!.stocks!.map((s) => (s.name, s.quantity, s.timestamp)), [
+      ('Xanax', 120, 1795854000),
+      ('Sake', 0, 1795854100),
+    ]);
+  });
+}

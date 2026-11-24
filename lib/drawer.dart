@@ -65,12 +65,8 @@ import 'package:torn_pda/pages/travel/foreign_stock_page.dart';
 import 'package:torn_pda/pages/travel_page.dart';
 import 'package:torn_pda/providers/api/api_caller.dart';
 import 'package:torn_pda/providers/api/api_v1_calls.dart';
-import 'package:torn_pda/providers/api/api_v2_calls.dart';
 import 'package:torn_pda/providers/chain_status_controller.dart';
 import 'package:torn_pda/providers/feedback_controller.dart';
-import 'package:torn_pda/providers/ffscouter_cache_controller.dart';
-import 'package:torn_pda/providers/ffscouter_hit_calling_controller.dart';
-import 'package:torn_pda/providers/ffscouter_notes_controller.dart';
 import 'package:torn_pda/providers/periodic_execution_controller.dart';
 import 'package:torn_pda/providers/player_notes_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
@@ -80,6 +76,7 @@ import 'package:torn_pda/providers/flights_sharing.dart';
 import 'package:torn_pda/providers/territory_map_usage.dart';
 import 'package:torn_pda/providers/territory_share_controller.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
+import 'package:torn_pda/providers/travel_report_controller.dart';
 import 'package:torn_pda/providers/user_controller.dart';
 import 'package:torn_pda/providers/userscripts_provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
@@ -93,11 +90,10 @@ import 'package:torn_pda/utils/changelog.dart';
 import 'package:torn_pda/utils/connectivity/connectivity_handler.dart';
 import 'package:torn_pda/utils/firebase_auth.dart';
 import 'package:torn_pda/utils/firebase_firestore.dart';
-import 'package:torn_pda/utils/http_overrides.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_bridge.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_racing_controller.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_travel_controller.dart';
-import 'package:torn_pda/utils/js_snippets/remote_snippets.dart';
+import 'package:torn_pda/utils/remote_config.dart';
 import 'package:torn_pda/utils/chat_notifications.dart';
 import 'package:torn_pda/utils/notification.dart';
 import 'package:torn_pda/widgets/chat/chat_logo_bubble.dart';
@@ -240,6 +236,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     _initializeIntentListeners();
     _initializeRemoteConfigInit();
     _initializeChainStatus();
+    _initializeTravelReport();
     _initializeBrowserPreferences();
     _initializeConnectivity();
   }
@@ -426,9 +423,11 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         FirestoreHelper().reconcileMessagingToken();
         final territoryAlerts = context.read<TerritoryAlertsController>();
         _preferencesCompleter.future.then((_) => territoryAlerts.resubscribe());
+        _preferencesCompleter.future.then((_) => _settingsProvider.resubscribeNewItemAlerts());
         _messaging.onTokenRefresh.listen((newToken) {
           FirestoreHelper().onMessagingTokenRefreshed(newToken);
           territoryAlerts.resubscribe();
+          _settingsProvider.resubscribeNewItemAlerts();
         });
       }
     } catch (e, stackTrace) {
@@ -478,6 +477,17 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     } catch (e, stackTrace) {
       log("Error initializing chain status: $e");
       logErrorToCrashlytics("Error initializing chain status", e, stackTrace);
+    }
+  }
+
+  void _initializeTravelReport() {
+    try {
+      if (!Get.isRegistered<TravelReportController>()) {
+        Get.put(TravelReportController(_settingsProvider), permanent: true);
+      }
+    } catch (e, stackTrace) {
+      log("Error initializing travel report: $e");
+      logErrorToCrashlytics("Error initializing travel report", e, stackTrace);
     }
   }
 
@@ -724,80 +734,12 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         ),
       );
 
-      // Remote Config defaults
-      remoteConfig.setDefaults(const {
-        "ffscouter_enabled": true,
-        "ffscouter_notes_enabled": true,
-        "ffscouter_hitcalling_enabled": true,
-        "ffscouter_bounties_enabled": true,
-        "yata_stats_enabled": true,
-        "yata_upload_enabled": true,
-        "prometheus_upload_enabled": true,
-        "prefs_backup_enabled": true,
-        "tornexchange_enabled": true,
-        "quick_items_inventory_check_enabled": true,
-        "webview_dialog_recovery_enabled_ios": false,
-        "use_browser_cache": "user", // user, on, off
-        "dynamic_appIcon_enabled": "false",
-        "browser_center_editing_text_field_allowed": true,
-        "browser_extend_height_for_keyboard_allowed": true,
-        "browser_restore_webview_focus_allowed": true,
-        "browser_engine_prewarm_allowed": true,
-        "browser_engine_prewarm_unmount_after_load": false,
-        "browser_hidden_tab_load_allowed": true,
-        "browser_hidden_tab_rebuild_allowed": true,
-        "browser_torn_page_refresh_allowed": true,
-        "browser_webview_recovery_allowed": true,
-        "browser_render_process_gone_allowed": true,
-        "browser_recovery_overlay_allowed": true,
-        "browser_park_background_tabs_allowed": true,
-        "browser_split_browsers_allowed": true,
-        "chain_web_live_enabled": true,
-        "chain_mini_window_enabled": true,
-        // Default for the browser memory settings (can be overriden)
-        "browser_park_background_tabs_default": false,
-        "browser_webview_hardware_layer_mode": "default_on",
-        "browser_torn_chat_cache_limit_mb": 0,
-        "browser_localstorage_safety_mb": 3,
-        "browser_tab_sleep_minutes_default": 720,
-        "browser_max_live_tabs_default": 0,
-        "browser_blank_detector_mode": 2,
-        "auth_recovery_enabled": true,
-        "native_chat_enabled": true,
-        "native_chat_reply_enabled": false,
-        "native_chat_rooms": "",
-        "native_chat_tab_grace_seconds": 30,
-        "chat_test_players": "",
-        // Revives
-        "revive_wolverines": "1 million or 1 Xanax",
-        //"revive_hela": "1.8 million or 2 Xanax",
-        "revive_midnight": "1.8 million or 2 Xanax",
-        "revive_nuke": "1.8 million or 2 Xanax",
-        "revive_uhc": "1.8 million or 2 Xanax",
-        "revive_wtf": "1.8 million or 2 Xanax",
-        "revive_combat_ready": "1.5 million or 2 Xanax",
-        "revive_asclepius": "\$1M",
-        // Torn API
-        "apiV2LegacyRequests": "",
-        // PDA Update Details
-        "pda_update_details": "",
-        "pda_announcement": "",
-        // Connectivity check
-        "pda_connectivity_check": false,
-        "network_strict_mode": true,
-        "scripts_early_http_allowed": true,
-        "hcpp_enabled": true,
-        "hcpp_default_on": true,
-      });
+      remoteConfig.setDefaults(remoteConfigDefaults);
 
       // Wait for preferences to be loaded before fetching Remote Config
       await _preferencesCompleter.future;
 
-      // Last session's values if the fetch fails
-      _settingsProvider.setHcppRemoteConfig(
-        enabled: remoteConfig.getBool("hcpp_enabled"),
-        defaultOn: remoteConfig.getBool("hcpp_default_on"),
-      );
+      applyHcppRemoteConfig(remoteConfig, _settingsProvider);
 
       // Initial fetch and activation
       await remoteConfig.fetchAndActivate();
@@ -840,122 +782,13 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     if (!mounted) return;
 
     try {
-      _settingsProvider.ffScouterEnabledStatusRemoteConfig = remoteConfig.getBool("ffscouter_enabled");
-      Get.find<FFScouterCacheController>().remoteConfigEnabled = _settingsProvider.ffScouterEnabledStatusRemoteConfig;
-      Get.find<FFScouterNotesController>().remoteConfigEnabled = remoteConfig.getBool("ffscouter_notes_enabled");
-      Get.find<FFScouterHitCallingController>().remoteConfigEnabled = remoteConfig.getBool(
-        "ffscouter_hitcalling_enabled",
+      applyRemoteConfig(
+        remoteConfig,
+        settings: _settingsProvider,
+        webView: _webViewProvider,
+        userScripts: _userScriptsProvider,
+        authRecovery: (enabled) => _authRecoveryEnabledRC = enabled,
       );
-      _settingsProvider.ffScouterBountiesEnabledRemoteConfig = remoteConfig.getBool("ffscouter_bounties_enabled");
-      _settingsProvider.setHcppRemoteConfig(
-        enabled: remoteConfig.getBool("hcpp_enabled"),
-        defaultOn: remoteConfig.getBool("hcpp_default_on"),
-      );
-      _settingsProvider.yataStatsEnabledStatusRemoteConfig = remoteConfig.getBool("yata_stats_enabled");
-      _settingsProvider.yataUploadEnabledRemoteConfig = remoteConfig.getBool("yata_upload_enabled");
-      _settingsProvider.prometheusUploadEnabledRemoteConfig = remoteConfig.getBool("prometheus_upload_enabled");
-      _settingsProvider.backupPrefsEnabledStatusRemoteConfig = remoteConfig.getBool("prefs_backup_enabled");
-      _settingsProvider.tornExchangeEnabledStatusRemoteConfig = remoteConfig.getBool("tornexchange_enabled");
-      _settingsProvider.quickItemsInventoryCheckEnabled = remoteConfig.getBool("quick_items_inventory_check_enabled");
-      _webViewProvider.webviewDialogRecoveryEnabledIOS = remoteConfig.getBool("webview_dialog_recovery_enabled_ios");
-      _settingsProvider.webviewCacheEnabledRemoteConfig = remoteConfig.getString("use_browser_cache");
-      _settingsProvider.dynamicAppIconEnabledRemoteConfig = remoteConfig.getBool("dynamic_appIcon_enabled");
-      _settingsProvider.browserCenterEditingTextFieldRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_center_editing_text_field_allowed",
-      );
-      _settingsProvider.browserExtendHeightForKeyboardRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_extend_height_for_keyboard_allowed",
-      );
-      _settingsProvider.browserRestoreWebViewFocusRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_restore_webview_focus_allowed",
-      );
-      _settingsProvider.browserEnginePrewarmRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_engine_prewarm_allowed",
-      );
-      _settingsProvider.browserEnginePrewarmUnmountAfterLoadRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_engine_prewarm_unmount_after_load",
-      );
-      _settingsProvider.browserWebViewRecoveryRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_webview_recovery_allowed",
-      );
-      _settingsProvider.browserRenderProcessGoneRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_render_process_gone_allowed",
-      );
-      _settingsProvider.browserRecoveryOverlayRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_recovery_overlay_allowed",
-      );
-      _webViewProvider.parkBackgroundTabsRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_park_background_tabs_allowed",
-      );
-      _webViewProvider.splitBrowsersAllowedRC = remoteConfig.getBool("browser_split_browsers_allowed");
-      _webViewProvider.hiddenTabLoadAllowedRC = remoteConfig.getBool("browser_hidden_tab_load_allowed");
-      _webViewProvider.hiddenTabRebuildAllowedRC = remoteConfig.getBool("browser_hidden_tab_rebuild_allowed");
-      _webViewProvider.tornPageRefreshRC = remoteConfig.getBool("browser_torn_page_refresh_allowed");
-      final bool chainWebLiveRC = remoteConfig.getBool("chain_web_live_enabled");
-      Get.find<ChainStatusController>()
-        ..webLiveAllowed = chainWebLiveRC
-        ..setMiniRemote(mini: remoteConfig.getBool("chain_mini_window_enabled"), web: chainWebLiveRC);
-
-      // Browser memory defaults (also persisted, so they are known before the fetch on next launch)
-      _webViewProvider.parkBackgroundTabsDefaultRC = remoteConfig.getBool("browser_park_background_tabs_default");
-      _webViewProvider.webViewHardwareLayerModeRC = remoteConfig.getString("browser_webview_hardware_layer_mode");
-      _webViewProvider.tornChatCacheLimitRC = remoteConfig.getInt("browser_torn_chat_cache_limit_mb");
-      _webViewProvider.localStorageSafetyMbRC = remoteConfig.getInt("browser_localstorage_safety_mb");
-      final int tabSleepMinutesRC = remoteConfig.getInt("browser_tab_sleep_minutes_default");
-      if (tabSleepMinutesRC > 0) {
-        _webViewProvider.tabSleepMinutesDefaultRC = tabSleepMinutesRC;
-      }
-      final int maxLiveTabsRC = remoteConfig.getInt("browser_max_live_tabs_default");
-      _webViewProvider.maxLiveTabsDefaultRC = maxLiveTabsRC > 0 ? math.max(maxLiveTabsRC, 4) : 0;
-      final int blankDetectorModeRC = remoteConfig.getInt("browser_blank_detector_mode");
-      _webViewProvider.blankDetectorModeRC =
-          blankDetectorModeRC >= 0 && blankDetectorModeRC <= 2 ? blankDetectorModeRC : 2;
-
-      // Chat sessions also need native_jwt_weblogin
-      NativeChat.setRemoteEnabled(remoteConfig.getBool("native_chat_enabled"));
-      NativeChat.prefs.setRemoteRooms(remoteConfig.getString("native_chat_rooms"));
-      NativeChat.setReplyEnabled(remoteConfig.getBool("native_chat_reply_enabled"));
-      NativeChat.setTabGrace(remoteConfig.getInt("native_chat_tab_grace_seconds"));
-      NativeChat.prefs.setTesters(remoteConfig.getString("chat_test_players"));
-
-      // Auth recovery (also persist to SharedPrefs for next app launch)
-      _authRecoveryEnabledRC = remoteConfig.getBool("auth_recovery_enabled");
-      Prefs().setAuthRecoveryEnabledRC(_authRecoveryEnabledRC);
-
-      // Revives
-      _settingsProvider.reviveWolverinesPrice = remoteConfig.getString("revive_wolverines");
-      //_settingsProvider.reviveHelaPrice = remoteConfig.getString("revive_hela");
-      _settingsProvider.reviveMidnightPrice = remoteConfig.getString("revive_midnight");
-      _settingsProvider.reviveNukePrice = remoteConfig.getString("revive_nuke");
-      _settingsProvider.reviveUhcPrice = remoteConfig.getString("revive_uhc");
-      _settingsProvider.reviveWtfPrice = remoteConfig.getString("revive_wtf");
-      _settingsProvider.reviveCombatReadyPrice = remoteConfig.getString("revive_combat_ready");
-      _settingsProvider.reviveAsclepiusPrice = remoteConfig.getString("revive_asclepius");
-
-      // Torn API
-      apiV2LegacyRequests = remoteConfig.getString("apiV2LegacyRequests");
-
-      // PDA Update Details
-      _settingsProvider.pdaUpdateDetailsRC = remoteConfig.getString("pda_update_details");
-
-      // Connectivity check
-      Prefs().setPdaConnectivityCheck(remoteConfig.getBool("pda_connectivity_check"));
-
-      final httpOverrides = HttpOverrides.current;
-      if (httpOverrides is MyHttpOverrides) {
-        httpOverrides.strictMode = remoteConfig.getBool("network_strict_mode");
-      }
-
-      _userScriptsProvider.earlyHttpAllowedRC = remoteConfig.getBool("scripts_early_http_allowed");
-
-      // JS Snippets RC overrides: snippet_<id>_js (raw JS) + snippet_<id>_version
-      for (final id in RemoteSnippets.ids) {
-        RemoteSnippets.setOverride(
-          id,
-          remoteConfig.getString('snippet_${id}_version'),
-          remoteConfig.getString('snippet_${id}_js'),
-        );
-      }
     } catch (e) {
       log('Error updating Remote Config values: $e');
     }

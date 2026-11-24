@@ -184,6 +184,22 @@ class InventoryProvider extends ChangeNotifier {
     return total;
   }
 
+  /// Null until loaded
+  ({Map<int, int> inventory, Map<int, int> display})? amountsById(String category) {
+    final InventoryV2Category? data = _categories[category];
+    if (data == null) return null;
+
+    final Map<int, int> inventory = {};
+    for (final item in data.items) {
+      inventory[item.id] = (inventory[item.id] ?? 0) + item.amount;
+    }
+    final Map<int, int> display = {};
+    for (final item in _display ?? const <InventoryV2DisplayItem>[]) {
+      display[item.id] = (display[item.id] ?? 0) + item.quantity;
+    }
+    return (inventory: inventory, display: display);
+  }
+
   /// Maps an Item.type from the app catalog ("Energy Drink" or "ENERGY_DRINK") to an API category
   String? categoryOf(String itemType) {
     final String needle = itemType.replaceAll("_", " ").trim().toLowerCase();

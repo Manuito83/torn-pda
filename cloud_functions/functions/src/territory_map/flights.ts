@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { KEY_ERRORS } from "./torn";
+import { inTime } from "../shared/helpers";
 
 export const MAX_FOREIGN_KEYS = 10;
 export const OPEN_EVERY_MS = 60_000;
@@ -117,14 +118,6 @@ export interface FlightsDeps extends VerifyDeps {
   readTravel(apiKey: string): Promise<{ owner: number; time: FlightTime | null } | null>;
 }
 
-function inTime<T>(call: Promise<T>, waitMs: number): Promise<T> {
-  let timer: NodeJS.Timeout;
-  const cut = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("RTDB timeout")), waitMs);
-  });
-  return Promise.race([call, cut]).finally(() => clearTimeout(timer));
-}
-
 function wholeId(value: unknown): number | null {
   const id = typeof value === "number" || (typeof value === "string" && /^\d+$/.test(value)) ? Number(value) : NaN;
   return Number.isSafeInteger(id) && id >= 0 ? id : null;
@@ -147,10 +140,14 @@ export function keyHash(apiKey: string): string {
   return createHash("sha256").update(apiKey).digest("hex");
 }
 
+function rtdb<T>(call: Promise<T>, deps: VerifyDeps): Promise<T> {
+  return inTime(call, deps.rtdbWaitMs, "RTDB timeout");
+}
+
 // RTDB silent means no limit, so refuse
 async function takeTurn(turn: string, nowMs: number, everyMs: number, deps: VerifyDeps): Promise<number | "unavailable"> {
   try {
-    return await inTime(deps.claimTurn(turn, nowMs, everyMs), deps.rtdbWaitMs);
+    return await rtdb(deps.claimTurn(turn, nowMs, everyMs), deps);
   } catch (e: any) {
     deps.warn(`flights: limit unreadable: ${e?.message}`);
     return "unavailable";
@@ -158,7 +155,7 @@ async function takeTurn(turn: string, nowMs: number, everyMs: number, deps: Veri
 }
 
 function putTurn(turn: string, nowMs: number, lastMs: number | null, deps: VerifyDeps) {
-  return inTime(deps.setTurn(turn, nowMs, lastMs), deps.rtdbWaitMs).catch((e: any) =>
+  return rtdb(deps.setTurn(turn, nowMs, lastMs), deps).catch((e: any) =>
     deps.warn(`flights: turn not reset: ${e?.message}`)
   );
 }
@@ -270,7 +267,7 @@ export async function buildFactionFlights(uid: string, apiToken: unknown, deps: 
 
   let cached: SavedAnswer | null;
   try {
-    cached = await inTime(deps.readAnswer(factionId), deps.rtdbWaitMs);
+    cached = await rtdb(deps.readAnswer(factionId), deps);
   } catch (e: any) {
     deps.warn(`flights: saved answer unreadable: ${e?.message}`);
     return { status: "unavailable" };
@@ -300,7 +297,7 @@ export async function buildFactionFlights(uid: string, apiToken: unknown, deps: 
     return time ? { ...member, arrival: time.arrival, departed: time.departed } : member;
   });
   const answer: SavedAnswer = { at: nowMs, flying: rows, abroad };
-  await inTime(deps.writeAnswer(factionId, answer), deps.rtdbWaitMs).catch((e: any) =>
+  await rtdb(deps.writeAnswer(factionId, answer), deps).catch((e: any) =>
     deps.warn(`flights: answer not saved: ${e?.message}`)
   );
   return okAnswer(answer);
@@ -321,7 +318,7 @@ async function readTimes(
   const revoked: number[] = [];
   const unmarked: string[] = [];
   try {
-    const grants = await inTime(deps.readGrants([...byId.keys()]), deps.rtdbWaitMs);
+    const grants = await rtdb(deps.readGrants([...byId.keys()]), deps);
     const docs = await deps.readDocs([...new Set(Object.values(grants).map((grant) => grant.doc))]);
     for (const [id, grant] of Object.entries(grants)) {
       const playerId = Number(id);
@@ -344,7 +341,7 @@ async function readTimes(
   let saved: SavedFlights = { times: {}, failed: {} };
   if (sharers.length > 0) {
     try {
-      saved = await inTime(deps.readSaved(factionId), deps.rtdbWaitMs);
+      saved = await rtdb(deps.readSaved(factionId), deps);
     } catch (e: any) {
       deps.warn(`flights: saved times unreadable: ${e?.message}`);
     }
@@ -394,7 +391,7 @@ async function readTimes(
   );
 
   if (Object.keys(times).length > 0 || Object.keys(failed).length > 0 || revoked.length > 0) {
-    await inTime(deps.writeSaved(factionId, times, failed, revoked), deps.rtdbWaitMs).catch((e: any) =>
+    await rtdb(deps.writeSaved(factionId, times, failed, revoked), deps).catch((e: any) =>
       deps.warn(`flights: times not saved: ${e?.message}`)
     );
   }
@@ -440,8 +437,8 @@ export async function setFlightSharing(uid: string, share: boolean, apiToken: un
     const tooSoon = await shareTurn(`sharePlayer_${verified.playerId}`, SHARE_PLAYER_EVERY_MS, deps);
     if (tooSoon) return { status: tooSoon };
     if (!player.apiKey || (await deps.keyOwner(player.apiKey)) !== verified.playerId) return { status: "not_owner" };
-    const old = await inTime(deps.readGrant(verified.playerId), deps.rtdbWaitMs);
-    await inTime(deps.writeGrant(verified.playerId, { doc: uid, keyHash: keyHash(player.apiKey) }), deps.rtdbWaitMs);
+    const old = await rtdb(deps.readGrant(verified.playerId), deps);
+    await rtdb(deps.writeGrant(verified.playerId, { doc: uid, keyHash: keyHash(player.apiKey) }), deps);
     if (old && old.doc !== uid) await deps.markDoc(old.doc, false).catch((e: any) => deps.warn(`flights: mark failed: ${e?.code}`));
     await deps.markDoc(uid, true);
     return { status: "ok", share: true };
@@ -452,10 +449,10 @@ export async function setFlightSharing(uid: string, share: boolean, apiToken: un
   const playerId = proven ? verified.playerId : wholeId(player.playerId);
   let ownGrant = false;
   if (playerId) {
-    const grant = await inTime(deps.readGrant(playerId), deps.rtdbWaitMs);
+    const grant = await rtdb(deps.readGrant(playerId), deps);
     ownGrant = grant?.doc === uid;
     if (grant && (proven || ownGrant)) {
-      await inTime(deps.writeGrant(playerId, null), deps.rtdbWaitMs);
+      await rtdb(deps.writeGrant(playerId, null), deps);
       await deps.markDoc(grant.doc, false).catch((e: any) => deps.warn(`flights: mark failed: ${e?.code}`));
     }
   }
@@ -469,13 +466,13 @@ export async function readFlightSharing(uid: string, apiToken: unknown, deps: Sh
   if (!player) return { share: false };
 
   const hinted = wholeId(player.playerId);
-  if (hinted && (await inTime(deps.readGrant(hinted), deps.rtdbWaitMs))?.doc === uid) return { share: true };
+  if (hinted && (await rtdb(deps.readGrant(hinted), deps))?.doc === uid) return { share: true };
 
   const verified = usableToken(apiToken) ? await deps.verify(apiToken) : "invalid";
   if (typeof verified !== "object") return { status: refusedToken(verified) };
   const tooSoon = await shareTurn(`shareReadPlayer_${verified.playerId}`, SHARE_EVERY_MS, deps);
   if (tooSoon) return { status: tooSoon };
-  return { share: (await inTime(deps.readGrant(verified.playerId), deps.rtdbWaitMs)) !== null };
+  return { share: (await rtdb(deps.readGrant(verified.playerId), deps)) !== null };
 }
 
 // Alerts pass, one write per flight

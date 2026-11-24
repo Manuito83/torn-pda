@@ -10,7 +10,8 @@ import 'package:torn_pda/models/territory_map/flight_projection.dart';
 import 'package:torn_pda/models/territory_map/flight_view.dart';
 import 'package:torn_pda/models/territory_map/map_labels.dart';
 import 'package:torn_pda/models/territory_map/world_land.dart';
-import 'package:torn_pda/providers/faction_flights_controller.dart';
+import 'package:torn_pda/models/travel/flight_routes.dart';
+import 'package:torn_pda/models/travel/stock_events.dart';
 
 const _frameEvery = Duration(milliseconds: 33);
 const _spinPerFrame = 0.12;
@@ -18,6 +19,7 @@ const _focusTime = Duration(milliseconds: 500);
 const _doubleTapTime = Duration(milliseconds: 300);
 const _doubleTapReach = 40.0;
 const _maxCountryNames = 40;
+const _pulseTime = Duration(milliseconds: 1600);
 
 // Clear of the abroad circle
 const _nameGap = 12.0;
@@ -35,12 +37,14 @@ const flightsStarTextColor = Color(0xFFD7F5DC);
 const flightsTornColor = Color(0xFFF0A020);
 
 const _ray = Color(0x997DDC8A);
+const _emptyColor = Color(0xFFFF6B6B);
 
 const _tornStyle = TextStyle(color: flightsTornColor, fontSize: 11);
 const _bubbleStyle = TextStyle(color: Colors.white, fontSize: 12);
 const _unknownStyle = TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold);
 const _countStyle = TextStyle(color: flightsAbroadTextColor, fontSize: 11, fontWeight: FontWeight.bold);
 const _hiddenStyle = TextStyle(color: Color(0xFFCFD6DE), fontSize: 11);
+const _routeStyle = TextStyle(color: flightsSeaColor, fontSize: 10.5, fontWeight: FontWeight.bold);
 const _nameShadows = [Shadow(blurRadius: 3), Shadow(blurRadius: 1.5)];
 const _flyingName = TextStyle(
   color: flightsFlyingColor,
@@ -72,18 +76,37 @@ const _countryStyle = TextStyle(color: Color(0x8CFFFFFF), fontSize: 10, letterSp
 class FlightsGlobe extends StatefulWidget {
   const FlightsGlobe({
     super.key,
-    required this.flights,
+    required this.land,
+    this.flights = const FactionFlights(),
+    this.routes = const [],
+    this.pulses = const {},
+    this.selected,
+    this.place,
+    this.focusRequest = 0,
+    this.placeFocus = 0,
     required this.flat,
     required this.now,
     required this.running,
     required this.spin,
-    required this.flags,
-    required this.onMember,
-    required this.onName,
-    required this.onPlace,
+    this.flags = const {},
+    this.onMember,
+    this.onName,
+    this.onPlace,
   });
 
-  final FactionFlightsController flights;
+  final WorldLand? land;
+  final FactionFlights flights;
+
+  // Anonymous, from the stocks Worker
+  final List<FlightRoute> routes;
+  final Map<String, StockPulse> pulses;
+
+  // A member or a country, never both
+  final int? selected;
+  final String? place;
+  final int focusRequest;
+  final int placeFocus;
+
   final bool flat;
   final ValueNotifier<DateTime> now;
 
@@ -93,9 +116,9 @@ class FlightsGlobe extends StatefulWidget {
   // False with animations disabled
   final bool spin;
   final Map<String, ui.Image> flags;
-  final ValueChanged<int> onMember;
-  final ValueChanged<int> onName;
-  final void Function(String? place, {bool focus}) onPlace;
+  final ValueChanged<int>? onMember;
+  final ValueChanged<int>? onName;
+  final void Function(String? place, {bool focus})? onPlace;
 
   @override
   State<FlightsGlobe> createState() => _FlightsGlobeState();
@@ -134,21 +157,21 @@ class _FlightsGlobeState extends State<FlightsGlobe> {
   @override
   void initState() {
     super.initState();
-    _focusSeen = widget.flights.focusRequest;
-    _placeFocusSeen = widget.flights.placeFocus;
+    _focusSeen = widget.focusRequest;
+    _placeFocusSeen = widget.placeFocus;
     _sync();
   }
 
   @override
   void didUpdateWidget(FlightsGlobe old) {
     super.didUpdateWidget(old);
-    if (widget.flights.focusRequest != _focusSeen) {
-      _focusSeen = widget.flights.focusRequest;
+    if (widget.focusRequest != _focusSeen) {
+      _focusSeen = widget.focusRequest;
       _focusSelected();
     }
-    if (widget.flights.placeFocus != _placeFocusSeen) {
-      _placeFocusSeen = widget.flights.placeFocus;
-      final point = flightPlaces[widget.flights.place];
+    if (widget.placeFocus != _placeFocusSeen) {
+      _placeFocusSeen = widget.placeFocus;
+      final point = flightPlaces[widget.place];
       if (point != null) _focusOn(point, star: true);
     }
     _sync();
@@ -156,8 +179,8 @@ class _FlightsGlobeState extends State<FlightsGlobe> {
   }
 
   void _sync() {
-    final moving = widget.running && !widget.flat && ((_turning && widget.spin) || _goal != null);
-    if (moving) {
+    final turning = !widget.flat && ((_turning && widget.spin) || _goal != null);
+    if (widget.running && (turning || (widget.spin && widget.pulses.isNotEmpty))) {
       _timer ??= Timer.periodic(_frameEvery, (_) => _tick());
     } else {
       _timer?.cancel();
@@ -182,16 +205,16 @@ class _FlightsGlobeState extends State<FlightsGlobe> {
           zoom: from.zoom + (goal.zoom - from.zoom) * done,
         );
       }
-    } else {
+    } else if (_turning && widget.spin && !widget.flat) {
       _globe = (lon: _globe.lon - _spinPerFrame / zoom, lat: _globe.lat, zoom: zoom);
     }
     _frame.value++;
   }
 
   void _focusSelected() {
-    final id = widget.flights.selected;
-    final flights = widget.flights.flights;
-    if (id == null || flights == null) return;
+    final id = widget.selected;
+    final flights = widget.flights;
+    if (id == null) return;
     final nowSeconds = widget.now.value.millisecondsSinceEpoch ~/ 1000;
     final target = flightFocus(flights, id, nowSeconds);
     if (target == null) return;
@@ -260,9 +283,9 @@ class _FlightsGlobeState extends State<FlightsGlobe> {
     final hit = flightTapAt(_scene.taps, at);
     if (hit == null) return;
     if (hit.member case final id?) {
-      hit.name && widget.flights.selected == id ? widget.onName(id) : widget.onMember(id);
+      hit.name && widget.selected == id ? widget.onName?.call(id) : widget.onMember?.call(id);
     } else if (hit.place case final place?) {
-      widget.onPlace(hit.focus || widget.flights.place != place ? place : null, focus: hit.focus);
+      widget.onPlace?.call(hit.focus || widget.place != place ? place : null, focus: hit.focus);
     }
   }
 
@@ -287,10 +310,12 @@ class _FlightsGlobeState extends State<FlightsGlobe> {
           painter: _FlightsPainter(
             scene: _scene,
             frame: Listenable.merge([_frame, widget.now]),
-            flights: widget.flights.flights ?? const FactionFlights(),
-            land: widget.flights.land,
-            selected: widget.flights.selected,
-            place: widget.flights.place,
+            flights: widget.flights,
+            routes: widget.routes,
+            pulses: widget.pulses,
+            land: widget.land,
+            selected: widget.selected,
+            place: widget.place,
             flags: widget.flags,
             flat: widget.flat,
             view: () => _view,
@@ -349,6 +374,8 @@ class _FlightsPainter extends CustomPainter {
     required this.scene,
     required Listenable frame,
     required this.flights,
+    required this.routes,
+    required this.pulses,
     required this.land,
     required this.selected,
     required this.place,
@@ -360,6 +387,8 @@ class _FlightsPainter extends CustomPainter {
 
   final _Scene scene;
   final FactionFlights flights;
+  final List<FlightRoute> routes;
+  final Map<String, StockPulse> pulses;
   final WorldLand? land;
   final int? selected;
   final String? place;
@@ -472,6 +501,17 @@ class _FlightsPainter extends CustomPainter {
           ..color = (flight.hasTime ? flightsFlyingColor : flightsNoTimeColor).withValues(alpha: chosen ? 1 : 0.53),
       );
     }
+    final routePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = flightsFlyingColor.withValues(alpha: 0.7);
+    for (final route in routes) {
+      final to = flightPlaces[route.place];
+      if (route.place == tornPlace || to == null) continue;
+      final key = (tornPlace, route.place);
+      final line = scene.routes.putIfAbsent(key, () => greatCircleLine(flightPlaces[tornPlace]!, to));
+      canvas.drawPath(projection.line(line), routePaint);
+    }
     canvas.restore();
 
     canvas.drawPath(
@@ -561,6 +601,35 @@ class _FlightsPainter extends CustomPainter {
       space
         ..block(Rect.fromCircle(center: torn, radius: 4))
         ..block(at & text.size);
+    }
+
+    final phase = DateTime.now().millisecondsSinceEpoch % _pulseTime.inMilliseconds / _pulseTime.inMilliseconds;
+    for (final MapEntry(key: place, value: pulse) in pulses.entries) {
+      final point = flightPlaces[place];
+      final at = point == null ? null : projection.place(point);
+      if (at == null) continue;
+      canvas.drawCircle(
+        at,
+        10 + 12 * phase,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = (pulse == StockPulse.restock ? flightsAbroadColor : _emptyColor).withValues(alpha: 1 - phase * 0.7),
+      );
+    }
+    for (final route in routes) {
+      final point = flightPlaces[route.place];
+      final at = point == null ? null : projection.place(point);
+      if (at == null) continue;
+      final text = scene.name('${route.count ?? 'few'}', _routeStyle);
+      final box = Rect.fromCenter(
+        center: route.place == tornPlace ? at + const Offset(0, 14) : at,
+        width: text.width + 10,
+        height: 15,
+      );
+      space.block(box);
+      canvas.drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(7.5)), Paint()..color = flightsFlyingColor);
+      _boxed(canvas, text, box);
     }
 
     final perDegree = projection.perDegree;
@@ -669,5 +738,11 @@ class _FlightsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_FlightsPainter old) =>
-      old.flights != flights || old.land != land || old.selected != selected || old.place != place || old.flat != flat;
+      old.flights != flights ||
+      old.routes != routes ||
+      old.pulses != pulses ||
+      old.land != land ||
+      old.selected != selected ||
+      old.place != place ||
+      old.flat != flat;
 }

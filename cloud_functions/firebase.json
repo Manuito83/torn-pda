@@ -31,7 +31,8 @@
       ],
       "ignore": [
         "node_modules",
-        "lib/**/*.test.js",
+        "test",
+        "lib-test",
         ".git",
         "firebase-debug.log",
         "firebase-debug.*.log"

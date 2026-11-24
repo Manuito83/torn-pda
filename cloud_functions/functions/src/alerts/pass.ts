@@ -1,0 +1,450 @@
+import { logger } from "firebase-functions/v2";
+import * as admin from "firebase-admin";
+import {
+  sendEnergyNotification,
+  sendNerveNotification,
+  sendLifeNotification,
+  logTravelArrival,
+  sendHospitalNotification,
+  sendDrugsNotification,
+  sendMedicalNotification,
+  sendBoosterNotification,
+  sendRacingNotification,
+  sendMessagesNotification,
+  sendEventsNotification,
+  sendForeignRestockNotification,
+  sendAbroadStayNotification,
+  sendStockMarketNotification,
+  sendWorkStatsNotification,
+  sendNotificationToUser,
+  NotificationParams,
+  NotificationCheckResult,
+} from "./notification";
+import { getUsersStat } from "../shared/torn_api";
+import { KeyTracking, readKeyTracking, settleKeyFailures, trackKeyResult } from "../players/key_failures";
+import { verifiedUpdate } from "../players/verified_players";
+import { sendCityShopRestockNotification } from "../city_shops/city_shops";
+import { CityShopItem } from "../city_shops/types";
+import { logSharedFlight } from "../territory_map/flights";
+import { PassEffects, countTornErrors, countsLine, mayAct, passEffects } from "./effects";
+import { inTraceSample, traceBefore, traceLine } from "./trace";
+import { inTime } from "../shared/helpers";
+
+const privateKey = require("../../key/torn_key");
+
+import { handleTravelLiveActivity } from "../live_activities/travel";
+import { handleRacingLiveActivity } from "../live_activities/racing";
+import { handleWidgetPush } from "../widgets/push";
+
+export interface PassInputs {
+  stockMarket: any;
+  foreignStocks: Record<string, any>;
+}
+
+export interface ProfileResult {
+  tornError: any;
+  ipBlock: boolean;
+}
+
+export interface SweepGroup {
+  label: string;
+  subscribers: any[];
+}
+
+export type RunCalls = (calls: (() => Promise<void>)[]) => Promise<void>;
+
+export interface PassContext {
+  foreignStocks: Record<string, any>;
+  stockMarket: any;
+  cityItems: Record<string, CityShopItem>;
+}
+
+export type ProfileCheck = (
+  subscriber: any,
+  context: PassContext,
+  keyTracking?: KeyTracking,
+  effects?: PassEffects
+) => Promise<ProfileResult | undefined>;
+
+// Names are the channels of the trace
+const ALERT_CHECKS: {
+  name: string;
+  on: (subscriber: any) => unknown;
+  check: (userStats: any, subscriber: any, inputs: PassContext) => NotificationCheckResult;
+}[] = [
+  { name: "energy", on: (s) => s.energyNotification, check: (u, s) => sendEnergyNotification(u, s) },
+  { name: "nerve", on: (s) => s.nerveNotification, check: (u, s) => sendNerveNotification(u, s) },
+  { name: "life", on: (s) => s.lifeNotification, check: (u, s) => sendLifeNotification(u, s) },
+  { name: "travel", on: (s) => s.travelNotification, check: (u, s) => logTravelArrival(u, s) },
+  { name: "hospital", on: (s) => s.hospitalNotification, check: (u, s) => sendHospitalNotification(u, s) },
+  { name: "drugs", on: (s) => s.drugsNotification, check: (u, s) => sendDrugsNotification(u, s) },
+  { name: "medical", on: (s) => s.medicalNotification, check: (u, s) => sendMedicalNotification(u, s) },
+  { name: "booster", on: (s) => s.boosterNotification, check: (u, s) => sendBoosterNotification(u, s) },
+  { name: "racing", on: (s) => s.racingNotification, check: (u, s) => sendRacingNotification(u, s) },
+  { name: "messages", on: (s) => s.messagesNotification, check: (u, s) => sendMessagesNotification(u, s) },
+  { name: "events", on: (s) => s.eventsNotification, check: (u, s) => sendEventsNotification(u, s) },
+  { name: "restocks", on: (s) => s.foreignRestockNotification, check: (u, s, i) => sendForeignRestockNotification(u, i.foreignStocks, s) },
+  { name: "abroad stay", on: (s) => s.abroadStayNotification, check: (u, s) => sendAbroadStayNotification(u, s) },
+  { name: "stocks", on: (s) => s.stockMarketNotification, check: (_u, s, i) => sendStockMarketNotification(i.stockMarket, s) },
+  { name: "work stats", on: (s) => s.workStatsNotification, check: (u, s) => sendWorkStatsNotification(u, s) },
+  {
+    name: "city shops",
+    on: (s) => s.cityShopRestockNotification === true,
+    check: (u, s, i) => sendCityShopRestockNotification(i.cityItems, s, Date.now(), u),
+  },
+];
+
+function wantsWidgetPush(subscriber: any) {
+  return subscriber.widget_push_token && subscriber.widget_push_token !== subscriber.widget_push_bad_token;
+}
+
+const LIVE_PUSHES: {
+  name: string;
+  on: (subscriber: any) => unknown;
+  push: (userStats: any, subscriber: any, effects?: PassEffects) => Promise<unknown>;
+}[] = [
+  { name: "la travel", on: (s) => s.la_travel_push_token, push: handleTravelLiveActivity },
+  { name: "la racing", on: (s) => s.la_racing_push_token, push: handleRacingLiveActivity },
+  { name: "widget", on: wantsWidgetPush, push: handleWidgetPush },
+];
+
+const subscribedChannels = (subscriber: any) =>
+  [...ALERT_CHECKS, ...LIVE_PUSHES].filter((channel) => channel.on(subscriber)).map((channel) => channel.name);
+
+export const checkInMain: ProfileCheck = (subscriber, context, keyTracking, effects) =>
+  sendNotificationForProfile(
+    subscriber,
+    context.foreignStocks,
+    context.stockMarket,
+    false,
+    context.cityItems,
+    keyTracking,
+    effects
+  );
+
+export interface SubscriberQuery {
+  label: "iOS" | "Android Low" | "Android High";
+  query: (players: admin.firestore.CollectionReference) => admin.firestore.Query;
+  // A failed read only skips these players
+  optional?: boolean;
+  keep?: (subscriber: any) => boolean;
+}
+
+export const SUBSCRIBER_QUERIES: SubscriberQuery[] = [
+  {
+    label: "iOS",
+    query: (players) => players.where("active", "==", true).where("platform", "==", "ios").where("alertsEnabled", "==", true),
+  },
+  {
+    label: "iOS",
+    query: (players) =>
+      players
+        .where("active", "==", true)
+        .where("platform", "==", "ios")
+        .where("alertsEnabled", "==", false)
+        .where("la_travel_push_token", ">", ""),
+  },
+  {
+    label: "iOS",
+    query: (players) =>
+      players
+        .where("active", "==", true)
+        .where("platform", "==", "ios")
+        .where("alertsEnabled", "==", false)
+        .where("la_racing_push_token", ">", ""),
+  },
+  {
+    label: "iOS",
+    query: (players) =>
+      players
+        .where("active", "==", true)
+        .where("platform", "==", "ios")
+        .where("alertsEnabled", "==", false)
+        .where("widget_push_token", ">", ""),
+    optional: true,
+    keep: (subscriber) => Boolean(wantsWidgetPush(subscriber)),
+  },
+  {
+    label: "Android Low",
+    query: (players) =>
+      players.where("active", "==", true).where("alertsEnabled", "==", true).where("platform", "==", "android").where("level", "<", 42),
+  },
+  {
+    label: "Android High",
+    query: (players) =>
+      players.where("active", "==", true).where("alertsEnabled", "==", true).where("platform", "==", "android").where("level", ">=", 42),
+  },
+];
+
+export async function getStockMarket(apiKey: string) {
+  const response = await fetch(
+    `https://api.torn.com/torn/?selections=stocks&key=${apiKey}`
+  );
+  if (!response.ok) {
+    logger.warn(`Stock market API returned HTTP ${response.status}`);
+    return { error: { error: `HTTP ${response.status}` } };
+  }
+  const text = await response.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    logger.warn(`Stock market API returned non-JSON response (status ${response.status})`);
+    return { error: { error: "Non-JSON response from API" } };
+  }
+}
+
+export async function readPassInputs(): Promise<PassInputs> {
+  // Get stock market
+  const stockMarket = await getStockMarket(privateKey.tornKey);
+
+  // Get existing stocks from Realtime DB
+  const stocksDB = admin.database().ref("stocks/restocks");
+  const foreignStocks: Record<string, any> = {};
+  await stocksDB.once("value", function (snapshot: admin.database.DataSnapshot) {
+    snapshot.forEach(function (childSnapshot: admin.database.DataSnapshot) {
+      foreignStocks[childSnapshot.val().codeName] = childSnapshot.val();
+    });
+  });
+  return { stockMarket, foreignStocks };
+}
+
+export async function readSubscribers(query: SubscriberQuery): Promise<any[]> {
+  try {
+    const snapshot = await query.query(admin.firestore().collection("players")).get();
+    const subscribers = snapshot.docs.map((d) => ({ ...d.data(), uid: d.id }));
+    return query.keep ? subscribers.filter(query.keep) : subscribers;
+  } catch (e) {
+    if (!query.optional) throw e;
+    logger.warn(`Widget-only users query failed: ${e}`);
+    return [];
+  }
+}
+
+export async function sweepSubscribers(
+  label: string,
+  subscribers: any[],
+  inputs: PassInputs,
+  tracePercent = 0
+): Promise<{ blocks: number; tornErrors: Record<string, number> }> {
+  const effects = passEffects("functions", true, true, undefined, tracePercent);
+  const result = await sweepGroups([{ label, subscribers }], inputs, async (calls) => {
+    const batchSize = 500;
+    for (let i = 0; i < calls.length; i += batchSize) {
+      await Promise.all(calls.slice(i, i + batchSize).map((call) => call()));
+      logger.info(`${label} Batch ${i / batchSize + 1} of ${Math.ceil(calls.length / batchSize)} processed.`);
+
+      if (i + batchSize < calls.length) {
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+    }
+  }, effects);
+  logger.info(`${label} functions pass: sent ${countsLine(effects.sends)}, wrote ${countsLine(effects.writes)}`);
+  return result;
+}
+
+export async function sweepGroups(
+  groups: SweepGroup[],
+  inputs: PassInputs,
+  run: RunCalls,
+  effects?: PassEffects,
+  readWaitMs?: number,
+  check: ProfileCheck = checkInMain
+): Promise<{ blocks: number; tornErrors: Record<string, number> }> {
+  const everyone = groups.flatMap((group) => group.subscribers);
+  // Hung reads count as failed ones
+  const bounded = <T>(read: Promise<T>, fallback: T, what: string): Promise<T> =>
+    readWaitMs === undefined
+      ? read
+      : inTime(read, readWaitMs, `${what} timeout`).catch((e) => {
+        logger.warn(`${what} unreadable, skipped this pass: ${e}`);
+        return fallback;
+      });
+  const [cityItems, keyTracking] = await Promise.all([
+    bounded(readCityShopItems(everyone), {}, "City shop items"),
+    bounded(readKeyTracking(), undefined, "Key failures"),
+  ]);
+  // Shadow passes leave key marks alone
+  const settle = !effects || (effects.send && effects.write);
+  let blocks = 0;
+  const tornErrors: any[] = [];
+  const context: PassContext = { foreignStocks: inputs.foreignStocks, stockMarket: inputs.stockMarket, cityItems };
+
+  const calls: (() => Promise<void>)[] = [];
+  const trackings: [string, KeyTracking | undefined][] = [];
+  for (const { label, subscribers } of groups) {
+    const tracking: KeyTracking | undefined = keyTracking && {
+      ...keyTracking,
+      failingSince: settle ? keyTracking.failingSince : new Map<string, number>(),
+      rejected: [],
+    };
+    trackings.push([label, tracking]);
+    for (const subscriber of subscribers) {
+      calls.push(() =>
+        check(subscriber, context, tracking, effects && { ...effects, uid: subscriber.uid }).then(function (result) {
+          if (!result) return;
+          tornErrors.push(result.tornError);
+          if (result.ipBlock) {
+            blocks++;
+          }
+        })
+      );
+    }
+  }
+  await run(calls);
+
+  for (const [label, tracking] of trackings) {
+    if (!tracking) continue;
+    if (settle) {
+      await settleKeyFailures(tracking, label);
+    } else {
+      logger.info(`${label} key failures: shadow, ${tracking.responses} responses, ${tracking.rejected.length} incorrect key`);
+    }
+  }
+
+  return { blocks, tornErrors: countTornErrors(tornErrors) };
+}
+
+export async function readCityShopItems(subscribers: any[]): Promise<Record<string, CityShopItem>> {
+  if (!subscribers.some((s) => s.cityShopRestockNotification === true)) return {};
+  try {
+    const json = (await admin.firestore().collection("cityshops").doc("items").get()).get("json");
+    return typeof json === "string" ? JSON.parse(json) : {};
+  } catch (e: any) {
+    logger.warn(`CityShops: failed to read items, skipping city shop alerts this pass: ${e.message || e}`);
+    return {};
+  }
+}
+
+export async function sendNotificationForProfile(
+  subscriber: any,
+  foreignStocks: any,
+  stockMarket: any,
+  _forceTest: boolean = false,
+  cityItems: Record<string, CityShopItem> = {},
+  keyTracking?: KeyTracking,
+  effects?: PassEffects
+): Promise<ProfileResult | undefined> {
+  const notificationsToSend: NotificationParams[] = [];
+  const firestoreUpdates: { [key: string]: any } = {};
+  const allPromises: Promise<any>[] = [];
+  const tracing =
+    effects?.uid !== undefined && inTraceSample(effects.uid, effects.tracePercent)
+      ? { who: effects.who, uid: effects.uid, before: traceBefore(subscriber, subscribedChannels(subscriber)), sent: [] as string[], done: false }
+      : undefined;
+  if (tracing && effects) effects = { ...effects, sent: tracing.sent };
+  let userStats: any;
+  let checkedAt = Date.now();
+  const trace = (failed = false) => {
+    if (!tracing || tracing.done) return;
+    tracing.done = true;
+    try {
+      logger.info(traceLine(tracing.who, tracing.uid, checkedAt, tracing.before, { userStats, failed }, tracing.sent));
+    } catch (e) {
+      logger.warn(`Alert trace failed: ${e}`);
+    }
+  };
+
+  try {
+    userStats = await getUsersStat(subscriber.apiKey);
+    checkedAt = Date.now();
+    if (keyTracking) {
+      allPromises.push(trackKeyResult(subscriber, userStats, keyTracking));
+    }
+
+    if (!userStats.error) {
+      // 1. Live Activities: Call handleTravelLiveActivity (it handles its own RTDB writes)
+      // This is a direct async call, independent of other alerts.
+      for (const live of LIVE_PUSHES) {
+        if (live.on(subscriber)) allPromises.push(live.push(userStats, subscriber, effects));
+      }
+
+      // 2. Prepare an array to collect results conditionally
+      const inputs: PassContext = { foreignStocks, stockMarket, cityItems };
+      const checkResults: NotificationCheckResult[] = ALERT_CHECKS.filter((alert) => alert.on(subscriber)).map((alert) =>
+        alert.check(userStats, subscriber, inputs)
+      );
+      checkResults.push(logSharedFlight(userStats, subscriber));
+
+      // 3. Process collected results, both notifications and Firestore updates
+      for (const result of checkResults) {
+        if (result.notification) {
+          notificationsToSend.push(result.notification);
+        }
+        if (result.firestoreUpdate) {
+          Object.assign(firestoreUpdates, result.firestoreUpdate);
+        }
+      }
+      Object.assign(firestoreUpdates, verifiedUpdate(subscriber.uid, subscriber, userStats, Date.now()));
+
+      // 4. Perform a single Firestore update for this user
+      if (Object.keys(firestoreUpdates).length > 0) {
+        allPromises.push(updatePlayer(subscriber.uid, firestoreUpdates, effects));
+      }
+
+      // 5. Send all collected notifications in parallel
+      if (notificationsToSend.length > 0) {
+        allPromises.push(
+          ...notificationsToSend
+            .filter((params) => mayAct(effects, "send", params.channelId))
+            .map((params) => sendNotificationToUser(params))
+        );
+      }
+
+      // 6. Wait for all concurrent operations to complete
+      await Promise.all(allPromises);
+      trace();
+    } else {
+      await Promise.all(allPromises);
+      trace();
+      // Return API errors for certain statistics
+      return { tornError: userStats.error, ipBlock: userStats.error.error.includes("IP block") };
+    }
+  } catch (e: any) {
+    trace(true);
+    logger.warn(`ERROR ALERTS \n${subscriber.uid} \n${e}`);
+
+    // If users uninstall without removing API Key, this error will trigger
+    // because the token is not known. In this case, stale the user
+    // We allow up to 10 tries (will be reverted by the app later)
+    if (e.toString().includes("Requested entity was not found") && mayAct(effects, "write", "players")) {
+      if (subscriber.tokenErrors !== undefined) {
+        const errors = subscriber.tokenErrors + 1;
+        if (errors >= 10) {
+          await admin
+            .firestore()
+            .collection("players")
+            .doc(subscriber.uid)
+            .update({
+              active: false,
+              tokenErrors: errors,
+            });
+          logger.warn(
+            `Staled: ${subscriber.name}[${subscriber.playerId}] with UID ${subscriber.uid} after ${errors} token errors`
+          );
+        } else {
+          await admin
+            .firestore()
+            .collection("players")
+            .doc(subscriber.uid)
+            .update({
+              tokenErrors: errors,
+            });
+        }
+      } else {
+        await admin
+          .firestore()
+          .collection("players")
+          .doc(subscriber.uid)
+          .update({ tokenErrors: 1 });
+      }
+    }
+  }
+  return undefined;
+}
+
+async function updatePlayer(uid: string, updates: Record<string, any>, effects?: PassEffects) {
+  if (mayAct(effects, "write", "players")) {
+    await admin.firestore().collection("players").doc(uid).update(updates);
+  }
+  effects?.onPlayerUpdate?.(uid, updates);
+}

@@ -40,8 +40,16 @@ class ForeignStockOutModel {
         "author_name": authorName,
         "author_id": authorId,
         "country": country,
-        "items": List<dynamic>.from(items.map((x) => x.toJson())),
+        "items": _itemsJson(),
       };
+
+  Map<String, dynamic> toVisitJson() => {
+        "country": country,
+        "items": _itemsJson(),
+        "version": version,
+      };
+
+  List<dynamic> _itemsJson() => List<dynamic>.from(items.map((x) => x.toJson()));
 }
 
 class ForeignStockOutItem {

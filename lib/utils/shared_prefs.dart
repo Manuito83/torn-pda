@@ -11,6 +11,7 @@ import 'package:torn_pda/models/chaining/target_sort.dart';
 import 'package:torn_pda/models/chaining/war_settings.dart';
 import 'package:torn_pda/models/discreet_schedule.dart';
 import 'package:torn_pda/models/trades/trade_price_provider.dart';
+import 'package:torn_pda/models/travel/basket.dart';
 import 'package:torn_pda/utils/background_prefs.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_bridge.dart';
 import 'package:torn_pda/utils/sembast_db.dart';
@@ -213,6 +214,9 @@ class Prefs with ChatPrefsStorage {
   final String _kCityShopBoughtDay = "pda_cityShopBoughtDay";
   final String _kCityShopBoughtCount = "pda_cityShopBoughtCount";
   final String _kForeignStocksBuyMaxEnabled = "pda_foreignStocksBuyMaxEnabled";
+  final String _kForeignStocksHighlightBasket = "pda_foreignStocksHighlightBasket";
+  final String _kForeignStocksBaskets = "pda_foreignStocksBaskets";
+  final String _kForeignStocksShopCapacity = "pda_foreignStocksShopCapacity";
   final String _kRemoveTravelQuickReturnButton = "pda_removeTravelQuickReturnButton";
   final String _kExtraPlayerInformation = "pda_extraPlayerInformation";
   final String _kFriendlyFactions = "pda_kFriendlyFactions";
@@ -232,12 +236,17 @@ class Prefs with ChatPrefsStorage {
   final String _kTravelTicket = "pda_travelTicket";
   final String _kTravelTimeReduction = "pda_travelTimeReduction";
   final String _kForeignStocksDataProvider = "pda_foreignStocksDataProvider";
+  final String _kForeignStocksFilePicked = "pda_foreignStocksFilePicked";
+  final String _kForeignStocksFileDefaultDone = "pda_foreignStocksFileDefaultDone";
   final String _kActiveRestocks = "pda_activeRestocks";
   final String _kHiddenForeignStocks = "pda_hiddenForeignStocks";
   final String _kBlacklistedForeignStockItems = "pda_blacklistedForeignStockItems";
   final String _kCountriesAlphabeticalFilter = "pda_countriesAlphabeticalFilter";
   final String _kStockAutoFilterOnTravel = "pda_stockAutoFilterOnTravel";
+  final String _kStockOnlyTripsThatFit = "pda_stockOnlyTripsThatFit";
+  final String _kStockTravelClocksOff = "pda_stockTravelClocksOff";
   final String _kRestocksEnabled = "pda_restocksEnabled";
+  final String _kRestocksNewItemAlerts = "pda_restocksNewItemAlerts";
 
   // Profile notifications
   final String _kTravelNotificationType = "pda_travelNotificationType";
@@ -689,6 +698,7 @@ class Prefs with ChatPrefsStorage {
   final String _kIosLiveActivityRacingPushToken = "pda_iosLiveActivityRacingPushToken";
   // Android-only: used to avoid repeating "Arrived" Live Update after app relaunch
   final String _kAndroidLiveActivityTravelLastArrivalId = "pda_androidLiveActivityTravelLastArrivalId";
+  final String _kTravelReportLastDeparted = "pda_travelReportLastDeparted";
   final String _kLiveActivityCurrentTripBackup = "pda_liveActivityCurrentTripBackup";
 
   /// ----------------------------
@@ -2060,6 +2070,40 @@ class Prefs with ChatPrefsStorage {
     return await PrefsDatabase.setBool(_kForeignStocksBuyMaxEnabled, value);
   }
 
+  Future<bool> getForeignStocksHighlightBasket() async {
+    return await PrefsDatabase.getBool(_kForeignStocksHighlightBasket, true);
+  }
+
+  Future setForeignStocksHighlightBasket(bool value) async {
+    return await PrefsDatabase.setBool(_kForeignStocksHighlightBasket, value);
+  }
+
+  Future<Map<String, Basket>> getForeignStocksBaskets() async {
+    final jsonString = await PrefsDatabase.getString(_kForeignStocksBaskets, '');
+    if (jsonString.isEmpty) return {};
+    try {
+      final json = jsonDecode(jsonString) as Map<String, dynamic>;
+      return json.map((country, basket) => MapEntry(country, Basket.fromJson(basket)));
+    } catch (e) {
+      return {};
+    }
+  }
+
+  Future setForeignStocksBaskets(Map<String, Basket> value) async {
+    final json = value.map((country, basket) => MapEntry(country, basket.toJson()));
+    return await PrefsDatabase.setString(_kForeignStocksBaskets, jsonEncode(json));
+  }
+
+  // Base capacity, without Tourism Day
+  Future<int?> getForeignStocksShopCapacity() async {
+    final capacity = await PrefsDatabase.getInt(_kForeignStocksShopCapacity, 0);
+    return capacity > 0 ? capacity : null;
+  }
+
+  Future setForeignStocksShopCapacity(int value) async {
+    return await PrefsDatabase.setInt(_kForeignStocksShopCapacity, value);
+  }
+
   Future<bool> getRemoveTravelQuickReturnButton() async {
     return await PrefsDatabase.getBool(_kRemoveTravelQuickReturnButton, false);
   }
@@ -2297,11 +2341,27 @@ class Prefs with ChatPrefsStorage {
   }
 
   Future<String> getForeignStocksDataProvider() async {
-    return await PrefsDatabase.getString(_kForeignStocksDataProvider, "yata");
+    return await PrefsDatabase.getString(_kForeignStocksDataProvider, "prometheus");
   }
 
   Future setForeignStocksDataProvider(String value) async {
     return await PrefsDatabase.setString(_kForeignStocksDataProvider, value);
+  }
+
+  Future<bool> getForeignStocksFilePicked() async {
+    return await PrefsDatabase.getBool(_kForeignStocksFilePicked, false);
+  }
+
+  Future setForeignStocksFilePicked(bool value) async {
+    return await PrefsDatabase.setBool(_kForeignStocksFilePicked, value);
+  }
+
+  Future<bool> getForeignStocksFileDefaultDone() async {
+    return await PrefsDatabase.getBool(_kForeignStocksFileDefaultDone, false);
+  }
+
+  Future setForeignStocksFileDefaultDone(bool value) async {
+    return await PrefsDatabase.setBool(_kForeignStocksFileDefaultDone, value);
   }
 
   Future<bool> getRestocksNotificationEnabled() async {
@@ -2310,6 +2370,14 @@ class Prefs with ChatPrefsStorage {
 
   Future setRestocksNotificationEnabled(bool value) async {
     return await PrefsDatabase.setBool(_kRestocksEnabled, value);
+  }
+
+  Future<bool> getRestocksNewItemAlerts() async {
+    return await PrefsDatabase.getBool(_kRestocksNewItemAlerts, false);
+  }
+
+  Future setRestocksNewItemAlerts(bool value) async {
+    return await PrefsDatabase.setBool(_kRestocksNewItemAlerts, value);
   }
 
   Future<String> getActiveRestocks() async {
@@ -2350,6 +2418,22 @@ class Prefs with ChatPrefsStorage {
 
   Future setStockAutoFilterOnTravel(bool value) async {
     return await PrefsDatabase.setBool(_kStockAutoFilterOnTravel, value);
+  }
+
+  Future<bool> getStockOnlyTripsThatFit() async {
+    return await PrefsDatabase.getBool(_kStockOnlyTripsThatFit, false);
+  }
+
+  Future setStockOnlyTripsThatFit(bool value) async {
+    return await PrefsDatabase.setBool(_kStockOnlyTripsThatFit, value);
+  }
+
+  Future<List<String>> getStockTravelClocksOff() async {
+    return await PrefsDatabase.getStringList(_kStockTravelClocksOff, []);
+  }
+
+  Future setStockTravelClocksOff(List<String> value) async {
+    return await PrefsDatabase.setStringList(_kStockTravelClocksOff, value);
   }
 
   /// ----------------------------
@@ -5637,6 +5721,14 @@ class Prefs with ChatPrefsStorage {
   /// Android-only: persisted to avoid duplicating the last "Arrived" Live Update after relaunch
   Future setAndroidLiveActivityTravelLastArrivalId(String travelId) async {
     return await PrefsDatabase.setString(_kAndroidLiveActivityTravelLastArrivalId, travelId);
+  }
+
+  Future<int> getTravelReportLastDeparted() async {
+    return await PrefsDatabase.getInt(_kTravelReportLastDeparted, 0);
+  }
+
+  Future setTravelReportLastDeparted(int value) async {
+    return await PrefsDatabase.setInt(_kTravelReportLastDeparted, value);
   }
 
   Future<String?> getLiveActivityCurrentTripBackup() async {

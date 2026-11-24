@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:html/dom.dart' as dom;
 
+import 'package:torn_pda/models/items/museum_sets.dart';
 import 'package:torn_pda/models/items_model.dart';
 import 'package:torn_pda/models/trades/trade_price_provider.dart';
 import 'package:torn_pda/models/trades/torn_exchange/torn_exchange_in.dart';
@@ -67,38 +68,6 @@ class TradesContainer {
 
 const int flowerSetTradeSyncItemId = -1;
 const int plushieSetTradeSyncItemId = -2;
-
-// Lists of individual item names that make up each type of set.
-// When TE says "Flower Set", we subtract one of each name below.
-const List<String> flowerSetItems = [
-  'Dahlia',
-  'Orchid',
-  'African Violet',
-  'Cherry Blossom',
-  'Peony',
-  'Ceibo Flower',
-  'Edelweiss',
-  'Crocus',
-  'Heather',
-  'Tribulus Omanense',
-  'Banana Orchid'
-];
-
-const List<String> plushieSetItems = [
-  'Jaguar Plushie',
-  'Lion Plushie',
-  'Panda Plushie',
-  'Monkey Plushie',
-  'Chamois Plushie',
-  'Wolverine Plushie',
-  'Nessie Plushie',
-  'Red Fox Plushie',
-  'Camel Plushie',
-  'Kitten Plushie',
-  'Teddy Bear Plushie',
-  'Sheep Plushie',
-  'Stingray Plushie'
-];
 
 class TradesProvider extends ChangeNotifier {
   int? playerId;

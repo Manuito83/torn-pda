@@ -22,13 +22,17 @@ import 'package:torn_pda/models/app_orientations.dart';
 import 'package:torn_pda/models/discreet_schedule.dart';
 import 'package:torn_pda/models/faction/friendly_faction_model.dart';
 import 'package:torn_pda/models/oc/ts_members_model.dart';
+import 'package:torn_pda/models/travel/stock_sources.dart';
 import 'package:torn_pda/models/webview/hcpp_decision.dart';
 import 'package:torn_pda/providers/api/api_v2_calls.dart';
 import 'package:torn_pda/providers/flights_sharing.dart';
 import 'package:torn_pda/utils/firebase_firestore.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_bridge.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
+import 'package:torn_pda/utils/topic_subscriptions.dart';
 import 'package:torn_pda/utils/travel/travel_times.dart';
+
+const _newItemTopic = 'stocks.new_item';
 
 enum BrowserSetting { app, external }
 
@@ -828,6 +832,29 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  var _foreignStocksHighlightBasket = true;
+  bool get foreignStocksHighlightBasket => _foreignStocksHighlightBasket;
+  set foreignStocksHighlightBasket(bool value) {
+    _foreignStocksHighlightBasket = value;
+    Prefs().setForeignStocksHighlightBasket(_foreignStocksHighlightBasket);
+    notifyListeners();
+  }
+
+  final _newItemTopics = TopicSubscriptions('New item alerts');
+  var _newItemAlerts = false;
+  bool get newItemAlerts => _newItemAlerts;
+  set newItemAlerts(bool value) {
+    _newItemAlerts = value;
+    Prefs().setRestocksNewItemAlerts(value);
+    value ? _newItemTopics.subscribe([_newItemTopic]) : _newItemTopics.unsubscribe([_newItemTopic]);
+    notifyListeners();
+  }
+
+  // Startup and token refresh
+  void resubscribeNewItemAlerts() {
+    if (_newItemAlerts) _newItemTopics.subscribe([_newItemTopic]);
+  }
+
   var _removeTravelQuickReturnButton = false;
   bool get removeTravelQuickReturnButton => _removeTravelQuickReturnButton;
   set removeTravelQuickReturnButton(bool value) {
@@ -944,10 +971,51 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _foreignStocksFileFirstRemoteConfig = false;
+  bool get foreignStocksFileFirstRemoteConfig => _foreignStocksFileFirstRemoteConfig;
+  set foreignStocksFileFirstRemoteConfig(bool value) {
+    _foreignStocksFileFirstRemoteConfig = value;
+    if (value && !_foreignStocksFileDefaultDone) {
+      _foreignStocksFileDefaultDone = true;
+      _foreignStocksFilePicked = true;
+      Prefs().setForeignStocksFileDefaultDone(true);
+      Prefs().setForeignStocksFilePicked(true);
+    }
+    notifyListeners();
+  }
+
+  bool _worldFlightsEnabledRemoteConfig = true;
+  bool get worldFlightsEnabledRemoteConfig => _worldFlightsEnabledRemoteConfig;
+  set worldFlightsEnabledRemoteConfig(bool value) {
+    _worldFlightsEnabledRemoteConfig = value;
+    notifyListeners();
+  }
+
+  bool _travelBasketShopEnabledRemoteConfig = true;
+  bool get travelBasketShopEnabledRemoteConfig => _travelBasketShopEnabledRemoteConfig;
+  set travelBasketShopEnabledRemoteConfig(bool value) {
+    _travelBasketShopEnabledRemoteConfig = value;
+    notifyListeners();
+  }
+
+  bool _basketReadyIconEnabledRemoteConfig = false;
+  bool get basketReadyIconEnabledRemoteConfig => _basketReadyIconEnabledRemoteConfig;
+  set basketReadyIconEnabledRemoteConfig(bool value) {
+    _basketReadyIconEnabledRemoteConfig = value;
+    notifyListeners();
+  }
+
   bool _prometheusUploadEnabledRemoteConfig = true;
   bool get prometheusUploadEnabledRemoteConfig => _prometheusUploadEnabledRemoteConfig;
   set prometheusUploadEnabledRemoteConfig(bool value) {
     _prometheusUploadEnabledRemoteConfig = value;
+    notifyListeners();
+  }
+
+  bool _travelReportEnabledRemoteConfig = false;
+  bool get travelReportEnabledRemoteConfig => _travelReportEnabledRemoteConfig;
+  set travelReportEnabledRemoteConfig(bool value) {
+    _travelReportEnabledRemoteConfig = value;
     notifyListeners();
   }
 
@@ -1376,11 +1444,19 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  String _foreignStocksDataProvider = "yata";
+  String _foreignStocksDataProvider = "prometheus";
   String get foreignStocksDataProvider => _foreignStocksDataProvider;
-  set foreignStocksDataProvider(String provider) {
-    _foreignStocksDataProvider = provider;
-    Prefs().setForeignStocksDataProvider(provider);
+
+  bool _foreignStocksFilePicked = false;
+  bool get foreignStocksFilePicked => _foreignStocksFilePicked;
+  bool _foreignStocksFileDefaultDone = false;
+
+  // Picking Torn PDA keeps the backup order
+  set foreignStocksSource(StockSource source) {
+    _foreignStocksFilePicked = source == StockSource.tornPda;
+    Prefs().setForeignStocksFilePicked(_foreignStocksFilePicked);
+    if (source != StockSource.tornPda) _foreignStocksDataProvider = source.name;
+    Prefs().setForeignStocksDataProvider(_foreignStocksDataProvider);
     notifyListeners();
   }
 
@@ -2013,6 +2089,8 @@ class SettingsProvider extends ChangeNotifier {
     _preventBasketKeyboard = await Prefs().getPreventBasketKeyboard();
     _cityShopsBuyMaxEnabled = await Prefs().getCityShopsBuyMaxEnabled();
     _foreignStocksBuyMaxEnabled = await Prefs().getForeignStocksBuyMaxEnabled();
+    _foreignStocksHighlightBasket = await Prefs().getForeignStocksHighlightBasket();
+    _newItemAlerts = await Prefs().getRestocksNewItemAlerts();
     _removeTravelQuickReturnButton = await Prefs().getRemoveTravelQuickReturnButton();
 
     _extraPlayerInformation = await Prefs().getExtraPlayerInformation();
@@ -2143,6 +2221,8 @@ class SettingsProvider extends ChangeNotifier {
     _travelTimeReduction = await Prefs().getTravelTimeReduction();
 
     _foreignStocksDataProvider = await Prefs().getForeignStocksDataProvider();
+    _foreignStocksFilePicked = await Prefs().getForeignStocksFilePicked();
+    _foreignStocksFileDefaultDone = await Prefs().getForeignStocksFileDefaultDone();
 
     _targetSkippingAll = await Prefs().getTargetSkippingAll();
     _targetSkippingFirst = await Prefs().getTargetSkippingFirst();

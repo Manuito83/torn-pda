@@ -2,10 +2,10 @@ import { randomBytes } from "crypto";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
-import { Author, requireAuthor } from "../feedback_author";
-import { withSlots } from "../feedback";
-import { takeRateLimitSlot } from "../rate_limit";
-import { aDayInMilliseconds } from "../time";
+import { Author, requireAuthor } from "../feedback/author";
+import { withSlots } from "../feedback/feedback";
+import { takeRateLimitSlot } from "../shared/rate_limit";
+import { aDayInMilliseconds } from "../shared/helpers";
 import { readTake, takeRejection, answerRejection } from "./take";
 import { CHECKER_DIR, CheckerFiles, Checked, cachedChecker, runChecker } from "./checker";
 import {

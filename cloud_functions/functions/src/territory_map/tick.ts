@@ -4,7 +4,7 @@ import * as admin from "firebase-admin";
 import { buildAlerts } from "./alerts";
 import { Sender, buildFcmMessages, sendAll } from "./fcm";
 import { Upload, closeDays, planUploads, publishTerritories, sampleUploads } from "./publish";
-import { R2Client, R2Config, R2Files } from "./r2";
+import { R2Files, r2Client } from "../shared/r2";
 import { TICK, readSources, run } from "./sources";
 import { Store, firestoreStore } from "./store";
 import { TornClient } from "./torn";
@@ -132,17 +132,6 @@ export async function runTick(deps: TickDeps): Promise<void> {
     `(${sent} sent), ${uploads.length} uploads${quiet ? ", quiet" : ""}, ${seconds} s`);
 }
 
-function r2Client(config: Partial<R2Config>): R2Client | null {
-  const fields: Array<keyof R2Config> = ["r2AccountId", "r2AccessKeyId", "r2SecretAccessKey", "r2Bucket",
-    "publicBaseUrl", "mapHeader"];
-  const missing = fields.filter((f) => !config[f]);
-  if (missing.length) {
-    logger.error(`territoryMapTick: key/territory_map_key.js lacks ${missing.join(", ")}, nothing is published`);
-    return null;
-  }
-  return new R2Client(config as R2Config);
-}
-
 function loadKeys() {
   try {
     return { torn: require("../../key/torn_key.js"), map: require("../../key/territory_map_key.js") };
@@ -170,7 +159,7 @@ export const territoryMapTick = onSchedule(
     await runTick({
       store: firestoreStore(admin.firestore()),
       makeTorn: (state, now, deadlineMs) => new TornClient(tornKey, tornParam ?? "", state, now, deadlineMs),
-      r2: r2Client(keys.map),
+      r2: r2Client(keys.map, "territoryMapTick"),
       send: (messages) => admin.messaging().sendEach(messages),
       clockMs: Date.now,
     });

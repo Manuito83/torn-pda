@@ -149,7 +149,12 @@ class _FlightsSheetState extends State<FlightsSheet> {
         builder: (context, _) => LayoutBuilder(
           builder: (context, box) {
             final globe = FlightsGlobe(
-              flights: widget.flights,
+              land: widget.flights.land,
+              flights: widget.flights.flights ?? const FactionFlights(),
+              selected: widget.flights.selected,
+              place: widget.flights.place,
+              focusRequest: widget.flights.focusRequest,
+              placeFocus: widget.flights.placeFocus,
               flat: flat,
               now: _now,
               running: _running,

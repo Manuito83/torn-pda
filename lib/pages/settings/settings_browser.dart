@@ -2144,6 +2144,29 @@ class SettingsBrowserPageState extends State<SettingsBrowserPage> {
           ),
         ),
       ),
+      SearchableRow(
+        label: "Highlight basket in foreign shops",
+        searchText: _searchText,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Flexible(child: Text("Highlight basket in foreign shops")),
+              Switch(
+                value: _settingsProvider.foreignStocksHighlightBasket,
+                onChanged: (value) {
+                  setState(() {
+                    _settingsProvider.foreignStocksHighlightBasket = value;
+                  });
+                },
+                activeTrackColor: Colors.lightGreenAccent,
+                activeThumbColor: Colors.green,
+              ),
+            ],
+          ),
+        ),
+      ),
     ];
     return buildSectionWithRows(title: 'SHOPS', rows: rows, searchText: _searchText);
   }

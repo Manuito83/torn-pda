@@ -1,4 +1,4 @@
-import { median } from "./median";
+import { median } from "../shared/helpers";
 
 export interface StockEvents {
   lastEmpty: number;

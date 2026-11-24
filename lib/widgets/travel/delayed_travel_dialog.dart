@@ -18,21 +18,44 @@ import 'package:torn_pda/utils/notification.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/utils/time_formatter.dart';
 
+typedef DepartureAlertIds = ({int notification, int inAppAlarm, String alarmKit});
+
+Future<void> showDelayedTravelDialog(BuildContext context, DelayedTravelDialog dialog) {
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (BuildContext context) {
+      return AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        elevation: 0.0,
+        backgroundColor: Colors.transparent,
+        content: dialog,
+      );
+    },
+  );
+}
+
 class DelayedTravelDialog extends StatefulWidget {
   final DateTime boardingTime;
   final String? country;
-  final String stockCodeName;
-  final String? stockName;
-  final int? itemId;
-  final int countryId;
+  final String title;
+  final String body;
+  final String? alarmLabel;
+  final String? hint;
+  final DepartureAlertIds ids;
+  final String payload;
+  final int latestDelay;
 
   const DelayedTravelDialog({
     required this.boardingTime,
     required this.country,
-    required this.stockCodeName,
-    required this.stockName,
-    required this.itemId,
-    required this.countryId,
+    required this.title,
+    required this.body,
+    required this.alarmLabel,
+    required this.hint,
+    required this.ids,
+    required this.payload,
+    this.latestDelay = 30,
   });
 
   @override
@@ -52,11 +75,11 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
   bool _alarmSound = true;
   bool _alarmVibration = true;
 
-  String get _alarmKitId => 'delayed_travel_${widget.countryId}_${widget.itemId}';
+  String get _alarmKitId => widget.ids.alarmKit;
 
-  int get _notificationId => int.parse("211${widget.countryId}${widget.itemId}");
+  int get _notificationId => widget.ids.notification;
 
-  int get _inAppAlarmId => int.parse("212${widget.countryId}${widget.itemId}");
+  int get _inAppAlarmId => widget.ids.inAppAlarm;
 
   DateTime get _targetTime => widget.boardingTime.add(Duration(minutes: _delayMinutes!));
 
@@ -98,11 +121,11 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
                           _timeDropdown(),
                         ],
                       ),
-                      Text(
-                        'Be aware that the restock time calculation might not be exact. You can '
-                        'shift your notification earlier or later here',
-                        style: TextStyle(color: Colors.grey[600], fontSize: 11, fontStyle: FontStyle.italic),
-                      ),
+                      if (widget.hint case final hint?)
+                        Text(
+                          hint,
+                          style: TextStyle(color: Colors.grey[600], fontSize: 11, fontStyle: FontStyle.italic),
+                        ),
                       if (Platform.isAndroid && !_systemClockSupportsTarget)
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
@@ -133,6 +156,7 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
                                   contentPadding: const EdgeInsets.all(10),
                                 );
                               } else {
+                                if (_closedIfTargetPassed()) return;
                                 _scheduleNotification();
                                 Navigator.of(context).pop();
                                 BotToast.showText(
@@ -163,6 +187,7 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
                                     contentPadding: const EdgeInsets.all(10),
                                   );
                                 } else {
+                                  if (_closedIfTargetPassed()) return;
                                   await _scheduleAlarmIOS();
                                   BotToast.showText(
                                     text: 'Boarding call alarm set for ${_timeFormatter(_targetTime)}',
@@ -180,6 +205,7 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
                               label: Icon(Icons.notifications_none, color: _inAppAlarmActive ? Colors.green : null),
                               onPressed: () async {
                                 if (_systemClockSupportsTarget) {
+                                  if (_closedIfTargetPassed()) return;
                                   // The delay dropdown can move the target back under 24h after scheduling
                                   if (_inAppAlarmActive) await _cancelInAppAlarm();
                                   _setAlarm();
@@ -205,6 +231,7 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
                                   return;
                                 }
 
+                                if (_closedIfTargetPassed()) return;
                                 await _scheduleInAppAlarm();
                                 BotToast.showText(
                                   text:
@@ -226,6 +253,7 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
                                   _showSystemClockLimitToast();
                                   return;
                                 }
+                                if (_closedIfTargetPassed()) return;
                                 _setTimer();
                                 BotToast.showText(
                                   text: 'Boarding call timer set for ${_timeFormatter(_targetTime)}',
@@ -292,9 +320,10 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
 
   List<int> _validDelayOptions() {
     final cutoff = DateTime.now().add(const Duration(minutes: 5));
-    final valid = _allDelayOptions.where((v) => widget.boardingTime.add(Duration(minutes: v)).isAfter(cutoff)).toList();
+    final allowed = _allDelayOptions.where((v) => v <= widget.latestDelay).toList();
+    final valid = allowed.where((v) => widget.boardingTime.add(Duration(minutes: v)).isAfter(cutoff)).toList();
     // Fallback to the largest delay if everything is too close
-    return valid.isEmpty ? [_allDelayOptions.last] : valid;
+    return valid.isEmpty ? [allowed.last] : valid;
   }
 
   DropdownButton _timeDropdown() {
@@ -327,8 +356,8 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
     const String channelTitle = 'Manual flight departure';
     const String channelSubtitle = 'Manual flight departure';
     const String channelDescription = 'Manual notifications for delayed flight departure';
-    String notificationTitle = "Your flight to ${widget.country} is ready for boarding!";
-    String notificationSubtitle = "Remember to bring your ${widget.stockName} import papers!";
+    String notificationTitle = widget.title;
+    String notificationSubtitle = widget.body;
     final int notificationId = _notificationId;
 
     if (_settingsProvider.discreetAt(_targetTime)) {
@@ -369,7 +398,7 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
       //tz.TZDateTime.now(tz.local).add(const Duration(seconds: 5)), // DEBUG
       tz.TZDateTime.from(_targetTime, tz.local),
       platformChannelSpecifics,
-      payload: '211',
+      payload: widget.payload,
       androidScheduleMode: exactAlarmsPermissionAndroid
           ? AndroidScheduleMode
                 .exactAllowWhileIdle // Deliver at exact time (needs permission)
@@ -379,8 +408,8 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
 
   // Used when the target is beyond what the system clock can hold
   Future<void> _scheduleInAppAlarm() async {
-    String notificationTitle = "Your flight to ${widget.country} is ready for boarding!";
-    String notificationSubtitle = "Remember to bring your ${widget.stockName} import papers!";
+    String notificationTitle = widget.title;
+    String notificationSubtitle = widget.body;
 
     if (_settingsProvider.discreetAt(_targetTime)) {
       notificationTitle = "Scheduled";
@@ -396,7 +425,7 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
       title: notificationTitle,
       body: notificationSubtitle,
       targetTime: _targetTime,
-      payload: '211',
+      payload: widget.payload,
       sound: 'aircraft_seatbelt',
       playSound: _alarmSound,
       vibrate: _alarmVibration,
@@ -433,12 +462,12 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
 
     await AlarmKitServiceIos.setAlarmWithMetadata(
       targetTime: targetTime,
-      label: _settingsProvider.discreetAt(targetTime) ? 'Fl' : widget.stockName,
+      label: _settingsProvider.discreetAt(targetTime) ? 'Fl' : widget.alarmLabel,
       id: _alarmKitId,
       context: 'Boarding alarm',
-      details: '${widget.country}: ${widget.stockName}',
+      details: '${widget.country}: ${widget.alarmLabel}',
       // Use same payload as notification taps so Drawer handler matches
-      payload: '211',
+      payload: widget.payload,
       timeMillis: targetTime.millisecondsSinceEpoch,
     );
     await _refreshAlarmKitState();
@@ -498,7 +527,7 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
     final alarmTime = _targetTime;
     final hour = alarmTime.hour;
     final minute = alarmTime.minute;
-    final message = _settingsProvider.discreetAt(alarmTime) ? "Fl" : 'Flight Boarding - ${widget.stockName}';
+    final message = _settingsProvider.discreetAt(alarmTime) ? "Fl" : 'Flight Boarding - ${widget.alarmLabel}';
 
     final AndroidIntent intent = AndroidIntent(
       action: 'android.intent.action.SET_ALARM',
@@ -516,7 +545,7 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
 
   void _setTimer() {
     final totalSeconds = _targetTime.difference(DateTime.now()).inSeconds;
-    final message = _settingsProvider.discreetAt(_targetTime) ? "Fl" : 'Flight Boarding - ${widget.stockName}';
+    final message = _settingsProvider.discreetAt(_targetTime) ? "Fl" : 'Flight Boarding - ${widget.alarmLabel}';
 
     final AndroidIntent intent = AndroidIntent(
       action: 'android.intent.action.SET_TIMER',
@@ -527,6 +556,19 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
       },
     );
     intent.launch();
+  }
+
+  bool _closedIfTargetPassed() {
+    if (_targetTime.isAfter(DateTime.now())) return false;
+    Navigator.of(context).pop();
+    BotToast.showText(
+      text: 'That time has already passed!',
+      textStyle: const TextStyle(fontSize: 14, color: Colors.white),
+      contentColor: Colors.orange[700]!,
+      duration: const Duration(seconds: 5),
+      contentPadding: const EdgeInsets.all(10),
+    );
+    return true;
   }
 
   void _showSystemClockLimitToast() {

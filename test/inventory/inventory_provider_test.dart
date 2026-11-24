@@ -274,6 +274,26 @@ void main() {
       expect(provider.quantity(197, "Drug"), 6);
     });
 
+    test('amounts by id add rows', () async {
+      final api = _FakeApi(
+        {
+          "Flower": InventoryV2Category(
+            items: [_item(id: 260, amount: 2), _item(id: 260, amount: 1), _item(id: 264)],
+            timestamp: _nowSeconds,
+          ),
+        },
+        display: [_displayItem(id: 260, quantity: 4), _displayItem(id: 260, quantity: 1)],
+      );
+      final provider = _newProvider(fetcher: api.fetch);
+
+      expect(provider.amountsById("Flower"), isNull);
+      await provider.ensureFresh({"Flower"});
+
+      final amounts = provider.amountsById("Flower")!;
+      expect(amounts.inventory, {260: 3, 264: 1});
+      expect(amounts.display, {260: 5});
+    });
+
     test('is asked on the first call of a batch and not on the following ones', () async {
       final categories = {"Medical", "Drug", "Candy", "Alcohol", "Flower"};
       final api = _FakeApi({

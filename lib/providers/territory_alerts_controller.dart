@@ -1,16 +1,13 @@
 import 'dart:developer';
-import 'dart:io';
 
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_pda/models/territory_map/alert_subscriptions.dart';
 import 'package:torn_pda/models/territory_map/alert_topics.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
+import 'package:torn_pda/utils/topic_subscriptions.dart';
 import 'package:torn_pda/utils/user_helper.dart';
-
-const _callTimeout = Duration(seconds: 20);
 
 class TerritoryAlertsController extends ChangeNotifier {
   final _prefs = Prefs();
@@ -22,7 +19,7 @@ class TerritoryAlertsController extends ChangeNotifier {
   int _faction = -1;
   Future<void>? _loading;
   AlertTap? _tap;
-  Future<void> _queue = Future.value();
+  final _topics = TopicSubscriptions('Territory alerts');
 
   Future<void> ready() => _loading ??= _load();
 
@@ -43,7 +40,7 @@ class TerritoryAlertsController extends ChangeNotifier {
     await ready();
     if (!UserHelper.isApiKeyValid) return;
     _followFaction();
-    await (enabled ? _subscribe(topics) : _unsubscribe(topics));
+    await (enabled ? _topics.subscribe(topics) : _topics.unsubscribe(topics));
     log('Territory alerts: ${enabled ? 'subscribed to' : 'unsubscribed from'} ${topics.length} topics');
   }
 
@@ -69,7 +66,7 @@ class TerritoryAlertsController extends ChangeNotifier {
   Future<void> _followFaction() {
     final from = _faction;
     final faction = UserHelper.factionId;
-    if (from < 0 || from == faction) return _queue;
+    if (from < 0 || from == faction) return _topics.queue;
     _faction = faction;
     _prefs.setTerritoryMapAlertFaction(faction);
     return _changeTopics(moveFactionTopics(topics, from, faction));
@@ -90,7 +87,7 @@ class TerritoryAlertsController extends ChangeNotifier {
     enabled = on;
     _prefs.setTerritoryMapAlerts(on);
     _setTopics(list);
-    return on ? _subscribe(list) : _unsubscribe(list);
+    return on ? _topics.subscribe(list) : _topics.unsubscribe(list);
   }
 
   // Adding a watch turns alerts on
@@ -99,7 +96,7 @@ class TerritoryAlertsController extends ChangeNotifier {
     final topic = target.topic(kind);
     final add = !topics.contains(topic);
     if (add && !enabled) _setEnabled(true);
-    if (add == topics.contains(topic)) return _queue;
+    if (add == topics.contains(topic)) return _topics.queue;
     await _changeTopics(add ? [...topics, topic] : [...topics.where((t) => t != topic)]);
   }
 
@@ -136,28 +133,9 @@ class TerritoryAlertsController extends ChangeNotifier {
   Future<void> _changeTopics(List<String> list) {
     final old = topics;
     _setTopics(list);
-    if (!enabled) return _queue;
-    _unsubscribe(old.where((t) => !list.contains(t)));
-    return _subscribe(list.where((t) => !old.contains(t)));
-  }
-
-  Future<void> _subscribe(Iterable<String> list) => _each(list, FirebaseMessaging.instance.subscribeToTopic);
-
-  Future<void> _unsubscribe(Iterable<String> list) => _each(list, FirebaseMessaging.instance.unsubscribeFromTopic);
-
-  // One queue, so calls land in order
-  Future<void> _each(Iterable<String> list, Future<void> Function(String) call) {
-    final pending = list.toList();
-    return _queue = _queue.then((_) async {
-      if (Platform.isWindows) return;
-      for (final topic in pending) {
-        try {
-          await call(topic).timeout(_callTimeout);
-        } catch (e) {
-          log('Territory alerts: $topic failed: $e');
-        }
-      }
-    });
+    if (!enabled) return _topics.queue;
+    _topics.unsubscribe(old.where((t) => !list.contains(t)));
+    return _topics.subscribe(list.where((t) => !old.contains(t)));
   }
 }
 

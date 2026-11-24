@@ -1,0 +1,15 @@
+substitutions:
+  _IMAGE: us-east4-docker.pkg.dev/torn-pda-manuito/sweeper/sweeper
+  _TAG: manual
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "sweeper/Dockerfile", "-t", "${_IMAGE}:${_TAG}", "-t", "${_IMAGE}:latest", "."]
+  # Fail if key/ is not empty
+  - name: ${_IMAGE}:${_TAG}
+    entrypoint: sh
+    args: ["-c", "test -z \"$$(ls -A /app/key)\" && echo 'key/ is empty'"]
+images:
+  - ${_IMAGE}:${_TAG}
+  - ${_IMAGE}:latest
+options:
+  logging: CLOUD_LOGGING_ONLY

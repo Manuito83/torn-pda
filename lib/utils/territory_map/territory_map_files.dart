@@ -3,9 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
-import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
-import 'package:torn_pda/config/territory_map_config.dart';
 import 'package:torn_pda/models/territory_map/city_ground.dart';
 import 'package:torn_pda/models/territory_map/map_changes.dart';
 import 'package:torn_pda/models/territory_map/map_history.dart';
@@ -14,8 +12,7 @@ import 'package:torn_pda/models/territory_map/surroundings.dart';
 import 'package:torn_pda/models/territory_map/surroundings_relief.dart';
 import 'package:torn_pda/models/territory_map/territory_file.dart';
 import 'package:torn_pda/models/territory_map/war_file.dart';
-
-const _devBaseUrl = String.fromEnvironment('TERRITORY_MAP_BASE_URL');
+import 'package:torn_pda/utils/remote_files.dart';
 
 const bundledTerritoriesVersion = 1;
 const stateFileName = 'state.json.gz';
@@ -24,7 +21,6 @@ const _bundledTerritories = 'assets/territory_map/territories-v$bundledTerritori
 const _bundledGround = 'assets/territory_map/neutral-v1.json.bin';
 const _bundledSurroundings = 'assets/territory_map/surroundings-v1.json.bin';
 const _bundledRelief = 'assets/territory_map/surroundings-height-v1.bin';
-const _timeout = Duration(seconds: 10);
 
 String territoriesFileName(int version) => 'territories-v$version.json.gz';
 
@@ -45,20 +41,9 @@ DayChanges _changesFromGzip(Uint8List bytes) => parseDayChanges(utf8.decode(gzip
 MapHistory _historyFromGzip(Uint8List bytes) => parseHistory(utf8.decode(gzip.decode(bytes)));
 
 class TerritoryMapFiles {
-  // No header: sample folder only
-  TerritoryMapFiles()
-    : baseUrl = _devBaseUrl.isNotEmpty
-          ? _devBaseUrl
-          : territoryMapHeader.isEmpty
-          ? '$territoryMapUrl/sample'
-          : territoryMapUrl,
-      sample = _devBaseUrl.isEmpty && territoryMapHeader.isEmpty;
+  final _files = RemoteFiles();
 
-  final String baseUrl;
-  final bool sample;
-  late final _headers = {
-    if (territoryMapHeader.isNotEmpty && '$baseUrl/'.startsWith('$territoryMapUrl/')) 'x-pda-map': territoryMapHeader,
-  };
+  bool get sample => _files.sample;
 
   Future<Directory> _folder() async {
     final folder = Directory(
@@ -124,17 +109,14 @@ class TerritoryMapFiles {
     }
   }
 
-  Future<http.Response> _get(String path, {String etag = ''}) => http
-      .get(Uri.parse('$baseUrl/$path'), headers: {..._headers, if (etag.isNotEmpty) 'If-None-Match': etag})
-      .timeout(_timeout);
-
   // Null bytes means 304
   Future<({Uint8List? bytes, String etag})> fetchState(String etag) async {
-    final response = await _get(stateFileName, etag: etag);
-    if (response.statusCode == 304) return (bytes: null, etag: etag);
-    if (response.statusCode == 404) throw const HttpException('none published yet');
-    if (response.statusCode != 200) throw HttpException('download failed (${response.statusCode})');
-    return (bytes: response.bodyBytes, etag: response.headers['etag'] ?? '');
+    try {
+      return await _files.download(stateFileName, etag: etag);
+    } on HttpStatusException catch (e) {
+      if (e.status == 404) throw const HttpException('none published yet');
+      rethrow;
+    }
   }
 
   // Null when not published yet
@@ -143,7 +125,7 @@ class TerritoryMapFiles {
     String etag,
     String what,
   ) async {
-    final response = await _get(path, etag: etag);
+    final response = await _files.get(path, etag: etag);
     if (response.statusCode == 404) return null;
     if (response.statusCode == 304) return (bytes: null, etag: etag, immutable: false);
     if (response.statusCode != 200) throw HttpException('$what download failed (${response.statusCode})');
@@ -161,7 +143,7 @@ class TerritoryMapFiles {
       _fetchPublished('history/$year.json.gz', etag, 'history');
 
   Future<Uint8List> fetchTerritories(int version) async {
-    final response = await _get(territoriesFileName(version));
+    final response = await _files.get(territoriesFileName(version));
     if (response.statusCode != 200) throw HttpException('shapes download failed (${response.statusCode})');
     return response.bodyBytes;
   }
