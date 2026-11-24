@@ -16,6 +16,7 @@ import { keyed, login, pinSecrets, readPass, removePin, resetPin, setPin, tokenS
 import { Slot, castVote, createFeedback, stateOf, withSlots } from "./feedback";
 import { Author, asModerator, givenPlayer, isOwner, moderatorName, requireOwner } from "./author";
 import { deny, invalid } from "./input";
+import { TORN_EXTRA_SECRETS } from "../shared/keys";
 
 const KEYS = [["web", defineSecret("FEEDBACK_API_KEY_WEB")], ["bot", defineSecret("FEEDBACK_API_KEY_BOT")]] as const;
 const WRITES_PER_CLIENT = 3000;
@@ -220,7 +221,7 @@ async function run(caller: Caller, action: unknown, data: any) {
 
 // For the Discord bot and the web
 export const api = onRequest({ region: "us-east4", timeoutSeconds: 60, maxInstances: 2,
-  secrets: [...KEYS.map(([, secret]) => secret), tokenSecret, ...pinSecrets] }, async (request, response) => {
+  secrets: [...KEYS.map(([, secret]) => secret), tokenSecret, ...pinSecrets, ...TORN_EXTRA_SECRETS] }, async (request, response) => {
   const client = clientOf(request.get("X-Feedback-Key"));
   if (client === undefined) {
     response.status(401).end();

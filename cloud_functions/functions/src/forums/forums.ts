@@ -4,13 +4,15 @@ import * as admin from "firebase-admin";
 import { getUsersForums } from "../shared/torn_api";
 import { sendNotificationToUser } from "../alerts/notification";
 import { ForumsApiResponse } from "./types";
+import { TORN_EXTRA_SECRETS } from "../shared/keys";
 
 export const sendForumsSubscription = onSchedule({
   schedule: "0,15,30,45 * * * *",
   timeZone: "Etc/UTC",
   region: "us-east4",
   memory: "512MiB",
-  timeoutSeconds: 120
+  timeoutSeconds: 120,
+  secrets: TORN_EXTRA_SECRETS,
 }, async () => {
   try {
     // Get the list of subscribers

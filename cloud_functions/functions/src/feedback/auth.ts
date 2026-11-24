@@ -19,7 +19,7 @@ const MAX_FAILURES = 5;
 const TORN_TIMEOUT_MS = 8000;
 const TORN_KEY = /^[A-Za-z0-9]{16}$/;
 const PIN = /^\d{6,12}$/;
-const PIN_OPTIONS = { ...OPTIONS, secrets: pinSecrets };
+const PIN_OPTIONS = { ...OPTIONS, secrets: [...OPTIONS.secrets, ...pinSecrets] };
 
 export interface Pass {
   p: number;

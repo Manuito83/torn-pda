@@ -2,7 +2,10 @@ import { ForumsApiResponse } from '../forums/types';
 
 export const INVALID_KEY_ERRORS = [2, 10, 13, 16, 18];
 
-export function tornUrl(url: string, param: string = require('../../key/torn_key.js').tornParam ?? ""): string {
+// File fallback until alerts declare the secret
+const defaultExtra = (): string => process.env.TORN_API_EXTRA || (require('../../key/torn_key.js').tornParam ?? "");
+
+export function tornUrl(url: string, param: string = defaultExtra()): string {
   if (!param) return url;
   return `${url}${url.includes("?") ? "&" : "?"}${param}`;
 }

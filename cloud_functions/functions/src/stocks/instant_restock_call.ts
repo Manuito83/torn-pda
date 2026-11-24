@@ -7,12 +7,12 @@ import { secretMatches } from "../shared/helpers";
 import { countsLine, mayAct, passEffects } from "../alerts/effects";
 import { sendAll } from "../territory_map/fcm";
 import { getTornItem } from "../shared/torn_api";
+import { TORN_EXTRA_SECRETS, TORN_SECRETS, tornKey } from "../shared/keys";
 import { stockCountryName } from "./foreign_stocks";
 import {
   InstantRestock, StockEvent, instantRestockAlert, instantRestocks, newItemMessage, readStockEvents,
 } from "./instant_restock";
 
-const privateKey = require("../../key/torn_key");
 const notifySecret = defineSecret("STOCKS_NOTIFY_SECRET");
 // Under the Worker's 5 s
 const ITEM_TIMEOUT_MS = 3000;
@@ -76,7 +76,7 @@ function claimNewItem(key: string, nowMs: number): Promise<boolean> {
 
 async function itemName(id: number): Promise<string | null> {
   try {
-    const json: any = await getTornItem(id, privateKey.tornKey, ITEM_TIMEOUT_MS);
+    const json: any = await getTornItem(id, tornKey(), ITEM_TIMEOUT_MS);
     const name = json?.items?.find((item: any) => item?.id === id)?.name;
     return typeof name === "string" && name !== "" ? name : null;
   } catch {
@@ -113,7 +113,7 @@ export const restockNotify = onRequest(
     region: "us-east4",
     memory: "512MiB",
     timeoutSeconds: 60,
-    secrets: [notifySecret],
+    secrets: [notifySecret, ...TORN_SECRETS, ...TORN_EXTRA_SECRETS],
   },
   async (request, response) => {
     if (request.method !== "POST") {

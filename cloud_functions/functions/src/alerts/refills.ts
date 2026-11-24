@@ -4,6 +4,7 @@ import * as admin from "firebase-admin";
 import { getUsersRefills } from "../shared/torn_api";
 import { sendNotificationToUser } from "./notification";
 import { isDiscreetNow } from "../shared/helpers";
+import { TORN_EXTRA_SECRETS } from "../shared/keys";
 
 export const sendRefillNotifications = onSchedule(
   {
@@ -12,6 +13,7 @@ export const sendRefillNotifications = onSchedule(
     region: "us-east4",
     memory: "512MiB",
     timeoutSeconds: 120,
+    secrets: TORN_EXTRA_SECRETS,
   },
   async () => {
     const promises: Promise<any>[] = [];

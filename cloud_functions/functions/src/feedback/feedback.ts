@@ -8,8 +8,9 @@ import { touchUser } from "./users";
 import { Author, actsAsModerator, asModerator, findAuthor, isModerator, requireAuthor } from "./author";
 import { cleanText, docId, invalid, notFound } from "./input";
 import { pinRef } from "./pin_hash";
+import { TORN_EXTRA_SECRETS } from "../shared/keys";
 
-export const OPTIONS = { region: "us-east4", timeoutSeconds: 60 };
+export const OPTIONS = { region: "us-east4", timeoutSeconds: 60, secrets: TORN_EXTRA_SECRETS };
 export const MAX_IDS_PER_CALL = 50;
 const VISIBLE_CHAR = /[\p{L}\p{N}]/u;
 const DISCORD_URL = /^https:\/\/(ptb\.|canary\.)?discord(app)?\.com\/channels\/\d{1,20}\/\d{1,20}(\/\d{1,20})?$/;

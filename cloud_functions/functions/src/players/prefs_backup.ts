@@ -1,6 +1,7 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions/v2";
 import { checkUserIdKey } from "../shared/torn_api";
+import { TORN_EXTRA_SECRETS } from "../shared/keys";
 import { takeRateLimitSlot, returnRateLimitSlot } from "../shared/rate_limit";
 import admin from "firebase-admin";
 
@@ -109,7 +110,8 @@ class ImportGetInput {
 export const saveUserPrefs = onCall({
     region: 'us-east4',
     memory: "512MiB",
-    timeoutSeconds: 540
+    timeoutSeconds: 540,
+    secrets: TORN_EXTRA_SECRETS,
 }, async (request) => {
     try {
 
@@ -220,7 +222,8 @@ export const saveUserPrefs = onCall({
 export const getUserPrefs = onCall({
     region: 'us-east4',
     memory: "512MiB",
-    timeoutSeconds: 540
+    timeoutSeconds: 540,
+    secrets: TORN_EXTRA_SECRETS,
 }, async (request) => {
     try {
 
@@ -316,7 +319,8 @@ export const getUserPrefs = onCall({
 export const deleteUserPrefs = onCall({
     region: 'us-east4',
     memory: "512MiB",
-    timeoutSeconds: 540
+    timeoutSeconds: 540,
+    secrets: TORN_EXTRA_SECRETS,
 }, async (request) => {
     try {
 
@@ -384,7 +388,8 @@ export const deleteUserPrefs = onCall({
 export const setOwnSharePrefs = onCall({
     region: 'us-east4',
     memory: "512MiB",
-    timeoutSeconds: 540
+    timeoutSeconds: 540,
+    secrets: TORN_EXTRA_SECRETS,
 }, async (request) => {
     try {
 

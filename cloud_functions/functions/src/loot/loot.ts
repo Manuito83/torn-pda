@@ -4,7 +4,7 @@ import * as admin from "firebase-admin";
 import { sendNotificationToUser } from "../alerts/notification";
 import { isDiscreetNow } from "../shared/helpers";
 import { tornUrl } from "../shared/torn_api";
-const privateKey = require("../../key/torn_key");
+import { TORN_EXTRA_SECRETS, TORN_SECRETS, tornKey } from "../shared/keys";
 
 const LOOT_DEFAULT_AHEAD = 360; // default before v3.10.1 (6 minutes)
 const LOOT_BUCKETS = [180, 360, 600];
@@ -21,6 +21,7 @@ export const updateNpcs = onSchedule(
         region: "us-east4",
         memory: "512MiB",
         timeoutSeconds: 120,
+        secrets: [...TORN_SECRETS, ...TORN_EXTRA_SECRETS],
     },
     async () => {
         const promises: Promise<any>[] = [];
@@ -42,7 +43,7 @@ export const updateNpcs = onSchedule(
             });
 
             for (const id of activeNpcs) {
-                const npcApi = await getNpcHospital(id, privateKey.tornKey);
+                const npcApi = await getNpcHospital(id, tornKey());
                 if (npcApi.status.state === "Hospital") {
                     const newHospital: any = npcApi.status.until;
                     promises.push(
@@ -65,6 +66,7 @@ export const lootAlerts = onSchedule(
         region: "us-east4",
         memory: "512MiB",
         timeoutSeconds: 120,
+        secrets: [...TORN_SECRETS, ...TORN_EXTRA_SECRETS],
     },
     async () => {
         const promises: Promise<any>[] = [];
@@ -135,7 +137,7 @@ export const lootAlerts = onSchedule(
                     }
 
                     // Fetch NPC details once per NPC
-                    const npcApi = await getNpcHospital(npcId, privateKey.tornKey);
+                    const npcApi = await getNpcHospital(npcId, tornKey());
                     const npcName = npcApi.name;
 
                     for (const pending of pendingByLevel) {

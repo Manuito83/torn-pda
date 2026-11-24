@@ -16,6 +16,7 @@ import {
   setFlightSharing,
 } from "./flights";
 import { tornUrl } from "../shared/torn_api";
+import { TORN_EXTRA_SECRETS } from "../shared/keys";
 
 const TORN_TIMEOUT_MS = 10_000;
 const RTDB_WAIT_MS = 3_000;
@@ -200,7 +201,7 @@ const shareDeps: ShareDeps = {
 };
 
 export const setShareFlights = onCall(
-  { region: "us-east4", memory: "256MiB", timeoutSeconds: 30, maxInstances: 5 },
+  { region: "us-east4", memory: "256MiB", timeoutSeconds: 30, maxInstances: 5, secrets: TORN_EXTRA_SECRETS },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first");
     const share = request.data?.share;
@@ -220,7 +221,7 @@ export const getShareFlights = onCall(
 );
 
 export const getFactionFlights = onCall(
-  { region: "us-east4", memory: "256MiB", timeoutSeconds: 60, maxInstances: 5 },
+  { region: "us-east4", memory: "256MiB", timeoutSeconds: 60, maxInstances: 5, secrets: TORN_EXTRA_SECRETS },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first");
     const answer = await buildFactionFlights(request.auth.uid, request.data?.apiToken, liveDeps);

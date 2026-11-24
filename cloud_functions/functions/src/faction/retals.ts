@@ -6,6 +6,7 @@ import { sendNotificationToUser } from "../alerts/notification";
 import { isDiscreetNow } from "../shared/helpers";
 import { RECIPIENT_FACTION_FIELD } from "../players/verified_players";
 import { getFactionSelections, INVALID_KEY_ERRORS, isApiKey } from "../shared/torn_api";
+import { TORN_EXTRA_SECRETS } from "../shared/keys";
 import { createHash } from "crypto";
 
 const maxKeysPerCycle = 5;
@@ -18,6 +19,7 @@ export const evaluateRetals = onSchedule(
         region: "us-east4",
         memory: "512MiB",
         timeoutSeconds: 120,
+        secrets: TORN_EXTRA_SECRETS,
     },
     async () => {
         const promisesGlobal: Promise<any>[] = [];

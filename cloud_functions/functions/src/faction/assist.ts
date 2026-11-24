@@ -4,6 +4,7 @@ import * as admin from "firebase-admin";
 import { sendNotificationToUser } from "../alerts/notification";
 import { anHourInMilliseconds, isDiscreetNow } from "../shared/helpers";
 import { getUserSelections, INVALID_KEY_ERRORS, isApiKey } from "../shared/torn_api";
+import { TORN_EXTRA_SECRETS } from "../shared/keys";
 import { takeRateLimitSlot } from "../shared/rate_limit";
 import { MAX_RECHECK_MS, RECIPIENT_FACTION_FIELD } from "../players/verified_players";
 
@@ -98,7 +99,8 @@ async function findRequester(uid: string, player: any): Promise<Requester | numb
 export const sendAssistMessage = onCall({
     region: 'us-east4',
     memory: "512MiB",
-    timeoutSeconds: 540
+    timeoutSeconds: 540,
+    secrets: TORN_EXTRA_SECRETS,
 }, async (request) => {
 
     if (!request.auth) {

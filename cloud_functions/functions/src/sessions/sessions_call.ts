@@ -6,6 +6,7 @@ import { Author, requireAuthor } from "../feedback/author";
 import { withSlots } from "../feedback/feedback";
 import { takeRateLimitSlot } from "../shared/rate_limit";
 import { aDayInMilliseconds } from "../shared/helpers";
+import { TORN_EXTRA_SECRETS } from "../shared/keys";
 import { readTake, takeRejection, answerRejection } from "./take";
 import { CHECKER_DIR, CheckerFiles, Checked, cachedChecker, runChecker } from "./checker";
 import {
@@ -20,10 +21,13 @@ const REFRESHES_PER_DAY = 20;
 const ACCESS_PER_DAY = 300;
 const REMOTE_CACHE_MS = 60 * 1000;
 
-const options = { region: "us-east4", memory: "256MiB", timeoutSeconds: 30, maxInstances: 5 } as const;
+const options = {
+  region: "us-east4", memory: "256MiB", timeoutSeconds: 30, maxInstances: 5, secrets: TORN_EXTRA_SECRETS,
+} as const;
 // One check per instance at once
 const endOptions = {
   region: "us-east4", memory: "1GiB", cpu: 1, concurrency: 1, timeoutSeconds: 60, maxInstances: 5,
+  secrets: TORN_EXTRA_SECRETS,
 } as const;
 
 const loadedChecker = cachedChecker(CHECKER_DIR);

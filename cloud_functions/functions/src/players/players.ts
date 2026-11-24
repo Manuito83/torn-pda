@@ -2,6 +2,7 @@ import { onDocumentCreated, onDocumentDeleted, onDocumentUpdated } from "firebas
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
 import { RECIPIENT_FACTION_FIELD, verifyAfterWrite } from "./verified_players";
+import { TORN_EXTRA_SECRETS } from "../shared/keys";
 
 export const onPlayerAdded = onDocumentCreated(
   {
@@ -9,6 +10,7 @@ export const onPlayerAdded = onDocumentCreated(
     region: "us-east4",
     memory: "512MiB",
     timeoutSeconds: 60,
+    secrets: TORN_EXTRA_SECRETS,
   },
   async (event) => {
     const promises: Promise<any>[] = [];
@@ -174,7 +176,8 @@ export const onPlayerUpdated = onDocumentUpdated({
   document: "players/{uid}",
   region: 'us-east4',
   memory: "512MiB",
-  timeoutSeconds: 540
+  timeoutSeconds: 540,
+  secrets: TORN_EXTRA_SECRETS,
 }, async (event) => {
   const promises: Promise<any>[] = [];
   const beforeStat = event.data?.before?.data();
