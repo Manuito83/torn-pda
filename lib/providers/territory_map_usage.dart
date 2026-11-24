@@ -6,6 +6,7 @@ import 'package:torn_flight/torn_flight.dart';
 import 'package:torn_pda/main.dart' show analytics;
 import 'package:torn_pda/models/territory_map/flight_usage.dart';
 import 'package:torn_pda/models/territory_map/map_usage.dart';
+import 'package:torn_pda/models/travel/basket_usage.dart';
 import 'package:torn_pda/utils/flight_remote_config.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 
@@ -14,7 +15,8 @@ void countMapUse(String feature, [int by = 1]) => TerritoryMapUsage().count(feat
 void countMapFailure(MapFailure failure) => countMapUse(mapFailureFeature(failure));
 
 Future<void> _logDaily(String feature, int count) async {
-  await analytics?.logEvent(name: 'map_usage_daily', parameters: {'feature': feature, 'count': count});
+  final name = feature.startsWith(basketUsagePrefix) ? 'usage_daily' : 'map_usage_daily';
+  await analytics?.logEvent(name: name, parameters: {'feature': feature, 'count': count});
 }
 
 Future<void> _setProperty(String name, String value) async {
@@ -41,7 +43,21 @@ class TerritoryMapUsage {
   final Future<void> Function(String name, String value) _property;
   final bool Function() _flightOff;
   final _prefs = Prefs();
-  late final _known = {...territoryMapFeatures, ...flightFeatures(examLevels().values.expand((tasks) => tasks))};
+  // Sent with the game off too
+  late final _always = {...territoryMapFeatures, ...basketFeatures()};
+  late final _known = {
+    ..._always,
+    ...flightFeatures(
+      examLevels().values.expand((tasks) => tasks),
+      local: [
+        ...contracts.map(contractTask),
+        ...jobs.map(jobTask),
+        ...ringRaces.map((race) => race.id),
+        ...BoardScenario.values.map((scenario) => scenario.id),
+        flightDailyTask,
+      ],
+    ),
+  };
   Future<void> _queue = Future.value();
   Set<MapOrigin>? _origins;
 
@@ -96,7 +112,7 @@ class TerritoryMapUsage {
     final today = mapUsageDay(DateTime.now());
     if (await _prefs.getTerritoryMapUsageDay() == today) return;
     await _prefs.setTerritoryMapUsageDay(today);
-    for (final feature in _flightOff() ? territoryMapFeatures : _known) {
+    for (final feature in _flightOff() ? _always : _known) {
       final count = await _prefs.getTerritoryMapCount(feature);
       if (count <= 0) continue;
       await _prefs.setTerritoryMapCount(feature, 0);

@@ -5,6 +5,8 @@ enum FlightStage { off, shut, works, closed, flown, seen, key, open, ppl, rated,
 
 enum FlightTaskStep { start, pass, quit }
 
+enum SchoolFlight { lesson, race, contract, job, daily }
+
 const flightHangarVisibleFeature = 'flight_hangar_visible';
 const flightHangarTapFeature = 'flight_hangar_tap';
 const flightKeyTakenFeature = 'flight_key_taken';
@@ -26,8 +28,12 @@ const flightFilterFriendsFeature = 'flight_filter_friends';
 const flightGhostRaceFeature = 'flight_ghost_race';
 const flightGhostFailFeature = 'flight_ghost_fail';
 const flightReportFeature = 'flight_report';
+const flightLockerOpenFeature = 'flight_locker_open';
+const flightAirlinerTapFeature = 'flight_airliner_tap';
+const flightDailyTask = 'daily';
 
 enum FlightAircraftCount {
+  tap('tap'),
   free('free'),
   airMinutes('air_min'),
   landing('landing'),
@@ -41,13 +47,18 @@ enum FlightAircraftCount {
 
 const flightShortRide = Duration(minutes: 1);
 
-String flightTaskFeature(FlightTaskStep step, String task) => 'flight_${step.name}_$task';
+String flightTaskFeature(FlightTaskStep step, String task) => 'flight_${step.name}_${task.replaceAll('/', '_')}';
 
 // The jet is the Kestrel 200
 String flightAircraftFeature(FlightAircraftCount count, AircraftKind kind) =>
     'flight_${count.label}_${kind == AircraftKind.jet ? 'kestrel' : kind.name}';
 
-Set<String> flightFeatures(Iterable<String> tasks) => {
+String flightSchoolFeature(SchoolFlight kind) => 'flight_school_${kind.name}';
+
+String flightWheelFeature(WheelSlice slice) => 'flight_wheel_${slice.name}';
+
+// Local tasks never count a quit
+Set<String> flightFeatures(Iterable<String> tasks, {Iterable<String> local = const []}) => {
   flightHangarVisibleFeature,
   flightHangarTapFeature,
   flightKeyTakenFeature,
@@ -69,10 +80,16 @@ Set<String> flightFeatures(Iterable<String> tasks) => {
   flightGhostRaceFeature,
   flightGhostFailFeature,
   flightReportFeature,
+  flightLockerOpenFeature,
+  flightAirlinerTapFeature,
+  for (final kind in SchoolFlight.values) flightSchoolFeature(kind),
+  for (final slice in WheelSlice.values) flightWheelFeature(slice),
   for (final count in FlightAircraftCount.values)
     for (final kind in AircraftKind.values) flightAircraftFeature(count, kind),
   for (final task in tasks)
     for (final step in FlightTaskStep.values) flightTaskFeature(step, task),
+  for (final task in local)
+    for (final step in [FlightTaskStep.start, FlightTaskStep.pass]) flightTaskFeature(step, task),
 };
 
 int flightMinutes(int seconds) => (seconds / 60).round();

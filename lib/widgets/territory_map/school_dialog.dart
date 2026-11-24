@@ -1,9 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:torn_flight/torn_flight.dart';
+import 'package:torn_pda/models/territory_map/flight_usage.dart';
 import 'package:torn_pda/providers/flight_host_controller.dart';
 import 'package:torn_pda/widgets/territory_map/closes_with_flight.dart';
-
-enum SchoolFlight { lesson, race, contract, job, daily }
 
 // The daily has no id
 typedef SchoolPick = ({SchoolFlight kind, String id});

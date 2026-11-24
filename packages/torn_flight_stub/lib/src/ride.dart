@@ -107,6 +107,8 @@ class FlightRide extends StatelessWidget {
     this.onTaskDone,
     this.onTaskFailed,
     this.onTake,
+    this.onLocalPass,
+    this.onFreeWindow,
     this.onAircraft,
     this.onCrash,
     this.onPractice,
@@ -145,6 +147,8 @@ class FlightRide extends StatelessWidget {
   final ValueChanged<ExamSummary>? onTaskDone;
   final ValueChanged<ExamMiss>? onTaskFailed;
   final ValueChanged<SessionTake>? onTake;
+  final VoidCallback? onLocalPass;
+  final ValueChanged<FreeWindow>? onFreeWindow;
   final ValueChanged<AircraftKind>? onAircraft;
   final VoidCallback? onCrash;
   final VoidCallback? onPractice;

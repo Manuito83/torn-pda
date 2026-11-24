@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:torn_flight/torn_flight.dart';
+import 'package:torn_pda/models/territory_map/flight_usage.dart';
 import 'package:torn_pda/providers/flight_host_controller.dart';
 import 'package:torn_pda/providers/flight_ride_tally.dart';
 import 'package:torn_pda/widgets/territory_map/aircraft_badge.dart';
@@ -70,7 +71,15 @@ Future<void> rideFromMap(
       (duke == null ? null : contractTask(duke)) ??
       (hangarJob == null ? null : jobTask(hangarJob)) ??
       board?.scenario.id;
-  final ticket = task == null ? null : await host.progress.sessionTicket(task, board: board?.spot);
+  final free = task == null && !daily;
+  // Lessons tell their own start
+  final counted = lesson != null ? null : task ?? (daily ? flightDailyTask : null);
+  final usage = host.progress.usage;
+  final ticket = switch (task) {
+    final task? => await host.progress.sessionTicket(task, board: board?.spot),
+    _ when free => await host.progress.freeTicket(),
+    _ => null,
+  };
   final scene = loader.scene, world = loader.world;
   if (!context.mounted || scene == null || world == null) return;
   final flown =
@@ -135,7 +144,11 @@ Future<void> rideFromMap(
               onCrash: () => tally?.crashed(),
               onPractice: () => tally?.practiced(),
               onLowFps: () => tally?.slow(),
-              onTake: ticket == null ? null : (take) => host.progress.sessionTaken(ticket, take),
+              onTake: ticket == null || free ? null : (take) => host.progress.sessionTaken(ticket, take),
+              onLocalPass: counted == null ? null : () => usage.count(flightTaskFeature(FlightTaskStep.pass, counted)),
+              onFreeWindow: ticket == null || !free
+                  ? null
+                  : (window) => host.progress.desk.handInWindow(ticket, window),
               level: host.progress.level,
               lesson: lesson,
               race: race,
@@ -166,7 +179,8 @@ Future<void> rideFromMap(
   final flightNight = boarding?.night ?? ticketSky(ticket)?.night ?? 0;
   final shot = await _readyShot(context, route, host, mapCamera, max(night, flightNight));
   if (shot != null) {
-    tally = FlightRideTally(host.progress.usage, host.progress.book, free: task == null && !daily);
+    tally = FlightRideTally(usage, host.progress.book, free: free);
+    if (counted != null) usage.count(flightTaskFeature(FlightTaskStep.start, counted));
     camera.value = shot;
   }
   await ridden;

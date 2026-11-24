@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:torn_pda/models/items_model.dart';
 import 'package:torn_pda/models/profile/own_profile_model.dart';
 import 'package:torn_pda/models/travel/basket.dart';
 import 'package:torn_pda/models/travel/foreign_stock_in.dart';
@@ -19,6 +20,7 @@ void main() {
 
   final savedAt = DateTime(2026, 11, 27, 12);
   final reads = <String>[];
+  final counted = <String>[];
   final failing = <String>{};
   var network = Future<void>.value();
   var tourismDay = false;
@@ -33,11 +35,13 @@ void main() {
       },
     ),
     tourismDay: () => tourismDay,
+    count: counted.add,
   );
 
   setUp(() async {
     await PrefsDatabase.clearAll();
     await Prefs().setStockCapacity(28);
+    counted.clear();
     reads.clear();
     failing.clear();
     network = Future.value();
@@ -87,6 +91,18 @@ void main() {
     expect(reloaded.basket("can")!.alternatives, isEmpty);
     await reloaded.setQuantity("can", 367, 0);
     expect(reloaded.basket("can"), isNull);
+  });
+
+  test('an item counts once when added, a trip only with a basket', () async {
+    final basket = controller();
+    await basket.load();
+    await basket.add("can", 206, quantity: 6, type: ItemType.PLUSHIE, now: savedAt);
+    await basket.add("can", 206, quantity: 9, type: ItemType.PLUSHIE, now: savedAt);
+    basket.countTrip("haw", profit: 700000);
+    expect(counted, ['basket_add_plushie']);
+
+    basket.countTrip("can", profit: 700000);
+    expect(counted, ['basket_add_plushie', 'basket_trip', 'basket_profit_500k']);
   });
 
   test('an item without quantity takes the room left, at least one', () async {

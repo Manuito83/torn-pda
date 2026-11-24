@@ -55,7 +55,9 @@ class _AircraftSheetState extends State<AircraftSheet> {
   Future<void> _openSchool(BuildContext context) async {
     host.progress.usage.count(flightSchoolOpenFeature);
     final pick = await showSchool(context, host);
-    if (pick != null) widget.onSchool(pick);
+    if (pick == null) return;
+    host.progress.usage.count(flightSchoolFeature(pick.kind));
+    widget.onSchool(pick);
   }
 
   @override
@@ -131,7 +133,10 @@ class _AircraftSheetState extends State<AircraftSheet> {
             label: const Text('School'),
           ),
           TextButton.icon(
-            onPressed: () => showLocker(context, host),
+            onPressed: () {
+              host.progress.usage.count(flightLockerOpenFeature);
+              showLocker(context, host);
+            },
             icon: const Icon(Icons.checkroom_outlined),
             label: const Text('Locker'),
           ),

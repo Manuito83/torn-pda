@@ -7,6 +7,7 @@ import 'package:torn_pda/models/territory_map/airport_buildings.dart';
 import 'package:torn_pda/models/territory_map/city_planes.dart';
 import 'package:torn_pda/models/territory_map/flight_factions.dart';
 import 'package:torn_pda/models/territory_map/flight_today.dart';
+import 'package:torn_pda/models/territory_map/flight_usage.dart';
 import 'package:torn_pda/models/territory_map/parked_aircraft.dart';
 import 'package:torn_pda/providers/city_life_controller.dart';
 import 'package:torn_pda/providers/flight_host_controller.dart';
@@ -120,6 +121,7 @@ class FlightMapActions {
   Future<void> _airliner(String joke, BoardSpot? spot) async {
     if (host.riding || host.progress.desk.asking) return;
     if (spot == null || !host.schoolShown) return _planePoked(host, joke);
+    host.progress.usage.count(flightAirlinerTapFeature);
     final missing = boardMissionsNeeded - scoredMissions(host.progress.book);
     if (missing > 0) {
       return showMapToast('$joke\nBoarding opens in $missing scored flight${missing == 1 ? '' : 's'}');

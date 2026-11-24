@@ -153,8 +153,8 @@ void main() {
     late bool held;
     late List<String> badges;
 
-    FlightProgressController withDesk({int playerId = 7}) => FlightProgressController(
-      readLevel: () => schoolLevel,
+    FlightProgressController withDesk({int playerId = 7, int level = schoolLevel}) => FlightProgressController(
+      readLevel: () => level,
       fetchListed: () async => null,
       readPlayerId: () => playerId,
       desk: SessionDesk(
@@ -214,6 +214,23 @@ void main() {
       final ticket = await controller.sessionTicket('task_a');
       await controller.syncSession();
       expect(ticket.token, isNull);
+      expect(calls, isEmpty);
+    });
+
+    test('free flight gets a server ticket a level below school', () async {
+      controller.dispose();
+      controller = withDesk(level: freeLevel);
+      await controller.loadLevel();
+      expect((await controller.sessionTicket('night_rating')).token, isNull);
+      expect((await controller.freeTicket()).token, 'tok');
+      expect(calls, ['beginSession']);
+    });
+
+    test('signed out, free flight keeps a local ticket', () async {
+      controller.dispose();
+      controller = withDesk(playerId: 0, level: freeLevel);
+      await controller.loadLevel();
+      expect((await controller.freeTicket()).token, isNull);
       expect(calls, isEmpty);
     });
   });

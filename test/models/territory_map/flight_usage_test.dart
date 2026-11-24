@@ -15,6 +15,11 @@ void main() {
     expect(at(schoolLevel, HangarState.seen, const PilotBook()), FlightStage.seen);
   });
 
+  test('a local task counts start and pass, never a quit', () {
+    final known = flightFeatures(const [], local: ['contracts/a']);
+    expect(known.where((name) => name.endsWith('_a')), ['flight_start_contracts_a', 'flight_pass_contracts_a']);
+  });
+
   test('an unknown saved stage reads as shut', () {
     expect(flightStageFrom('gone'), FlightStage.shut);
     expect(flightStageFrom('ppl'), FlightStage.ppl);

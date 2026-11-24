@@ -55,6 +55,8 @@ const lessons = <Lesson>[];
 
 Lesson? lessonFor(String? id, int level) => null;
 
+const ringRaces = <Lesson>[];
+
 List<Lesson> racesOffered(PilotBook book, int level) => const [];
 
 class Contract {
@@ -103,8 +105,12 @@ class Locker {
   const Locker();
 }
 
+enum WheelSlice { none }
+
 final class WheelSpin {
   const WheelSpin._();
+
+  WheelSlice get slice => WheelSlice.none;
 }
 
 (PilotBook, WheelSpin)? spinFor(PilotBook book, {required String day, required int pilot, required int at}) => null;
@@ -180,6 +186,12 @@ final class SessionTake {
   const SessionTake._();
 }
 
+const freeTask = '';
+
+final class FreeWindow {
+  const FreeWindow._();
+}
+
 BoardingRequest? boardingOf(SessionTicket ticket) => null;
 
 ({Weather weather, double night})? ticketSky(SessionTicket? ticket) => null;
@@ -203,6 +215,8 @@ class SessionDesk extends ChangeNotifier {
       SessionTicket(task: task, seed: 0);
 
   Future<void> queue(SessionTicket ticket, SessionTake take) async {}
+
+  Future<void> handInWindow(SessionTicket ticket, FreeWindow window) async {}
 
   Future<Set<String>> sync(PilotBook book) async => const {};
 }

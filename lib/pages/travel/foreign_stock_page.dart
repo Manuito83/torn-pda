@@ -17,6 +17,7 @@ import 'package:torn_pda/main.dart';
 import 'package:torn_pda/models/items/museum_sets.dart';
 import 'package:torn_pda/models/items_model.dart';
 import 'package:torn_pda/models/profile/own_profile_model.dart';
+import 'package:torn_pda/models/travel/basket.dart';
 import 'package:torn_pda/models/travel/foreign_stock_in.dart';
 import 'package:torn_pda/models/travel/foreign_stock_sort.dart';
 import 'package:torn_pda/models/travel/shop_capacity.dart';
@@ -1649,6 +1650,15 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     } else {
       _toggleBasket(stock, alternativeId);
     }
+    if (stock.countryCode case final code?) {
+      final view = _basket.view(
+        code,
+        basketStocks(_stocksModel, _allTornItems, code),
+        flight: null,
+        feePercent: _settingsProvider!.foreignStockSellingFee,
+      );
+      _basket.countTrip(code, profit: view?.trip.profit);
+    }
     _goBack(true, shortTap);
   }
 
@@ -1660,7 +1670,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     if (_inBasket(stock)) {
       _basket.setQuantity(code, stock.id!, 0);
     } else {
-      _basket.add(code, stock.id!, alternativeId: alternativeId);
+      _basket.add(code, stock.id!, alternativeId: alternativeId, type: stock.itemType);
     }
   }
 

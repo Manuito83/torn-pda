@@ -77,7 +77,10 @@ class BasketReadyController extends ChangeNotifier {
   }
 
   // Saved for this trip
-  Future<void> leaveFor(String countryCode) => baskets.repeat(countryCode);
+  Future<void> leaveFor(String countryCode, int profit) {
+    baskets.countTrip(countryCode, profit: profit);
+    return baskets.repeat(countryCode);
+  }
 
   Future<void> _refresh() async {
     if (_refreshing || !_settings.basketReadyIconEnabledRemoteConfig) return;

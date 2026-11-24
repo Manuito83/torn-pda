@@ -127,6 +127,7 @@ class FlightHostController extends ChangeNotifier {
   void touchAircraft([AircraftKind kind = AircraftKind.sparrow]) {
     sheetAircraft = kind;
     progress.usage.count(flightAircraftTapFeature);
+    progress.usage.count(flightAircraftFeature(FlightAircraftCount.tap, kind));
   }
 
   FlightBoardsController boardsFor(FriendsProvider friends) =>

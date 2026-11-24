@@ -163,6 +163,9 @@ class FlightProgressController extends ChangeNotifier {
     board: board,
   );
 
+  // Free flight needs no school level
+  Future<SessionTicket> freeTicket() => desk.ticket(freeTask, online: shown && _readPlayerId() > 0);
+
   Future<void> sessionTaken(SessionTicket ticket, SessionTake take) async {
     await desk.queue(ticket, take);
     await syncSession();

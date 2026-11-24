@@ -1,15 +1,18 @@
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:torn_pda/models/items_model.dart';
 import 'package:torn_pda/models/profile/own_profile_model.dart';
 import 'package:torn_pda/models/travel/basket.dart';
 import 'package:torn_pda/models/travel/basket_fill.dart';
 import 'package:torn_pda/models/travel/basket_trip.dart';
+import 'package:torn_pda/models/travel/basket_usage.dart';
 import 'package:torn_pda/models/travel/foreign_stock_in.dart';
 import 'package:torn_pda/models/travel/stock_forecast.dart';
 import 'package:torn_pda/models/travel/travel_window.dart';
 import 'package:torn_pda/models/travel/trip_profit.dart';
 import 'package:torn_pda/providers/foreign_stock_forecast_controller.dart';
+import 'package:torn_pda/providers/territory_map_usage.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/utils/travel/travel_times.dart';
 
@@ -21,12 +24,17 @@ typedef BasketLine = ({BasketStock stock, int quantity, int profit, ItemForecast
 typedef BasketView = ({List<BasketLine> lines, Map<int, int> notOnSale, BasketTrip trip, bool timed});
 
 class ForeignStockBasketController extends ChangeNotifier {
-  ForeignStockBasketController({required ForeignStockForecastController forecasts, required bool Function() tourismDay})
-    : _forecasts = forecasts,
-      _tourismDay = tourismDay;
+  ForeignStockBasketController({
+    required ForeignStockForecastController forecasts,
+    required bool Function() tourismDay,
+    void Function(String feature) count = countMapUse,
+  }) : _forecasts = forecasts,
+       _tourismDay = tourismDay,
+       _count = count;
 
   final ForeignStockForecastController _forecasts;
   final bool Function() _tourismDay;
+  final void Function(String feature) _count;
 
   final _baskets = <String, Basket>{};
   BasketCapacity _capacity = (shop: null, manual: 1);
@@ -64,8 +72,9 @@ class ForeignStockBasketController extends ChangeNotifier {
   }
 
   // Room left by default, at least one
-  Future<void> add(String countryCode, int itemId, {int? quantity, int? alternativeId, DateTime? now}) {
+  Future<void> add(String countryCode, int itemId, {int? quantity, int? alternativeId, ItemType? type, DateTime? now}) {
     final basket = _baskets[countryCode];
+    if (basket?.items.containsKey(itemId) != true) _count(basketAddFeature(type));
     final alternatives = {...?basket?.alternatives}..remove(itemId);
     if (alternativeId != null) alternatives[itemId] = alternativeId;
     final units = quantity ?? max(1, capacity - (basket?.units ?? 0));
@@ -90,6 +99,13 @@ class ForeignStockBasketController extends ChangeNotifier {
     final basket = _baskets[countryCode];
     if (basket == null) return Future.value();
     return _save(countryCode, basket.items, basket.alternatives, now);
+  }
+
+  // Leaving from the app with this basket
+  void countTrip(String countryCode, {required int? profit}) {
+    if (!_baskets.containsKey(countryCode)) return;
+    _count(basketTripFeature);
+    if (profit != null) _count(basketProfitFeature(profit));
   }
 
   // False if any history failed to load

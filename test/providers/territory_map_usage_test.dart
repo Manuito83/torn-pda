@@ -7,6 +7,7 @@ import 'package:torn_pda/models/territory_map/alert_topics.dart';
 import 'package:torn_pda/models/territory_map/flight_usage.dart';
 import 'package:torn_pda/models/territory_map/map_usage.dart';
 import 'package:torn_pda/models/territory_map/map_views.dart';
+import 'package:torn_pda/models/travel/basket_usage.dart';
 import 'package:torn_pda/providers/flight_ride_tally.dart';
 import 'package:torn_pda/providers/territory_map_usage.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
@@ -104,14 +105,15 @@ void main() {
     usage = TerritoryMapUsage.withSender((feature, count) async => sent[feature] = count, null, () => off);
     usage
       ..count(flightBoardFeature)
-      ..count(mapFlightsTapFeature);
+      ..count(mapFlightsTapFeature)
+      ..count(basketTripFeature);
     await usage.sync(disabled: false);
-    expect(sent, {mapFlightsTapFeature: 1});
+    expect(sent, {mapFlightsTapFeature: 1, basketTripFeature: 1});
 
     off = false;
     await Prefs().setTerritoryMapUsageDay(1);
     await usage.sync(disabled: false);
-    expect(sent, {mapFlightsTapFeature: 1, flightBoardFeature: 1});
+    expect(sent, {mapFlightsTapFeature: 1, basketTripFeature: 1, flightBoardFeature: 1});
   });
 
   test('open and sync send each count once', () async {

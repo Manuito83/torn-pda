@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:torn_flight/torn_flight.dart';
+import 'package:torn_pda/models/territory_map/flight_usage.dart';
 import 'package:torn_pda/providers/flight_host_controller.dart';
 import 'package:torn_pda/providers/flight_progress_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';

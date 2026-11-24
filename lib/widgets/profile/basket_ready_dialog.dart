@@ -78,7 +78,7 @@ class _BasketCard extends StatelessWidget {
   });
 
   Future<void> _goTo(BuildContext context, {required bool shortTap}) async {
-    if (basket.here == null) await controller.leaveFor(basket.countryCode);
+    if (basket.here == null) await controller.leaveFor(basket.countryCode, basket.trip.profit);
     if (context.mounted) Navigator.of(context).pop();
     launchBrowser(url: travelPageUrl, shortTap: shortTap);
   }
