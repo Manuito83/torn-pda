@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_flight/torn_flight.dart';
+import 'package:torn_pda/models/territory_map/flight_boarding.dart';
 import 'package:torn_pda/models/territory_map/flight_boards.dart';
 import 'package:torn_pda/models/territory_map/flight_briefing.dart';
 import 'package:torn_pda/models/territory_map/flight_usage.dart';
@@ -98,10 +102,7 @@ class _AircraftSheetState extends State<AircraftSheet> {
             icon: const Icon(Icons.refresh),
             label: const Text('Could not load. Retry'),
           ),
-          _ => const FilledButton(
-            onPressed: null,
-            child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-          ),
+          _ => const _BoardingWait(),
         },
         if (host.schoolShown)
           TextButton.icon(
@@ -132,6 +133,38 @@ class _AircraftSheetState extends State<AircraftSheet> {
       ],
     );
   }
+}
+
+class _BoardingWait extends StatefulWidget {
+  const _BoardingWait();
+
+  @override
+  State<_BoardingWait> createState() => _BoardingWaitState();
+}
+
+class _BoardingWaitState extends State<_BoardingWait> {
+  final _seed = Random().nextInt(1 << 31);
+  late final Timer _tick;
+  int _step = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(boardingLineEvery, (_) => setState(() => _step++));
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+    onPressed: null,
+    icon: const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+    label: Text(boardingLine(boardingLineEvery * _step, _seed), maxLines: 1, overflow: TextOverflow.ellipsis),
+  );
 }
 
 class HangarSheet extends StatelessWidget {

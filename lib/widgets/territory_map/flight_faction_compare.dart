@@ -194,6 +194,6 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TextButton(
     onPressed: onTap,
-    child: Text(faction == null ? 'Pick' : factionShortName(faction!), overflow: TextOverflow.ellipsis),
+    child: Text(faction == null ? 'Compare' : factionShortName(faction!), overflow: TextOverflow.ellipsis),
   );
 }

@@ -62,6 +62,27 @@ void main() {
     });
   });
 
+  test('the hall stands on the terminal roof', () {
+    final terminal = airportBuildings(
+      const AirportPlan(
+        tower: [],
+        terminal: AirportSlab([0, 200, 0, 260, 60, 260, 60, 200], 0, 12, hall: AirportBlock(30, 230, 0, 20, 8, 0, 18)),
+        hangars: [],
+      ),
+      Offset.zero,
+    ).single;
+    final hall = terminal.blocks.last;
+    expect(terminal.floorOf(hall), closeTo(4, 1e-9));
+    expect(terminal.top, closeTo(6, 1e-9));
+    expect(terminal.outlined(hall), isFalse);
+  });
+
+  test('the door glows only in full night, outside works', () {
+    expect(hangarDoorLit(dark: 1, underWorks: false), isTrue);
+    expect(hangarDoorLit(dark: 0.9, underWorks: false), isFalse);
+    expect(hangarDoorLit(dark: 1, underWorks: true), isFalse);
+  });
+
   test('corners follow the block when it is turned', () {
     final ring = blockCorners(const AirportBlock(10, 20, 3.141592653589793 / 2, 5, 2, 0, 3));
     expect(ring[0].dx, closeTo(12, 1e-9));

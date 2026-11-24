@@ -15,6 +15,7 @@ import 'package:torn_pda/providers/territory_history_controller.dart';
 import 'package:torn_pda/providers/territory_map_controller.dart';
 import 'package:torn_pda/providers/territory_share_controller.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
+import 'package:torn_pda/widgets/territory_map/airport_ground_painter.dart';
 import 'package:torn_pda/widgets/territory_map/airport_layer.dart';
 import 'package:torn_pda/widgets/territory_map/city_ground_painter.dart';
 import 'package:torn_pda/widgets/territory_map/city_life_layer.dart';
@@ -77,6 +78,7 @@ class _TerritoryMapViewState extends State<TerritoryMapView> with SingleTickerPr
   CityLifeController? _life;
   ParkedAircraftLayer? _parked;
   AirportLayer? _airport;
+  final _groundArt = AirportGroundArt();
   late final _link = FlightViewLink(
     life: () => _life,
     changed: () {
@@ -456,6 +458,13 @@ class _TerritoryMapViewState extends State<TerritoryMapView> with SingleTickerPr
                           ),
                         ),
                       ),
+                      if (widget.flight case final flight?)
+                        RepaintBoundary(
+                          child: CustomPaint(
+                            size: Size.infinite,
+                            painter: AirportGroundPainter(host: flight, art: _groundArt, visible: visible, scale: scale),
+                          ),
+                        ),
                       if (life != null && life.night.on)
                         CityNightLayer(
                           night: life.night,

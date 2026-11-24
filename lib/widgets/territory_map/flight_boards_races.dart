@@ -65,7 +65,8 @@ class _RacesTabState extends State<RacesTab> {
       final races = _races(stats);
       if (races.isEmpty) return const BoardNothing();
       final race = races.any((r) => r.id == _race) ? _race! : races.first.id;
-      final current = stats.races[race]?.era ?? 0;
+      // Race files come before the hourly stats
+      final current = stats.races[race]?.era ?? physicsVersion;
       final era = _era ?? current;
       _ensure(race, era);
       return Column(
@@ -85,7 +86,7 @@ class _RacesTabState extends State<RacesTab> {
               onPick: (i) => setState(() => _era = i == 0 ? null : stats.races[race]!.earlier[i - 1]),
             ),
           Expanded(
-            child: _Board(tab: widget, race: race, era: era, live: era == current),
+            child: era > 0 ? _Board(tab: widget, race: race, era: era, live: era == current) : const BoardNothing(),
           ),
         ],
       );

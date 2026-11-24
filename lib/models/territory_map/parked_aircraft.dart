@@ -10,8 +10,6 @@ const aircraftMarkerRadius = 15.0;
 const _hiddenRadius = 2.5;
 
 const _doorReach = 20.0;
-const hangarWindow = Size(14, 4);
-const hangarGlowRadius = 36.0;
 
 // In dp
 const parkedTouchRadius = 24.0;

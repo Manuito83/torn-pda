@@ -150,7 +150,9 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
       _browser = context.read<WebViewProvider>()..addListener(_onBrowser);
       _onBrowser();
     }
-    _controller.addListener(_reportScreen);
+    _controller
+      ..addListener(_reportScreen)
+      ..addListener(_onMapPick);
     _reportScreen();
   }
 
@@ -158,7 +160,9 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _browser?.removeListener(_onBrowser);
-    _controller.removeListener(_reportScreen);
+    _controller
+      ..removeListener(_reportScreen)
+      ..removeListener(_onMapPick);
     widget.lifeHidden?.removeListener(_onLifeHidden);
     _video.dispose();
     _timelapse.dispose();
@@ -379,8 +383,22 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
     if (list == null && _controller.flightsButton && !context.read<SettingsProvider>().disableTerritoryMap) {
       unawaited(_flights.loadCount());
     }
+    if (list != null) _closeFlightSheets();
     _controller.select(null);
     setState(() => _list = list);
+  }
+
+  void _onMapPick() {
+    if (_controller.selected != null || _controller.openFaction != null || _controller.openWar != null) {
+      _closeFlightSheets();
+    }
+  }
+
+  void _closeFlightSheets() {
+    final flight = _flight;
+    if (flight == null) return;
+    if (flight.sheetOpen) flight.closeSheet();
+    if (flight.doorSheetOpen) flight.closeDoorSheet();
   }
 
   void _onProgress() {
@@ -415,7 +433,9 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
 
   void _onFlight() {
     final open = _flight?.anySheetOpen ?? false;
-    if (mounted && open != _aircraftSheet) setState(() => _aircraftSheet = open);
+    if (!mounted || open == _aircraftSheet) return;
+    setState(() => _aircraftSheet = open);
+    if (open && _list != null) _showList(null);
   }
 
   void _stopSearch() {
@@ -663,6 +683,7 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
               if (!_timelapse.open)
                 mapMenuItem(Icons.timelapse, 'Map over time', () {
                   countMapUse(mapTimelapseFeature);
+                  _closeFlightSheets();
                   _showList(null);
                   _timelapse.start();
                 }, subtitle: 'Play the map day by day'),

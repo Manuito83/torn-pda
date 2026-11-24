@@ -97,6 +97,28 @@ class Airport3dPainter {
     }
   }
 
+  List<Offset?> _door(CityProjection p, AirportBuilding hangar) {
+    final block = hangar.blocks.first;
+    final (from, to) = hangarDoor(block);
+    final floor = hangar.floorOf(block), lintel = floor + (hangar.wallOf(block) - floor) * 0.8;
+    return [
+      p.project(from.dx, from.dy, floor),
+      p.project(to.dx, to.dy, floor),
+      p.project(to.dx, to.dy, lintel),
+      p.project(from.dx, from.dy, lintel),
+    ];
+  }
+
+  // Drawn over the night veil
+  void doorLight(Canvas canvas, CityProjection p) {
+    final hangar = host.gameShown && !host.riding ? airportHangar3(host.airport) : null;
+    if (hangar == null || !hangarDoorLit(dark: host.night().dark, underWorks: host.underWorks)) return;
+    final (from, to) = hangarDoor(hangar.blocks.first);
+    if ((to.dy - from.dy) * p.sinYaw + (from.dx - to.dx) * p.cosYaw <= 0) return;
+    final corners = _door(p, hangar).nonNulls.toList();
+    if (corners.length == 4) canvas.drawPath(Path()..addPolygon(corners, true), _fill..color = airportDoorLitColor);
+  }
+
   void _block(Canvas canvas, CityProjection p, AirportBuilding building, int i) {
     final block = building.blocks[i], kind = building.kind, ring = blockCorners(block);
     final floor = building.floorOf(block), wall = building.wallOf(block);
@@ -111,8 +133,7 @@ class Airport3dPainter {
       _face(canvas, [up(a, floor), up(b, floor), up(b, wall), up(a, wall)], wallColor, light);
       if (block.vault > 0 && e.isOdd) gables.add((e, light));
       if (!hangar || e != hangarDoorEdge(block)) continue;
-      final from = Offset.lerp(a, b, 0.18)!, to = Offset.lerp(a, b, 0.82)!, lintel = floor + (wall - floor) * 0.8;
-      _face(canvas, [up(from, floor), up(to, floor), up(to, lintel), up(from, lintel)], airportDoorColor, light);
+      _face(canvas, _door(p, building), airportDoorColor, light);
     }
     if (block.vault == 0) {
       return _face(canvas, [for (final corner in ring) up(corner, wall)], roofColor, 1);
@@ -180,18 +201,9 @@ class Airport3dPainter {
     return out ? null : p.k;
   }
 
-  void _window(Canvas canvas, CityProjection p) {
-    final door = hangarDoorAt, k = _scaleAt(p, door, 80);
-    if (k == null) return;
-    final shut = !host.hangarOpen;
-    if (shut && hangarTouchable(lightOn: host.lightOn, scale: k)) host.countHangarSeen();
-    if (shut && !host.lightOn) return;
-    if (!p.flatten(door, _matrix)) return;
-    canvas
-      ..save()
-      ..transform(_matrix);
-    parked.window(canvas, door, 1 / k);
-    canvas.restore();
+  void _countDoorSeen(CityProjection p) {
+    final k = _scaleAt(p, hangarDoorAt, 80);
+    if (k != null && !host.hangarOpen && hangarTouchable(lightOn: host.lightOn, scale: k)) host.countHangarSeen();
   }
 
   void _works(Canvas canvas, CityProjection p) {
@@ -215,15 +227,16 @@ class Airport3dPainter {
     final placed = p.place(building.centre.dx, building.centre.dy, 0);
     if (!placed && building.outline.isEmpty) return;
     _edge.strokeWidth = math.min(1, math.max(0.4, placed ? p.k : 1));
-    if (building.outline.isNotEmpty) return _slab(canvas, p, building);
-    for (var i = 0; i < building.blocks.length; i++) {
+    final slab = building.outline.isNotEmpty;
+    if (slab) _slab(canvas, p, building);
+    for (var i = slab ? 1 : 0; i < building.blocks.length; i++) {
       _block(canvas, p, building, i);
     }
     if (building.kind == AirportKind.hangar3) {
       if (host.underWorks) {
         _works(canvas, p);
       } else {
-        _window(canvas, p);
+        _countDoorSeen(p);
       }
     }
   }

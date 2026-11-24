@@ -31,6 +31,9 @@ final class AirportBuilding {
 
   Offset get centre => Offset(blocks.first.x, blocks.first.z);
 
+  // The ring stands for the first block
+  bool outlined(AirportBlock b) => ring.isNotEmpty && identical(b, blocks.first);
+
   double floorOf(AirportBlock b) => (b.base - blocks.first.base) / metresPerMapUnit;
   double wallOf(AirportBlock b) => (b.top - blocks.first.base) / metresPerMapUnit;
   double vaultOf(AirportBlock b) => b.vault / metresPerMapUnit;
@@ -83,7 +86,10 @@ AirportBuilding _terminal(AirportSlab slab) {
     box = box.expandToInclude(Rect.fromLTWH(ring[i], ring[i + 1], 0, 0));
   }
   final block = AirportBlock(box.center.dx, box.center.dy, 0, box.width / 2, box.height / 2, slab.base, slab.top);
-  return AirportBuilding(AirportKind.terminal, [block], ring: ring);
+  return AirportBuilding(AirportKind.terminal, [
+    block,
+    if (slab.hall case final hall?) _onTop(hall, block),
+  ], ring: ring);
 }
 
 // World blocks all start at the ground
@@ -105,7 +111,7 @@ Offset blockAlong(AirportBlock b) => Offset(math.cos(b.angle), math.sin(b.angle)
 Offset blockAcross(AirportBlock b) => Offset(-math.sin(b.angle), math.cos(b.angle));
 
 List<Offset> airportFootprint(AirportBuilding building, AirportBlock b, {double grow = 1}) =>
-    building.outline.isEmpty ? blockCorners(b, grow: grow) : building.outline;
+    building.outlined(b) ? building.outline : blockCorners(b, grow: grow);
 
 // Edge 0 on -across
 List<Offset> blockCorners(AirportBlock b, {double grow = 1}) {
@@ -115,6 +121,13 @@ List<Offset> blockCorners(AirportBlock b, {double grow = 1}) {
 }
 
 int hangarDoorEdge(AirportBlock b) => math.cos(b.angle) >= 0 ? 2 : 0;
+
+(Offset, Offset) hangarDoor(AirportBlock b) {
+  final ring = blockCorners(b), edge = hangarDoorEdge(b), a = ring[edge], to = ring[(edge + 1) % 4];
+  return (Offset.lerp(a, to, 0.18)!, Offset.lerp(a, to, 0.82)!);
+}
+
+bool hangarDoorLit({required double dark, required bool underWorks}) => dark >= 1 && !underWorks;
 
 List<Offset> sweptRing(List<Offset> ring, Offset shift) {
   final n = ring.length;

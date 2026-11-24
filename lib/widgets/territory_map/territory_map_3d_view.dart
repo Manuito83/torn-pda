@@ -25,6 +25,7 @@ import 'package:torn_pda/providers/territory_map_controller.dart';
 import 'package:torn_pda/providers/territory_share_controller.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/widgets/territory_map/airport_3d_painter.dart';
+import 'package:torn_pda/widgets/territory_map/airport_ground_3d_painter.dart';
 import 'package:torn_pda/widgets/territory_map/buildings_note.dart';
 import 'package:torn_pda/widgets/territory_map/city_3d_painter.dart';
 import 'package:torn_pda/widgets/territory_map/city_ground_painter.dart';
@@ -520,6 +521,10 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
                   ),
                 ),
               ),
+              if (flight != null)
+                RepaintBoundary(
+                  child: CustomPaint(painter: AirportGround3dPainter(host: flight, scene: _scene)),
+                ),
               if (traffic != null)
                 RepaintBoundary(
                   child: CustomPaint(

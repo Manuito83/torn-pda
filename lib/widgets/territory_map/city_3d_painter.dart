@@ -179,10 +179,12 @@ class City3dPainter extends CustomPainter {
   // Still city as one image
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
     canvas.clipRect(Offset.zero & size);
-    if (scene.moving || size.isEmpty) {
+    if (scene.moving) {
       _paintCity(canvas, size);
-      return _paintVeil(canvas, size);
+      _paintVeil(canvas, size);
+      return airport?.doorLight(canvas, scene.projection);
     }
     final recorder = ui.PictureRecorder();
     _paintCity(Canvas(recorder)..scale(pixelRatio), size);
@@ -197,6 +199,7 @@ class City3dPainter extends CustomPainter {
     );
     image.dispose();
     _paintVeil(canvas, size);
+    airport?.doorLight(canvas, scene.projection);
   }
 
   void _paintCity(Canvas canvas, Size size) {

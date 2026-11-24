@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:torn_flight/torn_flight.dart';
 import 'package:torn_pda/models/territory_map/airport_buildings.dart';
+import 'package:torn_pda/models/territory_map/airport_ground.dart';
 import 'package:torn_pda/models/territory_map/city_planes.dart';
 import 'package:torn_pda/models/territory_map/city_night.dart';
 import 'package:torn_pda/models/territory_map/flight_usage.dart';
@@ -42,11 +43,13 @@ class FlightHostController extends ChangeNotifier {
   RideEnd parked = hangarSpot;
 
   List<AirportBuilding> airport = const [];
+  AirportGroundPlan? ground;
   TaxiRoutes _taxiways = noTaxiRoutes;
   Future<void>? _airportLoad;
   bool sheetOpen = false;
 
   bool doorSheetOpen = false;
+  bool boardsSheetOpen = false;
   bool riding = false;
   Route<void>? ride;
   final _dialogs = <Route<Object?>>{};
@@ -59,7 +62,7 @@ class FlightHostController extends ChangeNotifier {
   bool get disposed => _disposed;
   bool get gameShown => progress.shown && progress.loaded;
   bool get boardsShown => gameShown && progress.boardsShown;
-  bool get anySheetOpen => sheetOpen || doorSheetOpen;
+  bool get anySheetOpen => sheetOpen || doorSheetOpen || boardsSheetOpen;
   bool get sceneReady => loader.prep == FlightPrep.ready && !progress.desk.asking;
   bool get hangarOpen => progress.hangar == HangarState.open;
   bool get underWorks => progress.underWorks;
@@ -79,6 +82,7 @@ class FlightHostController extends ChangeNotifier {
       final world = await loader.loadWorld(), plan = airportPlan(world);
       if (_disposed || plan == null) return;
       airport = airportBuildings(plan, hangarSpot.spot);
+      ground = airportGroundPlan(world);
       final ways = terminalTaxiRoutes(world);
       _taxiways = (inbound: taxiRoutesFrom(ways.inbound), outbound: taxiRoutesFrom(ways.outbound));
       notifyListeners();
@@ -106,7 +110,12 @@ class FlightHostController extends ChangeNotifier {
     final step = hangarTapStep(progress.hangar);
     progress.step(step);
     doorSheetOpen = step != HangarStep.opened;
-    notifyListeners();
+    // closeSheet notifies too
+    if (doorSheetOpen && sheetOpen) {
+      closeSheet();
+    } else {
+      notifyListeners();
+    }
     return step == HangarStep.opened;
   }
 
@@ -141,7 +150,9 @@ class FlightHostController extends ChangeNotifier {
     required bool sheet,
   }) {
     loader.keep();
-    if (sheet) sheetOpen = true;
+    sheetOpen = sheet;
+    boardsSheetOpen = !sheet;
+    doorSheetOpen = false;
     notifyListeners();
     unawaited(_refreshWeather());
     if (loader.needsLoad) unawaited(_prepare(mapImage(), mapBounds, background, factions(), tagImage));
@@ -174,7 +185,9 @@ class FlightHostController extends ChangeNotifier {
 
   void boardsClosed() {
     if (_disposed) return;
+    boardsSheetOpen = false;
     if (!sheetOpen && !riding) loader.dropLater();
+    notifyListeners();
   }
 
   void startRide() {

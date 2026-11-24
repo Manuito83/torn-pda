@@ -2,11 +2,9 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:torn_pda/models/territory_map/parked_aircraft.dart';
 import 'package:torn_pda/widgets/territory_map/aircraft_badge.dart';
 
 const aircraftName = 'Sparrow RG';
-const _windowColor = Color(0xFFFFB84D);
 const _tarpColor = Color(0xFF2F6EA5);
 const _poleColor = Color(0xFFD4D9DF);
 const _lampColor = Color(0xFFFF6A3D);
@@ -34,17 +32,6 @@ class ParkedAircraftArt {
     radius,
     Paint()..shader = ui.Gradient.radial(at, radius, [color.withValues(alpha: alpha), color.withValues(alpha: 0)]),
   );
-
-  void window(Canvas canvas, Offset door, double unit) {
-    final glow = max(hangarGlowRadius, 28 * unit);
-    _glow(canvas, door, glow, _windowColor, 0.4);
-    final window = Rect.fromCenter(
-      center: door,
-      width: max(hangarWindow.width, 8 * unit),
-      height: max(hangarWindow.height, 3 * unit),
-    );
-    canvas.drawRRect(RRect.fromRectAndRadius(window, Radius.circular(unit)), Paint()..color = _windowColor);
-  }
 
   void tarp(Canvas canvas, Rect box, double unit) {
     canvas.drawRect(box, Paint()..color = _tarpColor.withValues(alpha: 0.92));

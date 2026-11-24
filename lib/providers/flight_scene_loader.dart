@@ -66,6 +66,7 @@ class FlightSceneLoader extends ChangeNotifier {
       prep = FlightPrep.failed;
       notifyListeners();
     });
+    final emblemLoad = factions.mine.isEmpty ? Future<FactionEmblem?>.value() : _emblemOnTime(tagImage);
     try {
       await loadWorld();
       final loaded = await Future.wait([
@@ -73,7 +74,7 @@ class FlightSceneLoader extends ChangeNotifier {
         factions.colors.isEmpty ? Future<MapOverlay?>.value() : compute(_tintOf, (_world!, factions)),
         scene.load(_world!, hangar: hangarSpot).then((_) => null),
       ]);
-      final emblem = factions.mine.isEmpty ? null : await _emblemOnTime(tagImage);
+      final emblem = await emblemLoad;
       if (_closed || run != _run) return scene.dispose();
       decal = loaded[0];
       tint = loaded[1];

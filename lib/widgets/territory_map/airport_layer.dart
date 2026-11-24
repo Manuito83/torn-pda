@@ -41,10 +41,11 @@ class AirportLayer implements MapLayer, Listenable {
       }
     }
     if (seen.isEmpty) return;
-    final veil = nightVeil(_host.night().dark, lightTheme: _lightTheme());
+    final dark = _host.night().dark, veil = nightVeil(dark, lightTheme: _lightTheme());
+    final lit = hangarDoorLit(dark: dark, underWorks: _host.underWorks);
     _art.shadows(canvas, seen);
     for (final (building, grow) in seen) {
-      _art.flat(canvas, building, scale, grow, veil);
+      _art.flat(canvas, building, scale, grow, veil, doorLit: lit && building.kind == AirportKind.hangar3);
     }
   }
 

@@ -74,6 +74,33 @@ void main() {
     expect(find.text('Open'), findsOneWidget);
   });
 
+  testWidgets('a game sheet closes the one before it', (tester) async {
+    host.loader.prep = FlightPrep.ready;
+    void open({required bool sheet}) => host.prepareScene(
+      () => null,
+      Rect.zero,
+      const Color(0xFF000000),
+      () => const FactionView(),
+      null,
+      sheet: sheet,
+    );
+
+    open(sheet: true);
+    host.touchDoor();
+    expect((host.sheetOpen, host.doorSheetOpen), (false, true));
+
+    open(sheet: true);
+    expect((host.sheetOpen, host.doorSheetOpen), (true, false));
+
+    open(sheet: false);
+    expect((host.sheetOpen, host.anySheetOpen), (false, true));
+    host.boardsClosed();
+    expect(host.anySheetOpen, isFalse);
+
+    host.dispose();
+    await tester.pump();
+  });
+
   testWidgets('a disposed host loads nothing and starts no timers', (tester) async {
     host.dispose();
     host.loader.dropLater();

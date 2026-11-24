@@ -23,13 +23,9 @@ class ParkedAircraftLayer implements MapLayer, Listenable {
 
   void dispose() => _art.dispose();
 
-  void _paintWindow(Canvas canvas, MapViewport viewport) {
-    final unit = 1 / viewport.scale;
-    if (!viewport.visible.inflate(80 * unit).contains(hangarDoorAt)) return;
-    final shut = !_host.hangarOpen;
-    if (shut && hangarTouchable(lightOn: _host.lightOn, scale: viewport.scale)) _host.countHangarSeen();
-    if (shut && !_host.lightOn) return;
-    _art.window(canvas, hangarDoorAt, unit);
+  void _countDoorSeen(MapViewport viewport) {
+    if (!viewport.visible.inflate(80 / viewport.scale).contains(hangarDoorAt)) return;
+    if (!_host.hangarOpen && hangarTouchable(lightOn: _host.lightOn, scale: viewport.scale)) _host.countHangarSeen();
   }
 
   void _paintWorks(Canvas canvas, MapViewport viewport) {
@@ -54,7 +50,7 @@ class ParkedAircraftLayer implements MapLayer, Listenable {
     if (_host.underWorks) {
       _paintWorks(canvas, viewport);
     } else {
-      _paintWindow(canvas, viewport);
+      _countDoorSeen(viewport);
     }
     _paintAircraft(canvas, viewport);
   }

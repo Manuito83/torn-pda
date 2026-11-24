@@ -12,6 +12,7 @@ const _cupColor = Color(0xFFFFC21A);
 const _cupEdge = Color(0xFF5A3A00);
 const _cupShine = Color(0xFFFFE9A3);
 const airportDoorColor = Color(0xFF38404A);
+const airportDoorLitColor = Color(0xFFFFC46B);
 const airportEdgeColor = Color(0xFF2B323A);
 
 const airportSun = Offset(-0.62, -0.78);
@@ -26,13 +27,13 @@ class AirportArt {
     ..color = airportEdgeColor;
 
   Color roof(AirportKind kind, int block) => switch (kind) {
-    AirportKind.terminal => _concrete,
+    AirportKind.terminal => block == 0 ? _concrete : _roofMetal,
     AirportKind.tower => block < 2 ? _concrete : _roofMetal,
     _ => _roofMetal,
   };
 
   Color wall(AirportKind kind, int block, double lights) => switch (kind) {
-    AirportKind.terminal => _concrete,
+    AirportKind.terminal => block == 0 ? _concrete : _glass,
     AirportKind.tower => switch (block) {
       2 => Color.lerp(_glass, _cabinLit, lights)!,
       3 => _roofMetal,
@@ -48,7 +49,7 @@ class AirportArt {
       for (final block in building.blocks) {
         final from = building.floorOf(block) * grow, to = building.ridgeOf(block) * grow;
         final foot = airportFootprint(building, block, grow: grow);
-        if (building.outline.isNotEmpty) {
+        if (building.outlined(block)) {
           path.addPolygon([for (final corner in foot) corner + _cast * to], true);
           continue;
         }
@@ -64,7 +65,7 @@ class AirportArt {
   }
 
   // Canvas in map units
-  void flat(Canvas canvas, AirportBuilding building, double scale, double grow, Color veil) {
+  void flat(Canvas canvas, AirportBuilding building, double scale, double grow, Color veil, {bool doorLit = false}) {
     final line = math.max(0.5, 1 / scale), kind = building.kind;
     for (var i = 0; i < building.blocks.length; i++) {
       final block = building.blocks[i], ring = airportFootprint(building, block, grow: grow);
@@ -91,12 +92,12 @@ class AirportArt {
         ..drawPath(path, _edge..strokeWidth = line);
     }
     if (kind != AirportKind.hangar && kind != AirportKind.hangar3) return;
-    final ring = blockCorners(building.blocks.first), door = hangarDoorEdge(building.blocks.first);
+    final (from, to) = hangarDoor(building.blocks.first);
     canvas.drawLine(
-      Offset.lerp(ring[door], ring[(door + 1) % 4], 0.18)!,
-      Offset.lerp(ring[door], ring[(door + 1) % 4], 0.82)!,
+      from,
+      to,
       Paint()
-        ..color = airportDoorColor
+        ..color = doorLit ? airportDoorLitColor : airportDoorColor
         ..strokeWidth = math.max(1.6, 2.5 / scale),
     );
   }

@@ -79,11 +79,45 @@ const vaultSegments = 6;
 (double, double) vaultPoint(int k) => (0, 0);
 
 final class AirportSlab {
-  const AirportSlab(this.ring, this.base, this.top);
+  const AirportSlab(this.ring, this.base, this.top, {this.hall});
 
   final List<double> ring;
   final double base, top;
+  final AirportBlock? hall;
 }
+
+class TaxiSegment {
+  const TaxiSegment(this.x0, this.z0, this.x1, this.z1, {this.width = 10});
+
+  final double x0, z0, x1, z1, width;
+}
+
+final class AirportGround {
+  const AirportGround({
+    required this.runways,
+    required this.taxiways,
+    required this.hangarLink,
+    required this.apron,
+    required this.pads,
+    required this.stands,
+    required this.fence,
+    required this.cars,
+    this.runwayLines = const [],
+    this.runwayMarks = const [],
+    this.cabs = const [],
+    this.carPaints = const [],
+    this.carGlass = const [],
+  });
+
+  final List<Runway> runways;
+  final List<TaxiSegment> taxiways, stands, runwayLines, runwayMarks;
+  final List<(double, double)> hangarLink;
+  final List<double> apron, fence, carGlass;
+  final List<List<double>> pads, carPaints;
+  final List<AirportBlock> cars, cabs;
+}
+
+AirportGround? airportGround(World world) => null;
 
 final class AirportPlan {
   const AirportPlan({required this.tower, required this.terminal, required this.hangars});
