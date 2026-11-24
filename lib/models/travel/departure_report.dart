@@ -7,6 +7,7 @@ Map<String, Object>? departureReport(
   required int lastSentDeparted,
   required int now,
   required String version,
+  double reductionPercent = 0,
 }) {
   final destination = travel?.destination ?? '';
   final departed = travel?.departed ?? 0;
@@ -17,11 +18,21 @@ Map<String, Object>? departureReport(
   if (arrival <= departed || arrival <= now) return null;
   if (TravelTimes.ticketFromApiMethod(method) == null) return null;
 
+  final origin = destination.toLowerCase() != 'torn'
+      ? 'Torn'
+      : TravelTimes.inferOriginCountry(
+          durationSeconds: arrival - departed,
+          apiMethod: method,
+          reductionPercent: reductionPercent,
+        );
+
   return {
+    'format': 2,
     'destination': destination,
     'departed': departed,
     'arrival': arrival,
     'method': method!.toLowerCase(),
     'version': version,
+    if (origin != null) 'origin': origin,
   };
 }

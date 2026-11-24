@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:torn_pda/main.dart';
 import 'package:torn_pda/models/items_model.dart';
 import 'package:torn_pda/models/travel/foreign_stock_out.dart';
+import 'package:torn_pda/models/travel/foreign_stock_rows.dart';
 import 'package:torn_pda/models/travel/shop_capacity.dart';
 import 'package:torn_pda/models/travel/stock_sources.dart';
 import 'package:torn_pda/models/travel/travel_window.dart';
@@ -68,25 +69,6 @@ class ForeignStocksWebviewHandler {
     required this.onTravelStatusChanged,
     required this.settingsProvider,
   });
-
-  int _parseCost(String text) {
-    text = text.replaceAll('\$', '').trim().toLowerCase();
-    double multiplier = 1;
-    if (text.endsWith('m')) {
-      multiplier = 1000000;
-      text = text.substring(0, text.length - 1);
-    } else if (text.endsWith('b')) {
-      multiplier = 1000000000;
-      text = text.substring(0, text.length - 1);
-    } else if (text.endsWith('k')) {
-      multiplier = 1000;
-      text = text.substring(0, text.length - 1);
-    }
-
-    text = text.replaceAll(',', '');
-    final value = double.tryParse(text) ?? 0;
-    return (value * multiplier).toInt();
-  }
 
   Future<bool> _pageShows(String selector, Duration timeout) async {
     try {
@@ -211,46 +193,7 @@ class ForeignStocksWebviewHandler {
 
     if (elements.isNotEmpty) {
       try {
-        // Parse stocks
-        final items = <ForeignStockOutItem>[];
-        for (final el in elements) {
-          int id = 0;
-          int quantity = -1;
-          int cost = 0;
-
-          // ID
-          final img = el.querySelector("img.torn-item");
-          if (img != null) {
-            final src = img.attributes['src'] ?? "";
-            final match = RegExp(r'/items/(\d+)/').firstMatch(src);
-            if (match != null) {
-              id = int.tryParse(match.group(1)!) ?? 0;
-            }
-          }
-
-          // Cost & Stock
-          final spans = el.querySelectorAll("span");
-          for (final span in spans) {
-            final text = span.text.trim();
-            // Cost
-            if (text.contains('\$') && span.attributes['aria-hidden'] != 'true') {
-              cost = _parseCost(text);
-            }
-            // Stock
-            if (text.toLowerCase().contains('stock')) {
-              final parent = span.parent;
-              if (parent != null) {
-                quantity = int.tryParse(parent.text.replaceAll(RegExp(r"[^0-9]"), "")) ?? 0;
-              }
-            }
-          }
-
-          if (quantity == -1) quantity = 0;
-
-          if (id != 0 && cost != 0) {
-            items.add(ForeignStockOutItem(id: id, quantity: quantity, cost: cost));
-          }
-        }
+        final items = readStockRows(document, elements);
 
         final country = _shopCountry(document);
         if (country.isEmpty) return;
@@ -262,6 +205,7 @@ class ForeignStocksWebviewHandler {
           authorId: 2225097,
           country: country,
           items: items,
+          carrying: _shopCarrying(document),
         );
 
         if (kDebugMode) {

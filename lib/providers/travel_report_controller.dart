@@ -24,6 +24,7 @@ class TravelReportController extends GetxController {
 
   final SettingsProvider _settings;
   final _prefs = Prefs();
+  final _status = Get.find<ChainStatusController>().laStatusInputData;
   Worker? _statusWorker;
   bool _checkingDeparture = false;
 
@@ -34,9 +35,8 @@ class TravelReportController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    final status = Get.find<ChainStatusController>().laStatusInputData;
-    _statusWorker = ever(status, _checkDeparture);
-    _checkDeparture(status.value);
+    _statusWorker = ever(_status, _checkDeparture);
+    _checkDeparture(_status.value);
   }
 
   @override
@@ -49,7 +49,15 @@ class TravelReportController extends GetxController {
     if (!_enabled) return;
     final idToken = await _idToken();
     if (idToken == null) return;
-    await _post('visits', stock.toVisitJson(), idToken);
+    final bars = _status.value?.barsAndStatusModel;
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final body = stock.toVisitJson(
+      travel: bars?.travel,
+      statusTime: bars?.serverTime,
+      now: now,
+      reductionPercent: _settings.travelTimeReduction,
+    );
+    await _post('visits', body, idToken);
   }
 
   Future<void> _checkDeparture(StatusObservable? status) async {
@@ -61,6 +69,7 @@ class TravelReportController extends GetxController {
         lastSentDeparted: await _prefs.getTravelReportLastDeparted(),
         now: DateTime.now().millisecondsSinceEpoch ~/ 1000,
         version: appVersion,
+        reductionPercent: _settings.travelTimeReduction,
       );
       if (report == null) return;
       final idToken = await _idToken();
