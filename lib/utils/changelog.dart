@@ -106,7 +106,7 @@ class _MVersion {
 List<_MVersion> _modernChangelog() => [
   const _MVersion(
     version: 'v4.1.0',
-    date: '1 December 2026',
+    date: '15 December 2026',
     hotfixes: [],
     sections: [
       _MSection(
@@ -156,6 +156,7 @@ List<_MVersion> _modernChangelog() => [
           _MItem('Browser: fixed full lock letting some sections through'),
           _MItem('Foreign stocks: fixed restock alerts that could not be turned off'),
           _MItem('Foreign stocks: fixed list not loading with some Torn items'),
+          _MItem('Foreign stocks: faster loading when sources can\'t be reached'),
           _MItem('Browser: fixed new windows opening the wrong page', androidOnly: true),
         ],
       ),
