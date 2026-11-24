@@ -15,7 +15,7 @@ import {
   readVerification,
   setFlightSharing,
 } from "./flights";
-import { tornUrl } from "../shared/torn_api";
+import { tornErrorIn, tornUrl, tornV2Headers } from "../shared/torn_api";
 import { TORN_EXTRA_SECRETS } from "../shared/keys";
 
 const TORN_TIMEOUT_MS = 10_000;
@@ -29,11 +29,13 @@ const HOUR_MS = 3_600_000;
 
 async function tornGet(path: string, apiKey: string): Promise<any> {
   const response = await fetch(tornUrl(`https://api.torn.com/v2/${path}`), {
-    headers: { Authorization: `ApiKey ${apiKey}`, "User-Agent": "PDA-Flights/1.0" },
+    headers: tornV2Headers(apiKey, { "User-Agent": "PDA-Flights/1.0" }),
     signal: AbortSignal.timeout(TORN_TIMEOUT_MS),
   });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json();
+  if (response.ok) return response.json();
+  const error = tornErrorIn(await response.text());
+  if (error) return { error };
+  throw new Error(`HTTP ${response.status}`);
 }
 
 // The token is never kept nor logged

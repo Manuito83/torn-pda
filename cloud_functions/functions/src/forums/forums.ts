@@ -37,7 +37,7 @@ export const sendForumsSubscription = onSchedule({
 
         if (apiResponse.error) {
           // Handle API errors
-          if (apiResponse.error.error.includes("IP block")) {
+          if (apiResponse.error.code === 8 || apiResponse.error.error.includes("IP block")) {
             ipBlocks++;
           }
           return;

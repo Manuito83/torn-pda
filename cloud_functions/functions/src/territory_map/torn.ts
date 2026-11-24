@@ -1,6 +1,6 @@
 import { logger } from "firebase-functions/v2";
 import { MapState, utcDay } from "./types";
-import { tornUrl } from "../shared/torn_api";
+import { tornErrorIn, tornUrl, tornV2Headers } from "../shared/torn_api";
 
 const API_BASE = "https://api.torn.com/v2";
 const COMMENT = "PDA-Map";
@@ -85,29 +85,33 @@ export class TornClient {
     let response: Response;
     try {
       response = await this.fetcher(url, {
-        headers: { Authorization: `ApiKey ${this.key}`, "User-Agent": "PDA-Map/1.0" },
+        headers: tornV2Headers(this.key, { "User-Agent": "PDA-Map/1.0" }),
         signal: AbortSignal.timeout(attemptTimeout(this.deadlineMs, this.clockMs())),
       });
     } catch (error) {
       throw new Retryable(`network on ${path}: ${error}`);
     }
-    if (response.status >= 500 || response.status === 429) throw new Retryable(`HTTP ${response.status} on ${path}`);
-    if (!response.ok) throw new Error(`HTTP ${response.status} on ${path}`);
     const text = await response.text();
-    if (csv && !text.trimStart().startsWith("{")) return text;
-    let data: any;
-    try {
-      data = JSON.parse(text);
-    } catch {
-      throw new Retryable(`no JSON on ${path}`);
+    if (response.ok && csv && !text.trimStart().startsWith("{")) return text;
+    const retryable = response.status >= 500 || response.status === 429;
+    const err = tornErrorIn(text);
+    if (!err) {
+      if (retryable) throw new Retryable(`HTTP ${response.status} on ${path}`);
+      if (!response.ok) throw new Error(`HTTP ${response.status} on ${path}`);
+      let data: any;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw new Retryable(`no JSON on ${path}`);
+      }
+      if (data?.error) throw new TornError(Number(data.error?.code), String(data.error?.error));
+      return data;
     }
-    const err = data?.error;
-    if (!err) return data;
-    const code = Number(err.code);
-    if (RETRY_ERRORS.has(code)) throw new Retryable(`Torn ${code} on ${path}`);
-    const pause = pauseFor(code);
+    if (RETRY_ERRORS.has(err.code)) throw new Retryable(`Torn ${err.code} on ${path}`);
+    const pause = pauseFor(err.code);
     if (pause) this.state.pause_until = Math.max(this.state.pause_until, this.now + pause);
-    throw new TornError(code, String(err.error));
+    else if (retryable) throw new Retryable(`HTTP ${response.status} on ${path}`);
+    throw new TornError(err.code, err.error);
   }
 }
 

@@ -12,6 +12,21 @@ export function isApiKey(apiKey: unknown): apiKey is string {
   return typeof apiKey === "string" && apiKey !== "";
 }
 
+export function tornV2Headers(apiKey: string, more: Record<string, string> = {}): Record<string, string> {
+  return { Authorization: `ApiKey ${apiKey}`, "X-Http-Status-Codes": "true", ...more };
+}
+
+export function tornErrorIn(text: string): { code: number; error: string } | undefined {
+  let error: any;
+  try {
+    error = JSON.parse(text)?.error;
+  } catch {
+    return undefined;
+  }
+  if (typeof error !== "object" || error === null || !Number.isFinite(Number(error.code))) return undefined;
+  return { code: Number(error.code), error: String(error.error) };
+}
+
 export async function getUsersStat(apiKey: string, timeoutMs?: number) {
   return getUserSelections(apiKey, "profile,bars,travel,icons,cooldowns,newmessages,newevents,workstats", "PDA-Alerts", timeoutMs);
 }
@@ -31,11 +46,11 @@ export async function getFactionSelections(factionId: number, selections: string
 }
 
 export async function getUserBasic(apiKey: string, timeoutMs: number) {
-  return getTornJson("https://api.torn.com/v2/user/basic", timeoutMs, { Authorization: `ApiKey ${apiKey}` });
+  return getTornJson("https://api.torn.com/v2/user/basic", timeoutMs, tornV2Headers(apiKey));
 }
 
 export async function getTornItem(id: number, apiKey: string, timeoutMs: number) {
-  return getTornJson(`https://api.torn.com/v2/torn/${id}/items`, timeoutMs, { Authorization: `ApiKey ${apiKey}` });
+  return getTornJson(`https://api.torn.com/v2/torn/${id}/items`, timeoutMs, tornV2Headers(apiKey));
 }
 
 async function getTornJson(url: string, timeoutMs?: number, headers?: Record<string, string>) {
@@ -43,10 +58,10 @@ async function getTornJson(url: string, timeoutMs?: number, headers?: Record<str
     headers,
     signal: timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs),
   });
-  if (!response.ok) {
-    return { error: { error: `HTTP ${response.status}` } };
-  }
   const text = await response.text();
+  if (!response.ok) {
+    return { error: tornErrorIn(text) ?? { error: `HTTP ${response.status}` } };
+  }
   try {
     return JSON.parse(text) as any;
   } catch {
@@ -63,12 +78,12 @@ export async function getUsersRefills(apiKey: string) {
 export async function getUsersForums(apiKey: string): Promise<ForumsApiResponse> {
   const response = await fetch(tornUrl("https://api.torn.com/v2/user/forumsubscribedthreads"), {
     method: "GET",
-    headers: {
-      Authorization: `ApiKey ${apiKey}`,
-    },
+    headers: tornV2Headers(apiKey),
   });
 
   if (!response.ok) {
+    const error = tornErrorIn(await response.text());
+    if (error) return { error };
     throw new Error(`API request failed with status ${response.status}: ${response.statusText}`);
   }
 
