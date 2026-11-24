@@ -91,7 +91,14 @@ class _WorldFlightsPageState extends State<WorldFlightsPage> {
                     TextButton(onPressed: _flights.refresh, child: const Text('Retry')),
                   ],
                 ),
-              if (_flights.stats case final stats?) Expanded(flex: 2, child: _TravelStatsList(stats: stats)),
+              // Kept so the globe never resizes
+              Expanded(
+                flex: 2,
+                child: switch (_flights.stats) {
+                  final stats? => _TravelStatsList(stats: stats),
+                  null => const SizedBox.shrink(),
+                },
+              ),
             ],
           ),
         ),

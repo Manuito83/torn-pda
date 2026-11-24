@@ -129,6 +129,7 @@ class ForeignStockCardState extends State<ForeignStockCard> {
   ];
 
   Timer? _ticker;
+  bool _showCasesPending = false;
 
   // Showcases
   final GlobalKey _showcaseMoneyIcon = GlobalKey();
@@ -270,8 +271,16 @@ class ForeignStockCardState extends State<ForeignStockCard> {
   }
 
   Future<void> _launchShowCases(BuildContext ctx) async {
-    if (!widget.displayShowcase) return;
+    if (!widget.displayShowcase || _showCasesPending) return;
+    _showCasesPending = true;
     await Future.delayed(const Duration(seconds: 1), () async {
+      if (!mounted) return;
+
+      // Wait until this page is on top
+      while (mounted && ModalRoute.of(context)?.isCurrent == false) {
+        await Future.delayed(const Duration(seconds: 1));
+      }
+      _showCasesPending = false;
       if (!mounted) return;
 
       final List showCases = <GlobalKey<State<StatefulWidget>>>[];
