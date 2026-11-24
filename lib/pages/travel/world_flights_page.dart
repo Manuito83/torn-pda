@@ -3,9 +3,11 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_pda/models/travel/stock_events.dart';
+import 'package:torn_pda/models/travel/travel_stats.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/providers/world_flights_controller.dart';
+import 'package:torn_pda/utils/number_formatter.dart';
 import 'package:torn_pda/widgets/pda_scaffold.dart';
 import 'package:torn_pda/widgets/territory_map/flights_globe.dart';
 
@@ -55,6 +57,7 @@ class _WorldFlightsPageState extends State<WorldFlightsPage> {
           builder: (context, _) => Column(
             children: [
               Expanded(
+                flex: 3,
                 child: Stack(
                   children: [
                     // As tall as the page, sides cut
@@ -88,10 +91,90 @@ class _WorldFlightsPageState extends State<WorldFlightsPage> {
                     TextButton(onPressed: _flights.refresh, child: const Text('Retry')),
                   ],
                 ),
+              if (_flights.stats case final stats?) Expanded(flex: 2, child: _TravelStatsList(stats: stats)),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _TravelStatsList extends StatelessWidget {
+  const _TravelStatsList({required this.stats});
+
+  final TravelStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    Widget line(String label, String value) => Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: '$label: ',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            TextSpan(text: value),
+          ],
+        ),
+        style: small,
+      ),
+    );
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      children: [
+        Text('Last 7 days', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 6),
+        if (stats.flightsPerHour case final rate?)
+          line(
+            'Flights',
+            [
+              '$rate/h',
+              if (stats.busiestHour case final hour?) 'busiest ${hour.toString().padLeft(2, '0')}:00 TCT',
+            ].join(' - '),
+          ),
+        if (stats.fastestSellout case final record?)
+          line(
+            'Fastest sellout',
+            '${record.name} in ${record.place}, ${formatBigNumbers(record.quantity)} in ${statsSpan(record.seconds)}',
+          ),
+        for (final place in stats.places) _placeTile(place, line),
+      ],
+    );
+  }
+
+  Widget _placeTile(PlaceStats place, Widget Function(String, String) line) {
+    final summary = [
+      if (place.flightsPerHour case final rate?) '$rate flights/h',
+      if (place.medianStay case final stay?) 'stay ${statsSpan(stay)}',
+    ].join(' - ');
+    final details = [
+      if (place.averageStay case final stay?) line('Average stay', statsSpan(stay)),
+      if (place.bought.isNotEmpty)
+        line('Most bought', place.bought.map((b) => '${b.name} ${formatBigNumbers(b.perDay)}/day').join(', ')),
+      if (place.bestProfit.isNotEmpty)
+        line('Best vs market', place.bestProfit.map((p) => '${p.name} +\$${formatBigNumbers(p.profit)}').join(', ')),
+      if (place.fastestSellout case final record?)
+        line('Fastest sellout', '${record.name}, ${formatBigNumbers(record.quantity)} in ${statsSpan(record.seconds)}'),
+    ];
+    final title = Text(place.place);
+    final subtitle = summary.isEmpty ? null : Text(summary);
+    if (details.isEmpty) {
+      return ListTile(dense: true, contentPadding: EdgeInsets.zero, title: title, subtitle: subtitle);
+    }
+    return ExpansionTile(
+      dense: true,
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(bottom: 8),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      shape: const Border(),
+      title: title,
+      subtitle: subtitle,
+      children: details,
     );
   }
 }

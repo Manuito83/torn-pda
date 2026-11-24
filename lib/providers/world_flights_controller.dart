@@ -6,6 +6,7 @@ import 'package:torn_pda/models/territory_map/world_land.dart';
 import 'package:torn_pda/models/travel/flight_routes.dart';
 import 'package:torn_pda/models/travel/stock_events.dart';
 import 'package:torn_pda/models/travel/stock_file.dart';
+import 'package:torn_pda/models/travel/travel_stats.dart';
 import 'package:torn_pda/providers/faction_flights_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/utils/remote_files.dart';
@@ -24,12 +25,14 @@ class WorldFlightsController extends ChangeNotifier {
   WorldLand? land;
   List<FlightRoute>? routes;
   List<StockEvent> events = const [];
+  TravelStats? stats;
   bool loading = false;
   bool failed = false;
 
   ({List<FlightRoute> routes, int generatedAt})? _routesFile;
   String _routesEtag = '';
   String _eventsEtag = '';
+  String _statsEtag = '';
   Timer? _timer;
   bool _disposed = false;
 
@@ -91,6 +94,22 @@ class WorldFlightsController extends ChangeNotifier {
       }
     } catch (e) {
       log('world flights: events unreadable: $e');
+    }
+    try {
+      final download = await _files.downloadStockFile(
+        travelStatsFilePath,
+        viaWorker: _settings.foreignStocksWorkerReadRemoteConfig,
+        etag: _statsEtag,
+      );
+      if (download.bytes case final bytes?) {
+        stats = travelStatsFromFile(bytes);
+        _statsEtag = download.etag;
+      }
+    } catch (e) {
+      log('world flights: stats unreadable: $e');
+    }
+    if (stats case final read? when publishedFileOld(read.generatedAt, travelStatsMaxAge, now: DateTime.now())) {
+      stats = null;
     }
     loading = false;
     _changed();
