@@ -44,12 +44,7 @@ public abstract class HomeWidgetList extends HomeWidgetProvider {
             notice = "No " + kind;
         }
 
-        String link;
-        switch (kind) {
-            case "messages": link = "pdaWidget://messages:clicked"; break;
-            case "logs": link = "pdaWidget://shortcut:https://www.torn.com/page.php?sid=log"; break;
-            default: link = "pdaWidget://events:clicked";
-        }
+        String link = link(kind);
 
         for (int widgetId : appWidgetIds) {
             RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_list);
@@ -66,6 +61,14 @@ public abstract class HomeWidgetList extends HomeWidgetProvider {
             appWidgetManager.updateAppWidget(widgetId, view);
         }
         appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.list_view);
+    }
+
+    static String link(String kind) {
+        switch (kind) {
+            case "messages": return "pdaWidget://messages:clicked";
+            case "logs": return "pdaWidget://shortcut:https://www.torn.com/page.php?sid=log";
+            default: return "pdaWidget://events:clicked";
+        }
     }
 
     // Empty list on missing or bad JSON

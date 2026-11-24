@@ -15,6 +15,7 @@ import es.antonborri.home_widget.HomeWidgetProvider;
 public class HomeWidgetForeignRestock extends HomeWidgetProvider {
 
     static final String KIND = "restocks";
+    static final String LINK = "pdaWidget://restocks:clicked";
 
     @Override
     public void onUpdate(@NonNull Context context, @NonNull AppWidgetManager appWidgetManager, int[] appWidgetIds, @NonNull SharedPreferences prefs) {
@@ -36,7 +37,7 @@ public class HomeWidgetForeignRestock extends HomeWidgetProvider {
         String source = prefs.getString("restocks_source", "");
         String updatedText = oldest > 0 ? (source.isEmpty() ? "Updated" : source) + " " + WidgetCommon.formatTime(prefs, oldest) : "";
         String error = prefs.getString("restocks_error", "");
-        String notice = prefs.contains(KIND + "_list") ? "No restock alerts" : error.isEmpty() ? "Loading..." : error;
+        String notice = prefs.contains(KIND + "_list") ? "No items with restock alerts" : error.isEmpty() ? "Loading..." : error;
 
         for (int widgetId : appWidgetIds) {
             RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_restock);
@@ -49,7 +50,7 @@ public class HomeWidgetForeignRestock extends HomeWidgetProvider {
                 WidgetCommon.setupReload(view, context, prefs, dark);
                 view.setTextViewText(R.id.list_notice, notice);
                 view.setTextColor(R.id.list_notice, secondary);
-                WidgetCommon.setupList(view, context, widgetId, KIND, "RestocksClicked", "pdaWidget://restocks:clicked");
+                WidgetCommon.setupList(view, context, widgetId, KIND, "RestocksClicked", LINK);
             }
             appWidgetManager.updateAppWidget(widgetId, view);
         }

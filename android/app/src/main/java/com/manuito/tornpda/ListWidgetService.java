@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.StyleSpan;
@@ -95,7 +96,12 @@ public class ListWidgetService extends RemoteViewsService {
             row.setViewVisibility(R.id.row_dot, unread ? View.VISIBLE : View.INVISIBLE);
             row.setTextViewText(R.id.row_text, text);
             row.setTextColor(R.id.row_text, WidgetCommon.textColor(context, dark));
-            row.setOnClickFillInIntent(R.id.row_root, new Intent());
+            String link = HomeWidgetList.link(kind);
+            String id = item.optString("id");
+            if ("messages".equals(kind) && !id.isEmpty()) {
+                link = "pdaWidget://shortcut:https://www.torn.com/messages.php#/p=read&ID=" + id + "&suffix=inbox";
+            }
+            row.setOnClickFillInIntent(R.id.row_root, WidgetCommon.rowIntent(link));
             return row;
         }
 
@@ -142,7 +148,9 @@ public class ListWidgetService extends RemoteViewsService {
             }
             row.setTextViewText(R.id.row_stock, quantity > 0 ? String.format(Locale.US, "%,d", quantity) : "Empty");
             row.setTextColor(R.id.row_stock, quantity > 0 || stale ? text : context.getColor(R.color.widget_red));
-            row.setOnClickFillInIntent(R.id.row_root, new Intent());
+            String country = item.optString("country");
+            row.setOnClickFillInIntent(R.id.row_root, WidgetCommon.rowIntent(
+                    country.isEmpty() ? HomeWidgetForeignRestock.LINK : HomeWidgetForeignRestock.LINK + ":" + Uri.encode(country)));
             return row;
         }
 

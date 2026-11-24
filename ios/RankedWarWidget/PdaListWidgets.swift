@@ -53,6 +53,12 @@ struct PdaListView: View {
   }
 
   private func row(_ item: PdaListItem, lines: Int) -> some View {
+    Link(destination: pdaLink(kind.action(for: item))) {
+      rowContent(item, lines: lines)
+    }
+  }
+
+  private func rowContent(_ item: PdaListItem, lines: Int) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: 6) {
       Text(compactAge(of: item.time, at: entry.date))
         .font(.system(size: 11).monospacedDigit())

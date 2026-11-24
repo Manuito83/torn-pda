@@ -978,7 +978,10 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       launchBrowser = true;
       browserUrl = "https://www.torn.com/page.php?sid=stocks";
     } else if (link.contains("pdaWidget://restocks:clicked")) {
-      await _openForeignStocksPageIfNeeded();
+      final country = link.split("pdaWidget://restocks:clicked:");
+      await _openForeignStocksPageIfNeeded(
+        temporaryDestinationCountry: country.length > 1 ? Uri.decodeComponent(country[1]) : null,
+      );
       return;
     } else if (link.contains("pdaWidget://shortcut:")) {
       final String shortcutUrl = link.split("pdaWidget://shortcut:")[1];
@@ -3151,7 +3154,14 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
 
   Future<void> _openForeignStocksPageIfNeeded({String? temporaryDestinationCountry}) async {
     await _preferencesCompleter.future;
-    if (!mounted || routeName == "foreign_stock" || _openingForeignStocksExternally) return;
+    if (!mounted) return;
+    if (routeName == "foreign_stock") {
+      if (temporaryDestinationCountry != null) {
+        context.read<ForeignStockCountryController>().show(temporaryDestinationCountry);
+      }
+      return;
+    }
+    if (_openingForeignStocksExternally) return;
 
     _openingForeignStocksExternally = true;
 

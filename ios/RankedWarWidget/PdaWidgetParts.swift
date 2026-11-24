@@ -15,8 +15,8 @@ func pdaLink(_ action: String) -> URL {
   var components = URLComponents()
   components.scheme = "pdaWidget"
   components.host = "widget"
-  components.queryItems = [URLQueryItem(name: "action", value: "pdaWidget://\(action)")]
-  components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+  let value = "pdaWidget://\(action)".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+  components.percentEncodedQuery = "action=" + value
   return components.url!
 }
 
@@ -246,7 +246,8 @@ struct PdaFooter<C>: View {
               .font(.system(size: 10).monospacedDigit())
               .invalidatableContent()
           }
-          Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .semibold))
+          SpinningReloadIcon(trigger: entry.reloading, idleColor: .secondary)
+            .font(.system(size: 11, weight: .semibold))
         }
         .foregroundStyle(.secondary)
         .padding(.vertical, 4)
@@ -254,6 +255,44 @@ struct PdaFooter<C>: View {
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
+    }
+  }
+}
+
+struct SpinningReloadIcon: View {
+  let trigger: Bool
+  let idleColor: Color
+
+  @State private var isRotating = false
+
+  var body: some View {
+    Image(systemName: "arrow.clockwise")
+      .rotationEffect(Angle.degrees(isRotating ? 360 : 0))
+      .foregroundColor(isRotating ? .accentColor : idleColor)
+      .onAppear {
+        if trigger { spinOnce() }
+      }
+      .onChange(of: trigger) { newValue in
+        if newValue {
+          spinOnce()
+        } else {
+          withAnimation(nil) {
+            isRotating = false
+          }
+        }
+      }
+  }
+
+  private func spinOnce() {
+    guard !isRotating else { return }
+
+    withAnimation(.linear(duration: 0.7)) {
+      isRotating = true
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+      withAnimation(.easeOut(duration: 0.1)) {
+        isRotating = false
+      }
     }
   }
 }

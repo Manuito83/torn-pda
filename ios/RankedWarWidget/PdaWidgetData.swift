@@ -123,6 +123,11 @@ enum PdaListKind: String {
     }
   }
 
+  func action(for item: PdaListItem) -> String {
+    guard self == .messages, !item.id.isEmpty else { return action }
+    return "shortcut:https://www.torn.com/messages.php#/p=read&ID=\(item.id)&suffix=inbox"
+  }
+
   func items(in snapshot: PdaSnapshot) -> [PdaListItem]? {
     switch self {
     case .events: return snapshot.events

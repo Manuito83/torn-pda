@@ -65,6 +65,17 @@ class ReturnFlagPressed {
   ReturnFlagPressed({required this.flagPressed, required this.shortTap});
 }
 
+class ForeignStockCountryController extends ChangeNotifier {
+  String? _country;
+
+  String? get country => _country;
+
+  void show(String country) {
+    _country = country;
+    notifyListeners();
+  }
+}
+
 class ForeignStockPage extends StatefulWidget {
   final String? apiKey;
   final String? temporaryDestinationCountry;
@@ -110,8 +121,10 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     return resolved;
   }
 
+  late String? _tapDestination = widget.temporaryDestinationCountry;
+
   String? get _effectiveDestinationCountry {
-    final tapDestination = widget.temporaryDestinationCountry;
+    final tapDestination = _tapDestination;
     if (tapDestination != null && tapDestination.isNotEmpty) return tapDestination;
     return _autoDerivedDestinationCountry;
   }
@@ -131,7 +144,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
   }
 
   bool get _temporaryDestinationFromTap {
-    final tap = widget.temporaryDestinationCountry;
+    final tap = _tapDestination;
     return tap != null && tap.isNotEmpty && CountryHelper.fromName(tap) != CountryName.TORN;
   }
 
@@ -237,10 +250,22 @@ class ForeignStockPageState extends State<ForeignStockPage> {
   final Set<int> _blacklistedItemIds = <int>{};
 
   late StreamSubscription _willPopSubscription;
+  late final ForeignStockCountryController _countryController;
+
+  void _onCountryRequested() {
+    final country = _countryController.country;
+    if (!mounted || country == null) return;
+    setState(() {
+      _tapDestination = country;
+      _destinationFilterDismissedForSession = false;
+    });
+  }
 
   @override
   void initState() {
     super.initState();
+    _countryController = Provider.of<ForeignStockCountryController>(context, listen: false)
+      ..addListener(_onCountryRequested);
     _settingsProvider = Provider.of<SettingsProvider>(context, listen: false);
     _inventoryProvider = Provider.of<InventoryProvider>(context, listen: false);
     _inventoryProvider.addListener(_onInventoryChanged);
@@ -262,6 +287,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
   @override
   void dispose() {
     _willPopSubscription.cancel();
+    _countryController.removeListener(_onCountryRequested);
     _inventoryProvider.removeListener(_onInventoryChanged);
     _inventoryTimer?.cancel();
     _basket.dispose();

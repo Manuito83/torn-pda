@@ -31,7 +31,7 @@ struct PdaRestocksView: View {
 
         if let restocks = snapshot.restocks {
           if restocks.isEmpty {
-            notice("No restock alerts")
+            notice("No items with restock alerts")
           } else {
             ForEach(restocks.prefix(large ? 12 : 5)) { row($0) }
             Spacer(minLength: 0)
@@ -48,6 +48,13 @@ struct PdaRestocksView: View {
   }
 
   private func row(_ restock: PdaRestock) -> some View {
+    let country = restock.country.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+    return Link(destination: pdaLink("restocks:clicked:" + country)) {
+      rowContent(restock)
+    }
+  }
+
+  private func rowContent(_ restock: PdaRestock) -> some View {
     let stale = entry.date >= restock.staleAt
     return HStack(spacing: 8) {
       Image("ball_" + countryAsset(restock.country))

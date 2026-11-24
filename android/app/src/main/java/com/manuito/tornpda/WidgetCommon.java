@@ -227,9 +227,22 @@ final class WidgetCommon {
         view.setRemoteAdapter(R.id.list_view, service);
         view.setEmptyView(R.id.list_view, R.id.list_notice);
 
-        PendingIntent open = getUniquePendingIntent(context, action, link, 0);
-        view.setOnClickPendingIntent(R.id.list_header, open);
-        view.setPendingIntentTemplate(R.id.list_view, open);
+        view.setOnClickPendingIntent(R.id.list_header, getUniquePendingIntent(context, action, link, 0));
+
+        // Every row fills in its own link
+        Intent rows = new Intent(context, MainActivity.class);
+        rows.setAction(action + "Row");
+        view.setPendingIntentTemplate(R.id.list_view,
+                PendingIntent.getActivity(context, 0, rows, PendingIntent.FLAG_UPDATE_CURRENT | getMutableFlag()));
+    }
+
+    static Intent rowIntent(String link) {
+        return new Intent().setData(Uri.parse(link));
+    }
+
+    // Fill-in intents need a mutable template
+    static int getMutableFlag() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0;
     }
 
     // Mandatory from Android 12

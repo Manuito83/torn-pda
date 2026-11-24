@@ -34,6 +34,7 @@ import 'package:toastification/toastification.dart';
 // Project imports:
 import 'package:torn_pda/drawer.dart';
 import 'package:torn_pda/firebase_options.dart';
+import 'package:torn_pda/pages/travel/foreign_stock_page.dart';
 import 'package:torn_pda/providers/api/api_caller.dart';
 import 'package:torn_pda/providers/attacks_provider.dart';
 import 'package:torn_pda/providers/audio_controller.dart';
@@ -302,6 +303,7 @@ Future<void> main() async {
         ChangeNotifierProvider<TerritoryWarsController>(create: (context) => TerritoryWarsController()),
         ChangeNotifierProvider<TerritoryAlertsController>(create: (context) => TerritoryAlertsController()),
         Provider<RestockWidgetTopicsController>(create: (context) => RestockWidgetTopicsController()),
+        ChangeNotifierProvider<ForeignStockCountryController>(create: (context) => ForeignStockCountryController()),
         ChangeNotifierProvider<TerritoryHistoryController>(create: (context) => TerritoryHistoryController()),
         ChangeNotifierProvider<TerritoryShareController>(create: (context) => TerritoryShareController()),
         Provider<TerritoryMapUsage>(create: (context) => TerritoryMapUsage()),

@@ -31,6 +31,7 @@ struct PdaRefreshIntent: AppIntent {
 
   func perform() async throws -> some IntentResult {
     UserDefaults(suiteName: pdaAppGroup)?.set(true, forKey: "widget_force_fetch")
+    UserDefaults(suiteName: pdaAppGroup)?.set(Date(), forKey: "widget_reload_requested")
     WidgetCenter.shared.reloadAllTimelines()
     return .result()
   }
@@ -54,6 +55,7 @@ struct PdaSnapshotEntry<Configuration>: TimelineEntry {
   var tornTime: Bool
   var cooldownEndTime: Bool
   var hiddenStatusIcons: Set<Int> = []
+  var reloading = false
   var configuration: Configuration
 }
 
@@ -103,11 +105,16 @@ enum PdaWidgetStore {
     let now = Date()
     let (snapshot, failure) = await latestSnapshot(now: now)
     let horizon = now + 4 * 3600
-    let dates = [now] + (snapshot?.changeDates(until: horizon) ?? []).filter { $0 > now }
+    var dates = [now] + (snapshot?.changeDates(until: horizon) ?? []).filter { $0 > now }
     let first = entry(at: now, snapshot: snapshot, error: failure, configuration: configuration)
+    let requested = prefs?.object(forKey: "widget_reload_requested") as? Date
+    let reloading = requested.map { now.timeIntervalSince($0) < 40 } ?? false
+    // Entry that ends the spin
+    if reloading, !dates.contains(where: { $0 > now && $0 < now + 40 }) { dates.insert(now + 40, at: 1) }
     let entries = dates.map { date in
       var next = first
       next.date = date
+      next.reloading = reloading && date == now
       return next
     }
     var reloadAt = now + 15 * 60
