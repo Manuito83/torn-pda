@@ -1006,15 +1006,28 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     int? status;
     for (int attempt = 0; attempt < 2; attempt++) {
       try {
-        final Uint8List body;
+        Uint8List? body;
+        Uint8List? workerFile;
         if (source == StockSource.tornPda) {
-          body = (await _files.download(stockFilePath).timeout(const Duration(seconds: 6))).bytes!;
+          final viaWorker = _settingsProvider!.foreignStocksWorkerReadRemoteConfig;
+          const timeout = Duration(seconds: 6);
+          final worker = _settingsProvider!.foreignStocksWorkerFileRemoteConfig
+              ? _files
+                    .downloadStockFile(workerStockFilePath, viaWorker: viaWorker, timeout: timeout)
+                    .then<Uint8List?>((d) => d.bytes, onError: (_) => null)
+              : Future<Uint8List?>.value();
+          try {
+            body = (await _files.downloadStockFile(stockFilePath, viaWorker: viaWorker, timeout: timeout)).bytes!;
+          } catch (_) {
+            if (await worker == null) rethrow;
+          }
+          workerFile = await worker;
         } else {
           final response = await http.get(Uri.parse(source.url!)).timeout(const Duration(seconds: 6));
           if (response.statusCode != 200) throw HttpStatusException(response.statusCode);
           body = response.bodyBytes;
         }
-        final model = stockSourceModel(source, body, now: DateTime.now());
+        final model = stockSourceModel(source, body, workerFile: workerFile, now: DateTime.now());
         if (model == null) return (apiSuccess: false, apiMessage: "Outdated or empty");
         _stocksModel = model;
         _stockCategories = null;

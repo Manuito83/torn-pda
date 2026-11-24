@@ -9,7 +9,6 @@ import 'package:torn_pda/models/travel/basket_ready.dart';
 import 'package:torn_pda/models/travel/foreign_stock_in.dart';
 import 'package:torn_pda/models/travel/shop_capacity.dart';
 import 'package:torn_pda/models/travel/stock_file.dart';
-import 'package:torn_pda/models/travel/stock_sources.dart';
 import 'package:torn_pda/providers/api/api_v1_calls.dart';
 import 'package:torn_pda/providers/foreign_stock_basket_controller.dart';
 import 'package:torn_pda/providers/foreign_stock_forecast_controller.dart';
@@ -38,8 +37,8 @@ class BasketReadyController extends ChangeNotifier {
 
   // Absent from a file is not gone
   final _stocks = <String, ForeignStock>{};
-  String _etag = '';
-  int? _fileDate;
+  // Last bytes per file, for 304s
+  final _downloads = <String, ({Uint8List bytes, String etag, int generatedAt})>{};
   DateTime? _fileAt;
   bool _failed = false;
   ItemsModel? _items;
@@ -123,30 +122,46 @@ class BasketReadyController extends ChangeNotifier {
       _forgetFile();
       return false;
     }
-    try {
-      final download = await _files.download(stockFilePath, etag: _etag);
-      if (download.bytes case final bytes?) {
-        final file = stockFileFromGzip(bytes);
-        _stocks.addAll(file.stocks);
-        _fileDate = file.generatedAt;
-        _etag = download.etag;
+    final paths = [stockFilePath, if (_settings.foreignStocksWorkerFileRemoteConfig) workerStockFilePath];
+    _downloads.removeWhere((path, _) => !paths.contains(path));
+    var reached = false;
+    for (final path in paths) {
+      try {
+        final download = await _files.downloadStockFile(
+          path,
+          viaWorker: _settings.foreignStocksWorkerReadRemoteConfig,
+          etag: _downloads[path]?.etag ?? '',
+        );
+        reached = true;
+        if (download.bytes case final bytes?) {
+          final generatedAt = stockFileFromGzip(bytes).generatedAt;
+          // R2 can lag behind the worker
+          if (generatedAt >= (_downloads[path]?.generatedAt ?? 0)) {
+            _downloads[path] = (bytes: bytes, etag: download.etag, generatedAt: generatedAt);
+          }
+        }
+      } catch (e) {
+        log('basket ready: $path failed: $e');
       }
-    } catch (e) {
-      log('basket ready: stock file failed: $e');
-      return false;
     }
-    if (_fileDate == null || publishedFileOld(_fileDate!, stockFileMaxAge, now: now)) {
+    if (!reached) return false;
+    final file = newestStockFile(
+      firebase: _downloads[stockFilePath]?.bytes,
+      worker: _downloads[workerStockFilePath]?.bytes,
+      now: now,
+    );
+    if (file == null) {
       _forgetFile();
       return false;
     }
+    _stocks.addAll(file.stocks);
     return true;
   }
 
   // Old stocks count as no data
   void _forgetFile() {
     _stocks.clear();
-    _etag = '';
-    _fileDate = null;
+    _downloads.clear();
   }
 
   void _compute() {

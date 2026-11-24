@@ -20,6 +20,10 @@ import 'package:torn_pda/widgets/chat/native_chat.dart';
 const remoteConfigDefaults = <String, dynamic>{
   // Foreign Stock and travel
   "foreign_stocks_file_first": false,
+  // Worker file competes per country
+  "foreign_stocks_worker_file": false,
+  // Stock files through the worker, else R2
+  "foreign_stocks_worker_read": true,
   "world_flights_enabled": true,
   "travel_report_enabled": false,
   "travel_basket_shop_enabled": true,
@@ -110,6 +114,8 @@ void applyRemoteConfig(
 }) {
   // Foreign Stock and travel
   settings.foreignStocksFileFirstRemoteConfig = remoteConfig.getBool("foreign_stocks_file_first");
+  settings.foreignStocksWorkerFileRemoteConfig = remoteConfig.getBool("foreign_stocks_worker_file");
+  settings.foreignStocksWorkerReadRemoteConfig = remoteConfig.getBool("foreign_stocks_worker_read");
   settings.worldFlightsEnabledRemoteConfig = remoteConfig.getBool("world_flights_enabled");
   settings.travelReportEnabledRemoteConfig = remoteConfig.getBool("travel_report_enabled");
   settings.travelBasketShopEnabledRemoteConfig = remoteConfig.getBool("travel_basket_shop_enabled");

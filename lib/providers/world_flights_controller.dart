@@ -7,13 +7,17 @@ import 'package:torn_pda/models/travel/flight_routes.dart';
 import 'package:torn_pda/models/travel/stock_events.dart';
 import 'package:torn_pda/models/travel/stock_file.dart';
 import 'package:torn_pda/providers/faction_flights_controller.dart';
+import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/utils/remote_files.dart';
 
 const _refreshEvery = Duration(minutes: 1);
 
 class WorldFlightsController extends ChangeNotifier {
-  WorldFlightsController({RemoteFiles? files, this.source = const FlightsSource()}) : _files = files ?? RemoteFiles();
+  WorldFlightsController({required SettingsProvider settings, RemoteFiles? files, this.source = const FlightsSource()})
+    : _settings = settings,
+      _files = files ?? RemoteFiles();
 
+  final SettingsProvider _settings;
   final RemoteFiles _files;
   final FlightsSource source;
 
@@ -57,7 +61,11 @@ class WorldFlightsController extends ChangeNotifier {
       }
     }
     try {
-      final download = await _files.download(flightsFilePath, etag: _routesEtag);
+      final download = await _files.downloadStockFile(
+        flightsFilePath,
+        viaWorker: _settings.foreignStocksWorkerReadRemoteConfig,
+        etag: _routesEtag,
+      );
       if (download.bytes case final bytes?) {
         _routesFile = flightRoutesFromFile(bytes);
         _routesEtag = download.etag;
@@ -72,7 +80,11 @@ class WorldFlightsController extends ChangeNotifier {
       log('world flights: routes unreadable: $e');
     }
     try {
-      final download = await _files.download(stockEventsFilePath, etag: _eventsEtag);
+      final download = await _files.downloadStockFile(
+        stockEventsFilePath,
+        viaWorker: _settings.foreignStocksWorkerReadRemoteConfig,
+        etag: _eventsEtag,
+      );
       if (download.bytes case final bytes?) {
         events = stockEventsFromFile(bytes);
         _eventsEtag = download.etag;

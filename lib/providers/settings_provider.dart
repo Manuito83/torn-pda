@@ -984,6 +984,20 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _foreignStocksWorkerFileRemoteConfig = false;
+  bool get foreignStocksWorkerFileRemoteConfig => _foreignStocksWorkerFileRemoteConfig;
+  set foreignStocksWorkerFileRemoteConfig(bool value) {
+    _foreignStocksWorkerFileRemoteConfig = value;
+    notifyListeners();
+  }
+
+  bool _foreignStocksWorkerReadRemoteConfig = true;
+  bool get foreignStocksWorkerReadRemoteConfig => _foreignStocksWorkerReadRemoteConfig;
+  set foreignStocksWorkerReadRemoteConfig(bool value) {
+    _foreignStocksWorkerReadRemoteConfig = value;
+    notifyListeners();
+  }
+
   bool _worldFlightsEnabledRemoteConfig = true;
   bool get worldFlightsEnabledRemoteConfig => _worldFlightsEnabledRemoteConfig;
   set worldFlightsEnabledRemoteConfig(bool value) {

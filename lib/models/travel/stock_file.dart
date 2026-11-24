@@ -1,10 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:torn_pda/models/travel/foreign_stock_in.dart';
 
 const stockFilePath = 'stocks/current.json.gz';
+const workerStockFilePath = 'stocks/current.worker.json.gz';
+const stockFileMaxAge = Duration(minutes: 10);
 
 // Format 1 R2 file, gzipped
 ({T body, int generatedAt}) readPublishedFile<T>(Uint8List bytes, String key) {
@@ -24,6 +27,47 @@ bool publishedFileOld(int generatedAt, Duration maxAge, {required DateTime now})
   return (stocks: _items(file.body), generatedAt: file.generatedAt);
 }
 
+// Newer country wins, ties keep Firebase
+({Map<String, ForeignStock> stocks, int generatedAt})? newestStockFile({
+  Uint8List? firebase,
+  Uint8List? worker,
+  required DateTime now,
+}) {
+  ({Map<String, ForeignStock> stocks, int generatedAt})? read(Uint8List? bytes) {
+    try {
+      final file = bytes == null ? null : stockFileFromGzip(bytes);
+      return file == null || publishedFileOld(file.generatedAt, stockFileMaxAge, now: now) ? null : file;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  final base = read(firebase);
+  final own = read(worker);
+  if (base == null || own == null) return base ?? own;
+
+  Map<String, int> countryDates(Iterable<ForeignStock> stocks) {
+    final dates = <String, int>{};
+    for (final stock in stocks) {
+      dates[stock.countryCode!] = max(dates[stock.countryCode!] ?? 0, stock.timestamp!);
+    }
+    return dates;
+  }
+
+  final baseDates = countryDates(base.stocks.values);
+  final ownDates = countryDates(own.stocks.values);
+  bool ownWins(String country) => (ownDates[country] ?? -1) > (baseDates[country] ?? -1);
+  return (
+    stocks: {
+      for (final MapEntry(:key, :value) in base.stocks.entries)
+        if (!ownWins(value.countryCode!)) key: value,
+      for (final MapEntry(:key, :value) in own.stocks.entries)
+        if (ownWins(value.countryCode!)) key: value,
+    },
+    generatedAt: max(base.generatedAt, own.generatedAt),
+  );
+}
+
 Map<String, ForeignStock> _items(Map<dynamic, dynamic> items) => {
   for (final MapEntry(:key, :value) in items.entries)
     if (value case {
@@ -37,12 +81,6 @@ Map<String, ForeignStock> _items(Map<dynamic, dynamic> items) => {
       '$key': ForeignStock(id: id, name: name, quantity: quantity, cost: cost, countryCode: country)
         ..timestamp = updated,
 };
-
-// Timestamp is generated_at
-ForeignStockInModel stockFileModel(Uint8List bytes) {
-  final file = stockFileFromGzip(bytes);
-  return stockModel(file.stocks.values)..timestamp = file.generatedAt;
-}
 
 ForeignStockInModel stockModel(Iterable<ForeignStock> stocks) {
   final countries = <String, CountryDetails>{};

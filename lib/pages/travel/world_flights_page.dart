@@ -17,7 +17,7 @@ class WorldFlightsPage extends StatefulWidget {
 }
 
 class _WorldFlightsPageState extends State<WorldFlightsPage> {
-  final _flights = WorldFlightsController();
+  late final _flights = WorldFlightsController(settings: context.read<SettingsProvider>());
   final _now = ValueNotifier(DateTime.now());
   late final AppLifecycleListener _lifecycle;
 

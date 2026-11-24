@@ -4,7 +4,6 @@ import 'dart:developer';
 
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:torn_pda/main.dart';
@@ -13,10 +12,9 @@ import 'package:torn_pda/models/travel/foreign_stock_out.dart';
 import 'package:torn_pda/providers/chain_status_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/torn-pda-native/stats/usage_counters.dart';
+import 'package:torn_pda/utils/remote_files.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 
-// Debug only, e.g. http://10.0.2.2:8787
-const _devUrl = String.fromEnvironment('STOCKS_WORKER_URL');
 const _timeout = Duration(seconds: 8);
 
 class TravelReportController extends GetxController {
@@ -28,9 +26,7 @@ class TravelReportController extends GetxController {
   Worker? _statusWorker;
   bool _checkingDeparture = false;
 
-  bool get _devMode => kDebugMode && _devUrl.isNotEmpty;
-  bool get _enabled => _settings.travelReportEnabledRemoteConfig || _devMode;
-  String get _baseUrl => _devMode ? _devUrl : 'https://stocks.tornpda.com';
+  bool get _enabled => _settings.travelReportEnabledRemoteConfig || stocksWorkerDevMode;
 
   @override
   void onInit() {
@@ -103,7 +99,7 @@ class TravelReportController extends GetxController {
       if (appCheck != null) headers['X-Firebase-AppCheck'] = appCheck;
 
       final response = await http
-          .post(Uri.parse('$_baseUrl/v1/$path'), headers: headers, body: jsonEncode(body))
+          .post(Uri.parse('$stocksWorkerUrl/v1/$path'), headers: headers, body: jsonEncode(body))
           .timeout(_timeout);
       log("Stocks worker replied to $path with ${response.statusCode}");
       if (response.statusCode >= 200 && response.statusCode < 300) return true;
