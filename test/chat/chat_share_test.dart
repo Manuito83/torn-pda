@@ -4,20 +4,30 @@ import 'package:bot_toast/bot_toast.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:torn_pda/models/chat/chat_item_price.dart';
 import 'package:torn_pda/models/chat/chat_models.dart';
 import 'package:torn_pda/models/chat/chat_share.dart';
 import 'package:torn_pda/models/chat/chat_share_out.dart';
+import 'package:torn_pda/models/chat/chat_player_card.dart';
+import 'package:torn_pda/models/chat/chat_watch_condition.dart';
 import 'package:torn_pda/models/faction/faction_model.dart';
+import 'package:torn_pda/models/inventory/inventory_v2_model.dart';
+import 'package:torn_pda/models/stakeouts/stakeout_model.dart';
 import 'package:torn_pda/pages/chat/chat_conversation_page.dart';
 import 'package:torn_pda/providers/chat/chat_controller.dart';
 import 'package:torn_pda/providers/chat/chat_image_upload.dart';
 import 'package:torn_pda/providers/chat/chat_prefs.dart';
+import 'package:torn_pda/providers/inventory_provider.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
+import 'package:torn_pda/providers/stakeouts_controller.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/widgets/chaining/share_attack_options.dart';
 import 'package:torn_pda/widgets/chat/chat_composer.dart';
+import 'package:torn_pda/widgets/chat/chat_player_actions_widgets.dart';
+import 'package:torn_pda/widgets/chat/chat_price_check_widgets.dart';
 import 'package:torn_pda/widgets/chat/chat_share_widgets.dart';
 import 'package:torn_pda/widgets/chat/native_chat.dart';
 
@@ -52,14 +62,41 @@ Future<List<String>> _composer(WidgetTester tester) async {
 
 String _box(WidgetTester tester) => tester.widget<TextField>(find.byType(TextField).first).controller!.text;
 
+class _Stakeouts extends StakeoutsController {
+  @override
+  // ignore: must_call_super
+  void onInit() {}
+
+  @override
+  Future<AddStakeoutResult> addStakeout({required String inputId}) async {
+    stakeouts.add(Stakeout(id: inputId, name: 'x', status: null, lastAction: null));
+    update();
+    return AddStakeoutResult(success: true, id: inputId);
+  }
+
+  @override
+  void removeStakeout({required String? removeId}) {
+    stakeouts.removeWhere((s) => s.id == removeId);
+    update();
+  }
+
+  @override
+  void savePreferences() {}
+
+  @override
+  Future<void> setOnline({required Stakeout? stakeout, required bool onlineEnabled}) async {
+    stakeout!.onlineEnabled = onlineEnabled;
+  }
+}
+
 void main() {
   useTempPathProvider();
 
   tearDown(() {
-    NativeChat.controller.sharePending.value = null;
-    NativeChat.prefs.imageHost = ChatImageHost.imgur;
-    NativeChat.debugCanShareToFaction = null;
-    NativeChat.closeQuickWindow();
+    pdaChat().controller.sharePending.value = null;
+    pdaChat().prefs.imageHost = ChatImageHost.imgur;
+    pdaChat().debugCanShareToFaction = null;
+    pdaChat().windows.closeQuickWindow();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(_share, null);
   });
 
@@ -136,7 +173,7 @@ void main() {
     });
 
     testWidgets('menu share text', (tester) async {
-      NativeChat.prefs.introSeen = true;
+      pdaChat().prefs.introSeen = true;
       final calls = <Map>[];
       const channel = MethodChannel('dev.fluttercommunity.plus/share');
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
@@ -236,24 +273,24 @@ void main() {
       ChatShareIn.offer('global', const ChatShared(text: 'hi'));
       final sent = await _composer(tester);
       expect(_box(tester), isEmpty);
-      expect(NativeChat.controller.sharePending.value, isNotNull);
+      expect(pdaChat().controller.sharePending.value, isNotNull);
 
       ChatShareIn.offer('faction', const ChatShared(text: 'https://www.torn.com/x'));
       await tester.pumpAndSettle();
       expect(_box(tester).trim(), 'https://www.torn.com/x');
       expect(sent, isEmpty);
-      expect(NativeChat.controller.sharePending.value, isNull);
+      expect(pdaChat().controller.sharePending.value, isNull);
     });
 
     testWidgets('a share older than two minutes is dropped', (tester) async {
-      NativeChat.controller.sharePending.value = (
+      pdaChat().controller.sharePending.value = (
         roomId: 'faction',
         shared: const ChatShared(text: 'old'),
         at: DateTime.now().subtract(const Duration(minutes: 3)),
       );
       await _composer(tester);
       expect(_box(tester), isEmpty);
-      expect(NativeChat.controller.sharePending.value, isNull);
+      expect(pdaChat().controller.sharePending.value, isNull);
     });
 
     testWidgets('a shared image asks before uploading', (tester) async {
@@ -261,7 +298,7 @@ void main() {
         _share,
         (call) async => throw PlatformException(code: 'too_big'),
       );
-      NativeChat.prefs.imageHost = ChatImageHost.catbox;
+      pdaChat().prefs.imageHost = ChatImageHost.catbox;
       ChatShareIn.offer('faction', const ChatShared(image: 'content://x/1', type: 'image/png'));
       final sent = await _composer(tester);
       expect(find.text('Upload the shared image?'), findsOneWidget);
@@ -282,13 +319,13 @@ void main() {
   group('faction share', () {
     test('attack share to faction', () {
       NativeChat.shareToFaction('Target: Alpha [1]\nURL: u\n');
-      expect(NativeChat.controller.sharePending.value!.roomId, 'faction');
-      expect(NativeChat.controller.sharePending.value!.shared.text, 'Target: Alpha [1]\nURL: u');
-      expect(NativeChat.quickWindows.value, ['faction']);
+      expect(pdaChat().controller.sharePending.value!.roomId, 'faction');
+      expect(pdaChat().controller.sharePending.value!.shared.text, 'Target: Alpha [1]\nURL: u');
+      expect(pdaChat().windows.quickWindows.value, ['faction']);
 
       NativeChat.shareToFaction('Target: Bravo [2]');
-      expect(NativeChat.quickWindows.value, ['faction']);
-      expect(NativeChat.controller.sharePending.value!.shared.text, 'Target: Bravo [2]');
+      expect(pdaChat().windows.quickWindows.value, ['faction']);
+      expect(pdaChat().controller.sharePending.value!.shared.text, 'Target: Bravo [2]');
     });
 
     testWidgets('faction chat button only when allowed', (tester) async {
@@ -317,24 +354,120 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      NativeChat.debugCanShareToFaction = false;
+      pdaChat().debugCanShareToFaction = false;
       await open();
       expect(find.text('FACTION\nCHAT'), findsNothing);
       tester.state<NavigatorState>(find.byType(Navigator)).pop();
       await tester.pumpAndSettle();
 
-      NativeChat.debugCanShareToFaction = true;
+      pdaChat().debugCanShareToFaction = true;
       await open();
       await tester.tap(find.text('FACTION\nCHAT'));
       await tester.pumpAndSettle();
       expect(find.byType(ShareAttackDialog), findsNothing);
       expect(settings.shareOptions, isEmpty);
-      expect(NativeChat.controller.sharePending.value!.roomId, 'faction');
+      expect(pdaChat().controller.sharePending.value!.roomId, 'faction');
       expect(
-        NativeChat.controller.sharePending.value!.shared.text,
+        pdaChat().controller.sharePending.value!.shared.text,
         'Target: Bravo [42]\nURL: https://www.torn.com/page.php?sid=attack&user2ID=42',
       );
-      expect(NativeChat.quickWindows.value, ['faction']);
+      expect(pdaChat().windows.quickWindows.value, ['faction']);
+    });
+  });
+
+  testWidgets('watch button adds a stakeout with undo', (tester) async {
+    expect(ChatWatchCondition.forKind(ChatStatusKind.hospital), ChatWatchCondition.okay);
+    expect(ChatWatchCondition.forKind(ChatStatusKind.jail), ChatWatchCondition.freed);
+    expect(ChatWatchCondition.forKind(ChatStatusKind.travel), ChatWatchCondition.landed);
+    expect(ChatWatchCondition.forKind(ChatStatusKind.okay), ChatWatchCondition.online);
+    expect(ChatWatchCondition.forKind(null), ChatWatchCondition.online);
+
+    resetTestChat();
+    addTearDown(resetTestChat);
+    chatRuntime().playerCards.resetForTests();
+    addTearDown(() => chatRuntime().playerCards.resetForTests());
+    chatRuntime().playerCards.fetch = (id) async => {
+      'profile': {
+        'status': {'state': 'Okay'},
+      },
+    };
+    final stakeouts = Get.put<StakeoutsController>(_Stakeouts());
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: BotToastInit(),
+        navigatorObservers: [BotToastNavigatorObserver()],
+        home: const Scaffold(body: ChatWatchButton(id: 7)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Notify me when online'));
+    await tester.pumpAndSettle();
+    expect(stakeouts.stakeouts.single.onlineEnabled, isTrue);
+    expect(find.text('Watching'), findsWidgets);
+    await tester.tap(find.byType(TextButton));
+    await tester.pumpAndSettle();
+    expect(stakeouts.stakeouts, isEmpty);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(stakeouts.stakeouts.single.onlineEnabled, isTrue);
+  });
+
+  group('own stock', () {
+    const catalog = {206: ChatCatalogItem(name: 'Xanax', marketValue: 830000, type: 'DRUG')};
+
+    Future<List<String>> pumpStock(WidgetTester tester, InventoryCategoryFetcher fetch, List<String> texts) async {
+      addTearDown(() => chatRuntime().previews.resetForTests());
+      chatRuntime().previews.resetForTests();
+      chatRuntime().previews.fetchItems = () async => catalog;
+      chatRuntime().prefs.priceCheck = true;
+      final asked = <String>[];
+      final stock = InventoryProvider(
+        fetcher: (category, {required withDisplay}) {
+          asked.add(category);
+          return fetch(category, withDisplay: withDisplay);
+        },
+        readStore: () async => '',
+        writeStore: (_) async {},
+      );
+      addTearDown(stock.dispose);
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: stock,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [for (final t in texts) ChatTradeInsert(roomId: 'trade', text: t, color: Colors.black)],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      return asked;
+    }
+
+    InventoryV2Category owned(int amount) => InventoryV2Category(
+      items: [InventoryV2Item(id: 206, amount: amount, equipped: false, name: '', factionOwned: false)],
+      timestamp: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+    );
+
+    testWidgets('shows the stock under the chip and asks once per category', (tester) async {
+      final asked = await pumpStock(tester, (c, {required withDisplay}) async => owned(14), [
+        'WTS Xanax 800k',
+        'WTB Xanax 810k',
+      ]);
+      expect(find.text('You have 14 - only you see this'), findsNWidgets(2));
+      expect(asked, ['Drug']);
+    });
+
+    testWidgets('a failed category adds no line and is not asked again', (tester) async {
+      final asked = await pumpStock(tester, (c, {required withDisplay}) async => null, [
+        'WTS Xanax 800k',
+        'WTB Xanax 810k',
+      ]);
+      expect(find.textContaining('only you see this'), findsNothing);
+      expect(asked, ['Drug']);
     });
   });
 }

@@ -91,7 +91,7 @@ bool chainMiniHiddenByBrowser(BuildContext context) =>
     context.select<WebViewProvider?, bool>((w) => w?.browserShowInForeground ?? false);
 
 // No room over a full screen chat
-bool get _hiddenByChat => NativeChat.screenOpen.value || NativeChat.bigWindowFull;
+bool get _hiddenByChat => pdaChat().windows.screenOpen.value || pdaChat().windows.bigWindowFull;
 
 class ChainMiniHost extends StatelessWidget {
   const ChainMiniHost({super.key});
@@ -102,7 +102,7 @@ class ChainMiniHost extends StatelessWidget {
     final hidden = chainMiniHiddenByBrowser(context);
     final open = Get.find<ChainStatusController>().miniWindowOpen;
     final mini = ListenableBuilder(
-      listenable: Listenable.merge([open, NativeChat.bigWindow, NativeChat.screenOpen]),
+      listenable: Listenable.merge([open, pdaChat().windows.bigWindow, pdaChat().windows.screenOpen]),
       builder: (context, _) =>
           open.value && !hidden && !_hiddenByChat ? const _ChainMiniFrame() : const SizedBox.shrink(),
     );
@@ -392,11 +392,11 @@ class _ChainMiniFrameState extends State<_ChainMiniFrame> with WidgetsBindingObs
         textZoom: 100,
         mediaPlaybackRequiresUserGesture: true,
         isInspectable: kDebugMode || settings.browserRemoteDebugging,
-        contentBlockers: [if (NativeChat.compiled) tchatBundleBlocker],
+        contentBlockers: [if (pdaChat().session.compiled) tchatBundleBlocker],
       ),
       initialUserScripts: UnmodifiableListView([
         UserScript(source: _viewportScript, injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START),
-        if (NativeChat.compiled) tchatGuardScript,
+        if (pdaChat().session.compiled) tchatGuardScript,
       ]),
       onWebViewCreated: (c) {
         _controller = c;

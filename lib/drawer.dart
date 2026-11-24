@@ -30,6 +30,7 @@ import 'package:torn_chat/chat_push.dart';
 // Project imports:
 import 'package:torn_pda/main.dart';
 import 'package:torn_pda/models/app_orientations.dart';
+import 'package:torn_pda/models/chat/chat_tap_payload.dart';
 import 'package:torn_pda/models/cityshops/city_shop_item_model.dart';
 import 'package:torn_pda/models/faction/faction_attacks_model.dart';
 import 'package:torn_pda/models/feedback/feedback_input.dart';
@@ -285,12 +286,12 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
           );
         } else if (shortcutType.startsWith(NativeChat.shortcutPrefix)) {
           await _preferencesCompleter.future;
-          selectNotificationStream.add(NativeChat.tapPayload(shortcutType.substring(NativeChat.shortcutPrefix.length)));
+          selectNotificationStream.add(chatTapPayload(shortcutType.substring(NativeChat.shortcutPrefix.length)));
         }
       });
 
       // The chat start publishes the menu
-      if (!NativeChat.compiled) Get.find<AppIconMenuController>().publish();
+      if (!pdaChat().session.compiled) Get.find<AppIconMenuController>().publish();
     } catch (e, stackTrace) {
       log("Error initializing quick actions: $e");
       logErrorToCrashlytics("Error initializing quick actions", e, stackTrace);
@@ -1289,7 +1290,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
 
     final chatDm = ChatPush.fromData(message);
     if (chatDm != null) {
-      selectNotificationStream.add(NativeChat.dmTapPayload(chatDm.senderId, chatDm.senderName));
+      selectNotificationStream.add(pdaChat().session.dmTapPayload(chatDm.senderId, chatDm.senderName));
       return;
     }
 
@@ -1677,13 +1678,13 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
   Future<void> _onForegroundNotification() async {
     selectNotificationStream.stream.listen((String? payload) async {
       if (payload == null) return;
-      final tappedRoom = NativeChat.roomFromTap(payload);
-      if (tappedRoom != null && !await NativeChat.tapsOpenChat()) payload = NativeChat.webChatPayload(tappedRoom);
-      if (payload == NativeChat.settingsPayload) {
+      final tappedRoom = chatRoomFromTap(payload);
+      if (tappedRoom != null && !await pdaChat().tapsOpenChat()) payload = webChatTapPayload(tappedRoom);
+      if (payload == chatSettingsTapPayload) {
         _callSectionFromOutside(DrawerSection.settings);
         return;
       }
-      if (payload == NativeChat.alertsPayload) {
+      if (payload == chatAlertsTapPayload) {
         _callSectionFromOutside(DrawerSection.alerts);
         return;
       }
@@ -1691,7 +1692,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         _openTerritoryAlert(readAlertTapPayload(payload));
         return;
       }
-      final chainingTab = NativeChat.chainingTabOf(payload);
+      final chainingTab = chainingTabOf(payload);
       if (chainingTab != null) {
         await Prefs().setChainingCurrentPage(chainingTab);
         _chainingOpens++;
@@ -1705,7 +1706,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
 
       // Shows browser but does not change URL
       bool showBrowserForeground = false;
-      String? webChatPeer;
+      String? chatPeer;
 
       // ##-88-## comes in the payload for browser notifications (triggered from user scripts)
       // We put them first to ensure they are not overridden by other conditions
@@ -2004,7 +2005,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         }
       } else if (payload.contains('tornChat')) {
         showBrowserForeground = true;
-        webChatPeer = NativeChat.webChatPeer(payload);
+        chatPeer = webChatPeer(payload);
       } else if (payload == 'forums###') {
         launchBrowserWithUrl = true;
         browserUrl = payload.split('###')[1];
@@ -2019,7 +2020,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
           );
         });
       } else if (showBrowserForeground) {
-        final peer = webChatPeer;
+        final peer = chatPeer;
         _preferencesCompleter.future.whenComplete(() async {
           _webViewProvider.browserShowInForeground = true;
           if (peer != null) _webViewProvider.openTornChatDm(peer);
@@ -2106,8 +2107,8 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
               child: Scaffold(
                 key: _scaffoldKey,
                 body: _getPages(),
-                onDrawerChanged: (open) => NativeChat.drawerOpen.value = open,
-                onEndDrawerChanged: (open) => NativeChat.drawerOpen.value = open,
+                onDrawerChanged: (open) => pdaChat().windows.drawerOpen.value = open,
+                onEndDrawerChanged: (open) => pdaChat().windows.drawerOpen.value = open,
                 endDrawer: _webViewProvider.splitAppSide == SplitSide.right
                     ? Drawer(
                         backgroundColor: _themeProvider!.canvas,

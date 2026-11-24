@@ -9,10 +9,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:torn_chat/chat_engine.dart';
-import 'package:torn_pda/models/chaining/bars_model.dart';
 import 'package:torn_pda/models/chat/chat_alerts.dart';
 import 'package:torn_pda/models/chat/chat_models.dart';
 import 'package:torn_pda/models/chat/chat_reminder.dart';
+import 'package:torn_pda/models/chat/chat_status.dart';
+import 'package:torn_pda/models/chat/chat_tap_payload.dart';
 import 'package:torn_pda/models/chat/chat_tone.dart';
 import 'package:torn_pda/providers/chat/chat_prefs.dart';
 import 'package:torn_pda/providers/chat/chat_push_rules.dart';
@@ -279,18 +280,16 @@ void main() {
   group('reminders', () {
     const now = 1000000;
 
-    BarsStatusCooldownsModel bars({
-      String state = 'Okay',
-      int until = 0,
-      int landing = 0,
-      int full = 0,
-      int age = 10,
-    }) => BarsStatusCooldownsModel(
-      serverTime: now - age,
-      energy: PersonalBars(current: 95, maximum: 150, fulltime: full),
-      status: Status(state: state, until: until),
-      travel: Travel(destination: 'Japan', timestamp: landing),
-    );
+    ChatPlayerBars bars({String state = 'Okay', int until = 0, int landing = 0, int full = 0, int age = 10}) =>
+        ChatPlayerBars(
+          serverTime: now - age,
+          energy: (current: 95, maximum: 150),
+          energyFullTime: full,
+          state: state,
+          until: until,
+          destination: 'Japan',
+          landing: landing,
+        );
 
     ChatReminder reminder(int id, {String excerpt = 'x', DateTime? at}) => ChatReminder(
       id: id,
@@ -304,7 +303,7 @@ void main() {
     );
 
     test('only the triggers that apply now, at their real times', () {
-      List<String> labels(BarsStatusCooldownsModel b) => [
+      List<String> labels(ChatPlayerBars b) => [
         for (final o in ChatReminders.triggers(bars: b, now: now)) o.label,
       ];
       expect(labels(bars()), isEmpty);
@@ -328,12 +327,12 @@ void main() {
 
     test('chat and reminder taps carry the room in letters only', () {
       for (final room in ['faction', 'dm:7', 'global']) {
-        final payload = NativeChat.tapPayload(room);
+        final payload = chatTapPayload(room);
         expect(payload, matches(RegExp(r'^pdachat:[A-P]+$')));
-        expect(NativeChat.roomFromTap(payload), room);
+        expect(chatRoomFromTap(payload), room);
       }
-      expect(NativeChat.roomFromTap('tornChat'), isNull);
-      expect(NativeChat.roomFromTap('pdachat:AZ'), isNull);
+      expect(chatRoomFromTap('tornChat'), isNull);
+      expect(chatRoomFromTap('pdachat:AZ'), isNull);
 
       final payload = ChatReminders.payload('dm:7', 'm-9');
       expect(payload, matches(RegExp(r'^pdachat-remind:[A-P]+$')));
@@ -343,13 +342,13 @@ void main() {
     });
 
     test('web chat payload peer', () {
-      expect(NativeChat.webChatPayload('dm:123'), 'tornChat:123');
-      expect(NativeChat.webChatPayload('faction'), 'tornChat');
-      expect(NativeChat.webChatPayload('dm:0'), 'tornChat');
-      expect(NativeChat.webChatPeer('tornChat:123'), '123');
-      expect(NativeChat.webChatPeer('tornChat'), isNull);
-      expect(NativeChat.webChatPeer('tornChat:12"});alert(1)'), isNull);
-      expect(NativeChat.webChatPeer(null), isNull);
+      expect(webChatTapPayload('dm:123'), 'tornChat:123');
+      expect(webChatTapPayload('faction'), 'tornChat');
+      expect(webChatTapPayload('dm:0'), 'tornChat');
+      expect(webChatPeer('tornChat:123'), '123');
+      expect(webChatPeer('tornChat'), isNull);
+      expect(webChatPeer('tornChat:12"});alert(1)'), isNull);
+      expect(webChatPeer(null), isNull);
     });
 
     test('reminder id, excerpt and json', () {
@@ -368,8 +367,8 @@ void main() {
     });
 
     testWidgets('the list shows pending reminders only', (tester) async {
-      addTearDown(() => NativeChat.prefs.reminders = []);
-      NativeChat.prefs.reminders = [
+      addTearDown(() => pdaChat().prefs.reminders = []);
+      pdaChat().prefs.reminders = [
         reminder(678000, excerpt: 'meet at the bank', at: DateTime.now().add(const Duration(hours: 1))),
         reminder(678001, excerpt: 'already gone', at: DateTime.now().subtract(const Duration(hours: 1))),
       ];

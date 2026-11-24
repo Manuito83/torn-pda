@@ -398,7 +398,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     _basketReady.dispose();
     _browserHasClosedSubscription.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    NativeChat.dialOpen.value = false;
+    pdaChat().windows.dialOpen.value = false;
     super.dispose();
   }
 
@@ -5363,8 +5363,8 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
   SpeedDial buildSpeedDial() {
     return SpeedDial(
-      onOpen: () => NativeChat.dialOpen.value = true,
-      onClose: () => NativeChat.dialOpen.value = false,
+      onOpen: () => pdaChat().windows.dialOpen.value = true,
+      onClose: () => pdaChat().windows.dialOpen.value = false,
       animationDuration: const Duration(),
       direction: MediaQuery.orientationOf(context) == Orientation.portrait
           ? SpeedDialDirection.up

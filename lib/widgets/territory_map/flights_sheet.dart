@@ -98,12 +98,12 @@ class _FlightsSheetState extends State<FlightsSheet> {
   void _messageMember(int id) {
     _chooseMember(id);
     final known = widget.flights.flights;
-    if (!NativeChat.usable || known == null) return;
+    if (!pdaChat().session.usable || known == null) return;
     final name =
         known.flying.where((f) => f.id == id).firstOrNull?.name ??
         known.abroad.where((m) => m.id == id).firstOrNull?.name;
     countMapUse(mapFlightsDmFeature);
-    unawaited(NativeChat.openDm(ChatUser(id: id, name: name ?? 'Player')));
+    unawaited(pdaChat().windows.openDm(ChatUser(id: id, name: name ?? 'Player')));
   }
 
   // Scrolls the list to its group

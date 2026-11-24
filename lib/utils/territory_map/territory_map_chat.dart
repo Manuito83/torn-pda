@@ -22,7 +22,7 @@ bool territoryMapOn(BuildContext context) => _mapOf(context) != null;
 
 // Empty territory only opens the map
 bool openMapTerritory([String territory = '']) {
-  if (NativeChat.leaveForBrowser() == null) return false;
+  if (pdaChat().windows.leaveForBrowser() == null) return false;
   selectNotificationStream.add(alertTapPayload({'territory': territory}));
   return true;
 }

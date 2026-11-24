@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
+import 'package:torn_pda/models/chat/chat_torn_tab.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
 import 'package:torn_pda/torn-pda-native/stats/stats_controller.dart';
 import 'package:torn_pda/utils/app_lifecycle.dart';
@@ -57,7 +58,7 @@ class ChatTornTab {
   void setGrace(int seconds) => _grace = seconds;
 
   void watchIfReady() {
-    final context = NativeChat.navigatorKey?.currentContext;
+    final context = pdaChat().windows.navigatorKey?.currentContext;
     if (_web == null && context != null) watch(context.read<WebViewProvider>());
   }
 
@@ -100,7 +101,7 @@ class ChatTornTab {
     // Out of the notifier that called
     await Future<void>.microtask(() {});
     await web.restoreBehind();
-    final index = NativeChat.tornTabIndex(
+    final index = tornTabIndex(
       [for (final tab in web.tabList) tab.webViewKey == null ? null : tab.currentUrl],
       [web.currentTab, for (var i = 0; i < web.tabList.length; i++) i],
     );
@@ -135,20 +136,20 @@ class ChatTornTab {
   }
 
   // Background keeps its alerts
-  void syncFreeze() => NativeChat.controller.setFrozen(missing.value && !appInBackground());
+  void syncFreeze() => pdaChat().controller.setFrozen(missing.value && !appInBackground());
 
   void check() {
     final web = _web;
     if (web == null) return;
     exists.value =
-        NativeChat.tornTabIndex(
+        tornTabIndex(
           [for (final tab in web.tabList) tab.currentUrl],
           [for (var i = 0; i < web.tabList.length; i++) i],
           made: web.tabList.indexWhere((tab) => tab.id == _madeTab),
         ) !=
         null;
     final open = NativeChat.tornTabOpen(web);
-    NativeChat.engine.scene(shown: _onScreen(), tabLive: open && !appInBackground());
+    pdaChat().engine.scene(shown: _onScreen(), tabLive: open && !appInBackground());
     if (!_running() || appInBackground()) {
       _timer?.cancel();
       _timer = null;
@@ -182,7 +183,7 @@ class ChatTornTab {
 
   int? _find(WebViewProvider web) {
     final made = web.tabList.indexWhere((tab) => tab.id == _madeTab);
-    final index = NativeChat.tornTabIndex(
+    final index = tornTabIndex(
       [for (final tab in web.tabList) tab.currentUrl],
       [web.currentTab, ...web.tabIndexesForGroup(web.focusedGroup), for (var i = 0; i < web.tabList.length; i++) i],
       live: (i) => _live(web.tabList[i]),
@@ -193,7 +194,8 @@ class ChatTornTab {
   }
 
   Future<void> openBrowser({bool keepChat = false}) async {
-    final navigator = NativeChat.navigatorKey?.currentState;
+    final windows = pdaChat().windows;
+    final navigator = windows.navigatorKey?.currentState;
     if (navigator == null || _opening) return;
     _opening = true;
     try {
@@ -222,7 +224,7 @@ class ChatTornTab {
         if (web.tabList.length > before) _madeTab = web.tabList.last.id;
         return;
       }
-      if (!keepChat) NativeChat.hideQuickWindows();
+      if (!keepChat) windows.hideQuickWindows();
       NativeChat.showTab(web, index);
       web.browserShowInForeground = true;
     } finally {

@@ -1,23 +1,30 @@
 import 'dart:async';
 
+import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:torn_pda/models/api_v2/torn_v2.swagger.dart';
 import 'package:torn_pda/models/chaining/ranked_wars_model.dart';
 import 'package:torn_pda/models/chat/chat_faction_events.dart';
 import 'package:torn_pda/models/chat/chat_faction_now.dart';
 import 'package:torn_pda/models/chat/chat_faction_ops.dart';
+import 'package:torn_pda/models/chat/chat_faction_roster.dart';
 import 'package:torn_pda/models/chat/chat_hit_target.dart';
 import 'package:torn_pda/models/chat/chat_models.dart';
+import 'package:torn_pda/models/chat/chat_ranked_war.dart';
 import 'package:torn_pda/models/chat/chat_retal.dart';
 import 'package:torn_pda/models/chat/chat_watch.dart';
-import 'package:torn_pda/providers/api/api_utils.dart';
+import 'package:torn_pda/pages/chat/chat_conversation_page.dart';
 import 'package:torn_pda/providers/chat/chat_controller.dart';
 import 'package:torn_pda/providers/chat/chat_faction_events.dart';
 import 'package:torn_pda/providers/chat/chat_faction_ops.dart';
 import 'package:torn_pda/providers/chat/chat_prefs.dart';
+import 'package:torn_pda/providers/chat/pda_chat_hosts.dart';
 import 'package:torn_pda/providers/retals_controller.dart';
+import 'package:torn_pda/widgets/chat/chat_faction_roster_widgets.dart';
+import 'package:torn_pda/widgets/chat/native_chat.dart';
 
 import 'chat_fakes.dart';
 
@@ -39,7 +46,7 @@ final _now = DateTime.utc(2026, 10, 14, 12);
 
 int _ts(int minutesAgo) => _now.subtract(Duration(minutes: minutesAgo)).millisecondsSinceEpoch ~/ 1000;
 
-FactionNews _news(String id, String text, int ts) => FactionNews(id: id, text: text, timestamp: ts);
+ChatFactionNewsItem _news(String id, String text, int ts) => ChatFactionNewsItem(id: id, text: text, timestamp: ts);
 
 ChatChain _chain(int seconds, {int hits = 120}) => ChatChain(hits: hits, seconds: seconds);
 
@@ -91,7 +98,7 @@ void main() {
     late ChatController chat;
     late DateTime clock;
     late int calls;
-    late Object? answer;
+    late ({List<ChatFactionNewsItem>? news, int? errorId}) answer;
     late ChatFactionEvents events;
 
     setUp(() {
@@ -99,13 +106,11 @@ void main() {
       chat = ChatController(FakeChatSource(), prefs);
       clock = _now;
       calls = 0;
-      answer = FactionNewsResponse(
-        news: [_news('1', 'A player joined the faction', _ts(5))],
-        metadata: const RequestMetadataWithLinks(links: RequestLinks(next: null, prev: null)),
-      );
+      answer = (news: [_news('1', 'A player joined the faction', _ts(5))], errorId: null);
       events = ChatFactionEvents(
         chat,
         prefs,
+        const PdaChatApiHost(),
         fetch: () async {
           calls++;
           return answer;
@@ -167,13 +172,13 @@ void main() {
       expect(chatFactionEventsDenied(5), isFalse);
       expect(chatFactionEventsDenied(null), isFalse);
 
-      answer = ApiError(errorId: 100);
+      answer = (news: null, errorId: 100);
       chat.openConversation('faction');
       await tick();
       expect(prefs.factionEvents, isTrue);
       expect(prefs.factionEventsDenied, isFalse);
 
-      answer = ApiError(errorId: 16);
+      answer = (news: null, errorId: 16);
       clock = _now.add(const Duration(minutes: 10));
       await tick();
       expect(prefs.factionEvents, isFalse);
@@ -812,6 +817,27 @@ void main() {
     });
   });
 
+  test('forgetting the account drops the old faction', () {
+    chatRuntime().roster.setMembers(const [
+      ChatFactionMember(
+        id: 1,
+        name: 'Member1',
+        position: 'Member',
+        level: 50,
+        daysInFaction: 100,
+        lastAction: (status: 'Online', timestamp: 0, relative: 'x'),
+        status: (state: 'Okay', description: 'Okay', details: '', until: 0),
+      ),
+    ]);
+    chatRuntime().controller.backTo = 'faction';
+    pdaChat().factionOps.retalShared.value = {'local-retal-77-1'};
+    chatRuntime().session.forgetAccount();
+    expect(chatRuntime().roster.recentMembers(), isNull);
+    expect(chatRuntime().roster.members, isEmpty);
+    expect(chatRuntime().controller.backTo, isNull);
+    expect(pdaChat().factionOps.retalShared.value, isEmpty);
+  });
+
   test('a retal notice needs a numeric link and an end within minutes', () {
     final sent = DateTime.utc(2026, 10, 14, 23, 58, 30);
     const link = 'https://www.torn.com/page.php?sid=attack&user2ID=';
@@ -836,5 +862,43 @@ void main() {
     expect(chatRetalStats(ffs: '350M', estimated: '2M - 25M', now: now), '~350M (FFS)');
     expect(chatRetalStats(estimated: '2M - 25M', now: now), '2M-25M (est.)');
     expect(chatRetalStats(now: now), isNull);
+  });
+
+  testWidgets('chain pills sit in the faction bar, the header keeps its height', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final source = FakeChatSource();
+    final chat = ChatController(source, ChatPrefs());
+    final chain = chatRuntime().prefs.factionChain;
+    addTearDown(() => chatRuntime().prefs.factionChain = chain);
+    addTearDown(() => pdaChat().factionOps.simulate(null));
+    chatRuntime().prefs.factionChain = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: BotToastInit(),
+        navigatorObservers: [BotToastNavigatorObserver()],
+        home: ChangeNotifierProvider<ChatController>.value(
+          value: chat,
+          child: const ChatConversationPage(roomId: 'faction'),
+        ),
+      ),
+    );
+    source.emit(const ChatReadyEvent(99, myName: 'Me'));
+    await tester.pump();
+    double bar() => tester.getSize(find.byType(AppBar)).height;
+    final short = bar();
+    final pill = find.descendant(of: find.byType(ChatFactionRosterLines), matching: find.byIcon(Icons.link_rounded));
+    expect(pill, findsNothing);
+
+    pdaChat().factionOps.simulate(const ChatChain(hits: 10, seconds: 200, cooldown: false, bonus: 25));
+    await tester.pump();
+    expect(pill, findsOneWidget);
+    expect(bar(), short);
+
+    pdaChat().factionOps.simulate(null);
+    await tester.pump();
+    expect(pill, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 31));
+    chat.dispose();
   });
 }

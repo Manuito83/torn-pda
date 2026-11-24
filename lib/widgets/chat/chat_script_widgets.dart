@@ -16,7 +16,7 @@ class ChatScriptCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final script = ChatScriptLink.of(link)!;
-    final scriptsContext = NativeChat.navigatorKey?.currentContext;
+    final scriptsContext = NativeChat.of(context).windows.navigatorKey?.currentContext;
     final provider = scriptsContext == null ? null : Provider.of<UserScriptsProvider>(scriptsContext, listen: false);
     return ListenableBuilder(
       listenable: provider ?? Listenable.merge(const []),

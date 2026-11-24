@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:torn_pda/models/chat/chat_torn_tab.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/widgets/chat/chat_theme.dart';
@@ -16,28 +17,28 @@ void main() {
 
   const torn = 'https://www.torn.com/index.php';
   const other = 'https://www.example.org';
-  final original = NativeChat.sendTouch;
-  final originalSession = NativeChat.sessionOk;
-  final originalLoading = NativeChat.isLoading;
+  final original = pdaChat().sendTouch;
+  final originalSession = pdaChat().sessionOk;
+  final originalLoading = pdaChat().isLoading;
 
   setUp(() async {
     await Prefs().setWebViewSecondaryTabs('{"tabsSave":[]}');
     await Prefs().setWebViewMainTab('{"tabsSave":[]}');
     await Prefs().setSplitBrowsersLayout('');
     await Prefs().setWebViewLastActiveTab(0);
-    NativeChat.tornTab.reset();
-    NativeChat.isLive = (_) => true;
-    NativeChat.prefs.inAppEnabled = true;
-    NativeChat.keyValid.value = true;
+    pdaChat().tornTab.reset();
+    pdaChat().isLive = (_) => true;
+    pdaChat().prefs.inAppEnabled = true;
+    pdaChat().session.keyValid.value = true;
   });
 
   tearDown(() {
-    NativeChat.tornTab.reset();
-    NativeChat.isLive = NativeChat.tabAlive;
-    NativeChat.sendTouch = original;
-    NativeChat.sessionOk = originalSession;
-    NativeChat.isLoading = originalLoading;
-    NativeChat.setTabGrace(30);
+    pdaChat().tornTab.reset();
+    pdaChat().isLive = NativeChat.tabAlive;
+    pdaChat().sendTouch = original;
+    pdaChat().sessionOk = originalSession;
+    pdaChat().isLoading = originalLoading;
+    pdaChat().tornTab.setGrace(30);
   });
 
   Future<WebViewProvider> browser(List<String> urls) async {
@@ -59,14 +60,14 @@ void main() {
     });
 
     test('a tab that is not mounted is not live', () async {
-      NativeChat.isLive = NativeChat.tabAlive;
+      pdaChat().isLive = NativeChat.tabAlive;
       final web = await browser([torn]);
       expect(NativeChat.tornTabOpen(web), isFalse);
     });
 
     test('a dead page does not count', () async {
       final web = await browser([torn, torn]);
-      NativeChat.isLive = (tab) => tab.id != 'tab0';
+      pdaChat().isLive = (tab) => tab.id != 'tab0';
       expect(NativeChat.tornTabOpen(web), isFalse);
       web.activateTab(1);
       expect(NativeChat.tornTabOpen(web), isTrue);
@@ -92,8 +93,8 @@ void main() {
     });
 
     test('a shown tab that is still loading counts', () async {
-      NativeChat.isLive = (_) => false;
-      NativeChat.isLoading = (_) => true;
+      pdaChat().isLive = (_) => false;
+      pdaChat().isLoading = (_) => true;
       final web = await browser([torn]);
       expect(NativeChat.tornTabOpen(web), isFalse);
       web.browserShowInForeground = true;
@@ -102,19 +103,19 @@ void main() {
     });
 
     test('any Torn tab is known, awake or not', () async {
-      NativeChat.isLive = (_) => false;
+      pdaChat().isLive = (_) => false;
       final web = await browser([other]);
-      NativeChat.tornTab.watch(web);
-      expect(NativeChat.tornTabExists.value, isFalse);
+      pdaChat().tornTab.watch(web);
+      expect(pdaChat().tornTab.exists.value, isFalse);
       await web.addTab(url: torn, tabUid: 'tabT');
-      expect(NativeChat.tornTabExists.value, isTrue);
+      expect(pdaChat().tornTab.exists.value, isTrue);
       await web.removeTab(position: 1);
-      expect(NativeChat.tornTabExists.value, isFalse);
+      expect(pdaChat().tornTab.exists.value, isFalse);
     });
 
     test('a shown tab that is not mounted does not count', () async {
-      NativeChat.isLive = (_) => false;
-      NativeChat.isLoading = NativeChat.tabLoading;
+      pdaChat().isLive = (_) => false;
+      pdaChat().isLoading = NativeChat.tabLoading;
       final web = await browser([torn]);
       web.browserShowInForeground = true;
       expect(NativeChat.tornTabOpen(web), isFalse);
@@ -122,17 +123,26 @@ void main() {
 
     test('tornTabIndex falls back to the tab made for the chat', () {
       const urls = [other, other, other];
-      expect(NativeChat.tornTabIndex(const [other, other, null], [0, 1, 2], made: 2), 2);
-      expect(NativeChat.tornTabIndex(urls, [0, 1, 2], made: 2), isNull);
-      expect(NativeChat.tornTabIndex(urls, [0, 1, 2]), isNull);
-      expect(NativeChat.tornTabIndex(const [torn, other], [0, 1], made: 1), 0);
+      expect(tornTabIndex(const [other, other, null], [0, 1, 2], made: 2), 2);
+      expect(tornTabIndex(urls, [0, 1, 2], made: 2), isNull);
+      expect(tornTabIndex(urls, [0, 1, 2]), isNull);
+      expect(tornTabIndex(const [torn, other], [0, 1], made: 1), 0);
     });
 
     test('tornTabIndex prefers a live tab', () {
       const urls = [torn, other, torn];
-      expect(NativeChat.tornTabIndex(urls, [0, 1, 2], live: (i) => i == 2), 2);
-      expect(NativeChat.tornTabIndex(urls, [0, 1, 2], live: (_) => false), 0);
-      expect(NativeChat.tornTabIndex(const [other], [0], live: (_) => true), isNull);
+      expect(tornTabIndex(urls, [0, 1, 2], live: (i) => i == 2), 2);
+      expect(tornTabIndex(urls, [0, 1, 2], live: (_) => false), 0);
+      expect(tornTabIndex(const [other], [0], live: (_) => true), isNull);
+    });
+
+    test('open browser reuses a Torn tab', () {
+      const urls = ['https://www.google.com', torn, null, 'https://torn.com/forums.php'];
+      expect(tornTabIndex(urls, [3, 0, 1, 2, 3]), 3);
+      expect(tornTabIndex(urls, [0, 2, 3, 0, 1, 2, 3]), 3);
+      expect(tornTabIndex(urls, [9, 0, 1, 2, 3]), 1);
+      expect(tornTabIndex(['https://nottorn.com', 'https://torn.com.evil.net', 'about:blank'], [0, 1, 2]), isNull);
+      expect(tornTabIndex(const [], [0]), isNull);
     });
   });
 
@@ -142,30 +152,30 @@ void main() {
 
     void change({required bool torn}) {
       live = torn;
-      NativeChat.tornTab.watch(web);
+      pdaChat().tornTab.watch(web);
     }
 
     setUp(() => live = true);
 
     Future<void> open(WidgetTester tester) async {
       web = (await tester.runAsync(() => browser([torn])))!;
-      NativeChat.isLive = (_) => live;
-      addTearDown(NativeChat.tornTab.reset);
-      NativeChat.tornTab.watch(web);
+      pdaChat().isLive = (_) => live;
+      addTearDown(pdaChat().tornTab.reset);
+      pdaChat().tornTab.watch(web);
     }
 
     testWidgets('comes after the margin and ends at once', (tester) async {
       await open(tester);
-      expect(NativeChat.tornTabMissing.value, isFalse);
+      expect(pdaChat().tornTab.missing.value, isFalse);
 
       change(torn: false);
       await tester.pump(const Duration(seconds: 29));
-      expect(NativeChat.tornTabMissing.value, isFalse);
+      expect(pdaChat().tornTab.missing.value, isFalse);
       await tester.pump(const Duration(seconds: 2));
-      expect(NativeChat.tornTabMissing.value, isTrue);
+      expect(pdaChat().tornTab.missing.value, isTrue);
 
       change(torn: true);
-      expect(NativeChat.tornTabMissing.value, isFalse);
+      expect(pdaChat().tornTab.missing.value, isFalse);
     });
 
     testWidgets('coming back restarts the margin', (tester) async {
@@ -177,119 +187,119 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       change(torn: false);
       await tester.pump(const Duration(seconds: 29));
-      expect(NativeChat.tornTabMissing.value, isFalse);
+      expect(pdaChat().tornTab.missing.value, isFalse);
       await tester.pump(const Duration(seconds: 2));
-      expect(NativeChat.tornTabMissing.value, isTrue);
+      expect(pdaChat().tornTab.missing.value, isTrue);
       change(torn: true);
     });
 
     testWidgets('a lost live tab keeps the margin with a good session', (tester) async {
-      NativeChat.sessionOk = () => true;
+      pdaChat().sessionOk = () => true;
       await open(tester);
 
       change(torn: false);
       await tester.pump(const Duration(seconds: 29));
-      expect(NativeChat.tornTabMissing.value, isFalse);
+      expect(pdaChat().tornTab.missing.value, isFalse);
       await tester.pump(const Duration(seconds: 2));
-      expect(NativeChat.tornTabMissing.value, isTrue);
+      expect(pdaChat().tornTab.missing.value, isTrue);
       change(torn: true);
     });
 
     testWidgets('the margin comes from the setting, zero means none', (tester) async {
-      NativeChat.setTabGrace(5);
+      pdaChat().tornTab.setGrace(5);
       await open(tester);
       change(torn: false);
       await tester.pump(const Duration(seconds: 4));
-      expect(NativeChat.tornTabMissing.value, isFalse);
+      expect(pdaChat().tornTab.missing.value, isFalse);
       await tester.pump(const Duration(seconds: 2));
-      expect(NativeChat.tornTabMissing.value, isTrue);
+      expect(pdaChat().tornTab.missing.value, isTrue);
       change(torn: true);
 
-      NativeChat.setTabGrace(0);
+      pdaChat().tornTab.setGrace(0);
       change(torn: false);
-      expect(NativeChat.tornTabMissing.value, isTrue);
+      expect(pdaChat().tornTab.missing.value, isTrue);
       change(torn: true);
     });
 
     testWidgets('no live tab at start pauses without the margin', (tester) async {
-      NativeChat.sessionOk = () => true;
+      pdaChat().sessionOk = () => true;
       live = false;
       await open(tester);
       await tester.pump(const Duration(seconds: 1));
-      expect(NativeChat.tornTabMissing.value, isFalse);
+      expect(pdaChat().tornTab.missing.value, isFalse);
       await tester.pump(const Duration(seconds: 2));
-      expect(NativeChat.tornTabMissing.value, isTrue);
+      expect(pdaChat().tornTab.missing.value, isTrue);
       change(torn: true);
     });
 
     testWidgets('no live tab at start keeps the margin without a session', (tester) async {
-      NativeChat.sessionOk = () => false;
+      pdaChat().sessionOk = () => false;
       live = false;
       await open(tester);
       await tester.pump(const Duration(seconds: 25));
-      expect(NativeChat.tornTabMissing.value, isFalse);
+      expect(pdaChat().tornTab.missing.value, isFalse);
       await tester.pump(const Duration(seconds: 6));
-      expect(NativeChat.tornTabMissing.value, isTrue);
+      expect(pdaChat().tornTab.missing.value, isTrue);
       change(torn: true);
     });
 
     testWidgets('a tab alive within the settle time never pauses', (tester) async {
-      NativeChat.sessionOk = () => true;
+      pdaChat().sessionOk = () => true;
       live = false;
       await open(tester);
       await tester.pump(const Duration(seconds: 1));
       live = true;
       await tester.pump(const Duration(seconds: 1));
-      expect(NativeChat.tornTabMissing.value, isFalse);
+      expect(pdaChat().tornTab.missing.value, isFalse);
       await tester.pump(const Duration(seconds: 5));
-      expect(NativeChat.tornTabMissing.value, isFalse);
+      expect(pdaChat().tornTab.missing.value, isFalse);
     });
 
     testWidgets('opening a window while paused leaves the browser alone', (tester) async {
       await open(tester);
-      NativeChat.tornTabMissing.value = true;
+      pdaChat().tornTab.missing.value = true;
       final tabs = web.tabList.length;
-      NativeChat.openQuickWindow('dm:1');
+      pdaChat().windows.openQuickWindow('dm:1');
       await tester.pump(const Duration(seconds: 5));
-      expect(NativeChat.quickWindows.value, ['dm:1']);
+      expect(pdaChat().windows.quickWindows.value, ['dm:1']);
       expect(web.browserShowInForeground, isFalse);
       expect(web.tabList.length, tabs);
-      NativeChat.closeQuickWindow();
-      NativeChat.tornTabMissing.value = false;
+      pdaChat().windows.closeQuickWindow();
+      pdaChat().tornTab.missing.value = false;
     });
 
     testWidgets('opening the chat page while paused leaves the browser alone', (tester) async {
       await open(tester);
       final key = GlobalKey<NavigatorState>();
-      NativeChat.navigatorKey = key;
-      addTearDown(() => NativeChat.navigatorKey = null);
+      pdaChat().windows.navigatorKey = key;
+      addTearDown(() => pdaChat().windows.navigatorKey = null);
       await tester.pumpWidget(
         ChangeNotifierProvider<WebViewProvider>.value(
           value: web,
           child: MaterialApp(navigatorKey: key, home: const SizedBox()),
         ),
       );
-      NativeChat.tornTabMissing.value = true;
+      pdaChat().tornTab.missing.value = true;
       final tabs = web.tabList.length;
-      unawaited(NativeChat.open(key.currentState!));
+      unawaited(pdaChat().windows.open(key.currentState!));
       await tester.pump(const Duration(seconds: 5));
-      expect(NativeChat.screenOpen.value, isTrue);
+      expect(pdaChat().windows.screenOpen.value, isTrue);
       expect(web.browserShowInForeground, isFalse);
       expect(web.tabList.length, tabs);
       key.currentState!.popUntil((route) => route.isFirst);
       await tester.pump();
-      NativeChat.tornTabMissing.value = false;
+      pdaChat().tornTab.missing.value = false;
     });
 
     testWidgets('a tab that wakes ends the pause', (tester) async {
       live = false;
       await open(tester);
       await tester.pump(const Duration(seconds: 31));
-      expect(NativeChat.tornTabMissing.value, isTrue);
+      expect(pdaChat().tornTab.missing.value, isTrue);
 
       live = true;
       await tester.pump(const Duration(seconds: 1));
-      expect(NativeChat.tornTabMissing.value, isFalse);
+      expect(pdaChat().tornTab.missing.value, isFalse);
     });
   });
 
@@ -325,12 +335,12 @@ void main() {
       await tester.tap(find.text('page'));
       expect(taps, 1);
 
-      NativeChat.tornTabMissing.value = true;
+      pdaChat().tornTab.missing.value = true;
       await tester.pump();
       await tester.tap(find.text('page'), warnIfMissed: false);
       expect(taps, 1);
 
-      NativeChat.tornTabMissing.value = false;
+      pdaChat().tornTab.missing.value = false;
       await tester.pump();
       await tester.tap(find.text('page'));
       expect(taps, 2);
@@ -338,9 +348,9 @@ void main() {
 
     testWidgets('close chat only closes it', (tester) async {
       final web = (await tester.runAsync(() => browser([other])))!;
-      NativeChat.tornTab.watch(web);
+      pdaChat().tornTab.watch(web);
       await show(tester);
-      NativeChat.tornTabMissing.value = true;
+      pdaChat().tornTab.missing.value = true;
       await tester.pump();
       await tester.tap(find.text('Close chat'));
       await tester.pumpAndSettle();
@@ -348,48 +358,48 @@ void main() {
       expect(find.text('chat'), findsOneWidget);
       expect(web.browserShowInForeground, isFalse);
       expect(web.tabList.length, 1);
-      NativeChat.tornTab.reset();
+      pdaChat().tornTab.reset();
     });
   });
 
   group('background', () {
     testWidgets('does not count as losing the tab', (tester) async {
       final web = (await tester.runAsync(() => browser([torn])))!;
-      NativeChat.isLive = (_) => false;
-      addTearDown(NativeChat.tornTab.reset);
-      NativeChat.tornTab.watch(web);
+      pdaChat().isLive = (_) => false;
+      addTearDown(pdaChat().tornTab.reset);
+      pdaChat().tornTab.watch(web);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump(const Duration(seconds: 20));
-      expect(NativeChat.tornTabMissing.value, isFalse);
+      expect(pdaChat().tornTab.missing.value, isFalse);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     });
 
     testWidgets('a chat that is off never pauses', (tester) async {
       final web = (await tester.runAsync(() => browser([torn])))!;
-      NativeChat.isLive = (_) => false;
-      NativeChat.keyValid.value = false;
-      addTearDown(NativeChat.tornTab.reset);
-      NativeChat.tornTab.watch(web);
+      pdaChat().isLive = (_) => false;
+      pdaChat().session.keyValid.value = false;
+      addTearDown(pdaChat().tornTab.reset);
+      pdaChat().tornTab.watch(web);
       await tester.pump(const Duration(seconds: 20));
-      expect(NativeChat.tornTabMissing.value, isFalse);
+      expect(pdaChat().tornTab.missing.value, isFalse);
     });
   });
 
   group('touch', () {
     test('never goes out while paused', () {
       var sent = 0;
-      NativeChat.sendTouch = () async => sent++;
-      NativeChat.tornTabMissing.value = true;
-      NativeChat.touch();
+      pdaChat().sendTouch = () async => sent++;
+      pdaChat().tornTab.missing.value = true;
+      pdaChat().touch();
       expect(sent, 0);
-      NativeChat.tornTabMissing.value = false;
-      NativeChat.touch();
+      pdaChat().tornTab.missing.value = false;
+      pdaChat().touch();
       expect(sent, 1);
     });
 
     testWidgets('a tap touches, a scroll does not', (tester) async {
       var sent = 0;
-      NativeChat.sendTouch = () async => sent++;
+      pdaChat().sendTouch = () async => sent++;
       await tester.pumpWidget(
         MaterialApp(
           home: ChatTaps(

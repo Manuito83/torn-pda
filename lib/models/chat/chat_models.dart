@@ -1,1 +1,1 @@
-export 'package:torn_chat_core/chat_models.dart';
+export 'package:torn_chat_ui/models/chat_models.dart';

@@ -148,8 +148,8 @@ class DrawerSectionsPageState extends State<DrawerSectionsPage> {
           },
           itemBuilder: (context, index) {
             if (_order[index] == drawerChatId) {
-              if (!NativeChat.compiled) return const SizedBox.shrink(key: ValueKey(drawerChatId));
-              final shown = NativeChat.prefs.launcher == ChatLauncher.menuBar;
+              if (!pdaChat().session.compiled) return const SizedBox.shrink(key: ValueKey(drawerChatId));
+              final shown = pdaChat().prefs.launcher == ChatLauncher.menuBar;
               return Card(
                 key: const ValueKey(drawerChatId),
                 margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),

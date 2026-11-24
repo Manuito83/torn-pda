@@ -167,7 +167,7 @@ class AlertsSettingsState extends State<AlertsSettings> {
     return (Platform.isIOS && kSdkIos >= 16.2) || (Platform.isAndroid && kSdkAndroid >= 26);
   }
 
-  bool get _dmPushOn => NativeChat.compiled && NativeChat.prefs.dmPush;
+  bool get _dmPushOn => pdaChat().session.compiled && pdaChat().prefs.dmPush;
 
   int _countOn(List<bool?> flags) => flags.where((f) => f == true).length;
 
@@ -1482,9 +1482,9 @@ class AlertsSettingsState extends State<AlertsSettings> {
               },
             ),
           ]),
-        if (NativeChat.compiled)
+        if (pdaChat().session.compiled)
           ListenableBuilder(
-            listenable: NativeChat.prefs,
+            listenable: pdaChat().prefs,
             builder: (context, _) => AlertRow(
               title: "DM notifications",
               subtitle:
@@ -1497,8 +1497,8 @@ class AlertsSettingsState extends State<AlertsSettings> {
                   child: const Text("Chat settings"),
                 ),
               ),
-              value: NativeChat.prefs.dmPush,
-              onChanged: (enabled) => setState(() => NativeChat.prefs.setDmPush(enabled)),
+              value: pdaChat().prefs.dmPush,
+              onChanged: (enabled) => setState(() => pdaChat().prefs.setDmPush(enabled)),
             ),
           ),
         AlertRow(

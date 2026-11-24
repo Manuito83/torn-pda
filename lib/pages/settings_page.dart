@@ -452,7 +452,7 @@ class SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _chatSection() {
-    if (!NativeChat.compiled) return const SizedBox.shrink();
+    if (!pdaChat().session.compiled) return const SizedBox.shrink();
     List<SearchableRow> rows = [
       SearchableRow(
         label: "Chat settings",

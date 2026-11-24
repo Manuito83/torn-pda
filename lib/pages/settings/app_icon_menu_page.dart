@@ -10,8 +10,8 @@ class AppIconMenuPage extends StatelessWidget {
     final menu = Get.find<AppIconMenuController>();
     final slots = menu.slots.value;
     final current = slots[index];
-    final rooms = NativeChat.usable
-        ? NativeChat.controller.conversations.where((r) => !NativeChat.prefs.hiddenRooms.contains(r.id)).toList()
+    final rooms = pdaChat().session.usable
+        ? pdaChat().controller.conversations.where((r) => !pdaChat().prefs.hiddenRooms.contains(r.id)).toList()
         : const [];
     Widget option(String type, String title) {
       final taken = type.isNotEmpty && type != current && slots.contains(type);
@@ -77,9 +77,9 @@ class AppIconMenuPage extends StatelessWidget {
             : ListenableBuilder(
                 listenable: Listenable.merge([
                   menu.slots,
-                  NativeChat.controller,
-                  NativeChat.prefs,
-                  NativeChat.keyValid,
+                  pdaChat().controller,
+                  pdaChat().prefs,
+                  pdaChat().session.keyValid,
                 ]),
                 builder: (context, _) {
                   final slots = menu.slots.value;

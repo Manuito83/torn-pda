@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:torn_pda/models/chat/chat_chain_report.dart';
 import 'package:torn_pda/models/chat/chat_faction_now.dart';
 import 'package:torn_pda/models/chat/chat_faction_ops.dart';
+import 'package:torn_pda/models/chat/chat_ranked_war.dart';
 import 'package:torn_pda/models/chat/chat_watch.dart';
 import 'package:torn_pda/providers/chain_status_controller.dart';
 import 'package:torn_pda/providers/chat/chat_faction_ops.dart';
@@ -51,7 +52,7 @@ class ChatFactionOpsBuilder extends StatelessWidget {
         ? GetBuilder<ProfileApiCallsController>(builder: (p) => builder(context, _now(chain, p)))
         : builder(context, _now(chain, null));
     return ListenableBuilder(
-      listenable: Listenable.merge([prefs, NativeChat.factionOps.simulated, NativeChat.factionOps.watch]),
+      listenable: Listenable.merge([prefs, pdaChat().factionOps.simulated, pdaChat().factionOps.watch]),
       builder: (context, _) => Get.isRegistered<ChainStatusController>()
           ? GetBuilder<ChainStatusController>(builder: withWar)
           : withWar(null),
@@ -59,7 +60,8 @@ class ChatFactionOpsBuilder extends StatelessWidget {
   }
 
   ChatFactionNow _now(ChainStatusController? c, ProfileApiCallsController? p) {
-    final ops = NativeChat.factionOps;
+    final chat = pdaChat();
+    final ops = chat.factionOps;
     final chain = prefs.factionChain ? ops.chainOf(c) : null;
     final shown = chain != null && chain.shown ? chain : null;
     final simulated = ops.simulated.value != null;
@@ -70,8 +72,8 @@ class ChatFactionOpsBuilder extends StatelessWidget {
       watcher: c?.watcherActive ?? false,
       panic: c?.panicModeActive ?? false,
       panicReady: c?.panicModeEnabled ?? false,
-      watches: NativeChat.factionOps.watch.value,
-      me: NativeChat.controller.myUserId,
+      watches: ops.watch.value,
+      me: chat.controller.myUserId,
     );
   }
 }
@@ -142,7 +144,7 @@ class ChatFactionPills extends StatelessWidget {
       children: [
         if (chain != null)
           ValueListenableBuilder<ChatReportView?>(
-            valueListenable: NativeChat.factionOps.chainReport,
+            valueListenable: pdaChat().factionOps.chainReport,
             builder: (context, report, _) {
               final ready = chain.cooldown && report?.status == ChatReportStatus.ready;
               return _Pill(
@@ -206,13 +208,15 @@ class ChatTestStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final prefs = NativeChat.prefs;
+    final chat = pdaChat();
+    final prefs = chat.prefs;
+    final simulated = chat.factionOps.simulated;
     return ListenableBuilder(
-      listenable: Listenable.merge([prefs, NativeChat.factionOps.simulated]),
+      listenable: Listenable.merge([prefs, simulated]),
       builder: (context, _) {
         final text = [
           if (roomId == prefs.testFactionRoom) 'Test faction',
-          if (prefs.isFactionRoom(roomId) && NativeChat.factionOps.simulated.value != null) 'Simulated chain',
+          if (prefs.isFactionRoom(roomId) && simulated.value != null) 'Simulated chain',
         ].join(' - ');
         if (text.isEmpty) return const SizedBox.shrink();
         final scheme = Theme.of(context).colorScheme;
@@ -311,8 +315,9 @@ class _Pill extends StatelessWidget {
 
 /// Like the chain sheet, back to the room
 Future<void> chatAttackRetal(int id, String name, String roomId) async {
-  NativeChat.factionOps.dropJoin();
-  final navigator = NativeChat.leaveForBrowser(backTo: roomId);
+  final chat = pdaChat();
+  chat.factionOps.dropJoin();
+  final navigator = chat.windows.leaveForBrowser(backTo: roomId);
   if (navigator != null) await attackFromWar(navigator.context, id, name, shortTap: true);
 }
 
@@ -321,14 +326,15 @@ class ChatRetalWatchSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ops = NativeChat.factionOps;
+    final chat = pdaChat();
+    final ops = chat.factionOps;
     return ListenableBuilder(
-      listenable: Listenable.merge([NativeChat.prefs, ops.retalDenied]),
+      listenable: Listenable.merge([chat.prefs, ops.retalDenied]),
       builder: (context, _) => SwitchListTile(
         secondary: const Icon(MdiIcons.radar),
         title: const Text('Watch retals'),
         subtitle: ops.retalDenied.value ? const Text('Retals need faction API access') : null,
-        value: NativeChat.prefs.watchRetals,
+        value: chat.prefs.watchRetals,
         onChanged: ops.retalDenied.value ? null : ops.setRetalWatch,
       ),
     );
@@ -344,7 +350,7 @@ class ChatRetalRadar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ops = NativeChat.factionOps;
+    final ops = pdaChat().factionOps;
     return ListenableBuilder(
       listenable: Listenable.merge([prefs, ops.retalsLive]),
       builder: (context, _) {

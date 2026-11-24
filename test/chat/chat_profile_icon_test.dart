@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:torn_pda/models/chat/chat_profile_icon.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
 import 'package:torn_pda/widgets/chat/chat_icon_menu.dart';
+import 'package:torn_pda/widgets/chat/chat_windows.dart';
 import 'package:torn_pda/widgets/chat/native_chat.dart';
 
 import 'chat_fakes.dart';
@@ -52,58 +53,58 @@ void main() {
   group('browser icon toggle', () {
     setUp(() {
       SharedPreferences.setMockInitialValues({});
-      NativeChat.bigWindow.value = null;
-      NativeChat.quickWindows.value = [];
+      pdaChat().windows.bigWindow.value = null;
+      pdaChat().windows.quickWindows.value = [];
     });
 
     tearDown(() {
-      NativeChat.bigWindow.value = null;
-      NativeChat.quickWindows.value = [];
+      pdaChat().windows.bigWindow.value = null;
+      pdaChat().windows.quickWindows.value = [];
     });
 
     test('opens when closed and closes when shown', () {
-      expect(NativeChat.windows.toggleBigWindow(), isTrue);
-      expect(NativeChat.bigWindowShown, isTrue);
+      expect(pdaChat().windows.toggleBigWindow(), isTrue);
+      expect(pdaChat().windows.bigWindowShown, isTrue);
 
-      expect(NativeChat.windows.toggleBigWindow(), isFalse);
-      expect(NativeChat.bigWindow.value, isNull);
+      expect(pdaChat().windows.toggleBigWindow(), isFalse);
+      expect(pdaChat().windows.bigWindow.value, isNull);
     });
 
     test('restores a minimized window with its room', () {
-      NativeChat.openBigWindow();
-      NativeChat.setBigWindowRoom('dm:7');
-      NativeChat.minimizeBigWindow();
+      pdaChat().windows.openBigWindow();
+      pdaChat().windows.setBigWindowRoom('dm:7');
+      pdaChat().windows.minimizeBigWindow();
 
-      expect(NativeChat.windows.toggleBigWindow(), isTrue);
-      expect(NativeChat.bigWindowShown, isTrue);
-      expect(NativeChat.bigWindow.value?.roomId, 'dm:7');
+      expect(pdaChat().windows.toggleBigWindow(), isTrue);
+      expect(pdaChat().windows.bigWindowShown, isTrue);
+      expect(pdaChat().windows.bigWindow.value?.roomId, 'dm:7');
     });
 
     test('closes a window that no panel owns, from either panel', () {
-      NativeChat.openBigWindow();
-      expect(NativeChat.windows.toggleBigWindow(side: SplitSide.right), isFalse);
-      expect(NativeChat.bigWindow.value, isNull);
+      pdaChat().windows.openBigWindow();
+      expect(pdaChat().windows.toggleBigWindow(side: SplitSide.right), isFalse);
+      expect(pdaChat().windows.bigWindow.value, isNull);
     });
 
     test('brings a covered window to the front and closes it only from the top', () {
-      NativeChat.openBigWindow();
-      NativeChat.openQuickWindow('dm:9');
-      expect(NativeChat.stackOrder.last, 'dm:9');
+      pdaChat().windows.openBigWindow();
+      pdaChat().windows.openQuickWindow('dm:9');
+      expect(pdaChat().windows.stackOrder.last, 'dm:9');
 
-      expect(NativeChat.windows.toggleBigWindow(), isTrue);
-      expect(NativeChat.stackOrder.last, NativeChat.bigWindowId);
+      expect(pdaChat().windows.toggleBigWindow(), isTrue);
+      expect(pdaChat().windows.stackOrder.last, ChatWindows.bigWindowId);
 
-      expect(NativeChat.windows.toggleBigWindow(), isFalse);
-      expect(NativeChat.bigWindow.value, isNull);
+      expect(pdaChat().windows.toggleBigWindow(), isFalse);
+      expect(pdaChat().windows.bigWindow.value, isNull);
     });
 
     test('the other panel moves the window instead of closing it', () {
-      NativeChat.openBigWindow(side: SplitSide.left);
-      expect(NativeChat.windows.toggleBigWindow(side: SplitSide.right), isTrue);
-      expect(NativeChat.bigWindow.value?.side, SplitSide.right);
+      pdaChat().windows.openBigWindow(side: SplitSide.left);
+      expect(pdaChat().windows.toggleBigWindow(side: SplitSide.right), isTrue);
+      expect(pdaChat().windows.bigWindow.value?.side, SplitSide.right);
 
-      expect(NativeChat.windows.toggleBigWindow(side: SplitSide.right), isFalse);
-      expect(NativeChat.bigWindow.value, isNull);
+      expect(pdaChat().windows.toggleBigWindow(side: SplitSide.right), isFalse);
+      expect(pdaChat().windows.bigWindow.value, isNull);
     });
   });
 
@@ -215,7 +216,7 @@ void main() {
     });
 
     testWidgets('badge and dots stay next to the bubble', (tester) async {
-      await mountBar(tester, textScale: 1.5, counts: {NativeChat.prefs.bubbleOptions.first: 3});
+      await mountBar(tester, textScale: 1.5, counts: {pdaChat().prefs.bubbleOptions.first: 3});
       final bubble = tester.getRect(find.byIcon(Icons.chat_bubble_outline_rounded));
       final badge = tester.getRect(find.byType(ChatIconBadge));
       final dot = tester.getRect(

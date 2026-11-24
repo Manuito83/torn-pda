@@ -24,7 +24,7 @@ void main() {
     routeName = 'drawer';
   });
 
-  tearDown(Get.reset);
+  tearDown(resetTestChat);
 
   Future<void> open(WidgetTester tester) async {
     await tester.pumpWidget(

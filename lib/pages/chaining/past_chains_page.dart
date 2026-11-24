@@ -62,7 +62,7 @@ class PastChainsPage extends StatefulWidget {
 }
 
 class _PastChainsPageState extends State<PastChainsPage> {
-  final _chains = NativeChat.pastChains;
+  final _chains = pdaChat().pastChains;
 
   @override
   void initState() {
@@ -179,7 +179,7 @@ class PastChainReportPage extends StatefulWidget {
 }
 
 class _PastChainReportPageState extends State<PastChainReportPage> {
-  late Future<ChatChainReport?> _report = NativeChat.pastChains.report(widget.chain.id);
+  late Future<ChatChainReport?> _report = pdaChat().pastChains.report(widget.chain.id);
 
   @override
   Widget build(BuildContext context) {
@@ -191,7 +191,7 @@ class _PastChainReportPageState extends State<PastChainReportPage> {
         child: SafeArea(
           child: FutureBuilder<ChatChainReport?>(
             future: _report,
-            initialData: NativeChat.pastChains.cachedReport(widget.chain.id),
+            initialData: pdaChat().pastChains.cachedReport(widget.chain.id),
             builder: (context, snapshot) {
               final report = snapshot.data;
               if (report != null) return SingleChildScrollView(child: ChatChainReportBody(report: report));
@@ -202,7 +202,7 @@ class _PastChainReportPageState extends State<PastChainReportPage> {
                 child: _Problem(
                   title: "Couldn't load the report",
                   detail: 'Check your connection and try again',
-                  onRetry: () => setState(() => _report = NativeChat.pastChains.report(widget.chain.id)),
+                  onRetry: () => setState(() => _report = pdaChat().pastChains.report(widget.chain.id)),
                 ),
               );
             },

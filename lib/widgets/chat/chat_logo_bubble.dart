@@ -31,20 +31,17 @@ Path chatSpeechBubble(Offset center, double radius, Offset tip) {
 }
 
 void _openChat(BuildContext context) {
-  final navigator = NativeChat.navigatorKey?.currentState ?? Navigator.of(context);
+  final chat = pdaChat();
+  final navigator = chat.windows.navigatorKey?.currentState ?? Navigator.of(context);
   Navigator.of(context).pop();
-  StatsController.chat.count(NativeChat.prefs.launcher == ChatLauncher.menuBar ? 'open_menu_bar' : 'open_menu_header');
-  NativeChat.launch(navigator);
+  StatsController.chat.count(chat.prefs.launcher == ChatLauncher.menuBar ? 'open_menu_bar' : 'open_menu_header');
+  chat.windows.launch(navigator);
 }
 
 void _showMenu(BuildContext context) => showChatLaunchMenu(context, onPick: Navigator.of(context).pop);
 
-final Listenable _shownWhen = Listenable.merge([
-  NativeChat.remoteEnabled,
-  NativeChat.keyValid,
-  NativeChat.controller,
-  NativeChat.prefs,
-]);
+Listenable _shownWhen(NativeChat chat) =>
+    Listenable.merge([chat.session.remoteEnabled, chat.session.keyValid, chat.controller, chat.prefs]);
 
 /// Drawer logo, bubble in the header option
 class ChatLogoBubble extends StatelessWidget {
@@ -61,14 +58,15 @@ class ChatLogoBubble extends StatelessWidget {
       final width = constraints.maxWidth.isFinite ? constraints.maxWidth : side;
       final logo = Offset((width - side) / 2, 0);
       final head = (side * 0.38).clamp(36.0, 48.0).toDouble();
+      final chat = pdaChat();
       return SizedBox(
         width: width,
         height: side,
         child: ListenableBuilder(
-          listenable: _shownWhen,
+          listenable: _shownWhen(chat),
           builder: (context, _) {
-            final shown = NativeChat.usable && NativeChat.prefs.launcher == ChatLauncher.menuHeader;
-            final groups = NativeChat.prefs.bubbleCounts(NativeChat.controller.unreadGroups());
+            final shown = chat.session.usable && chat.prefs.launcher == ChatLauncher.menuHeader;
+            final groups = chat.prefs.bubbleCounts(chat.controller.unreadGroups());
             final unread = groups.values.fold(0, (a, b) => a + b);
             final arc = head + ChatUnreadArc.reach;
             final left = (logo.dx + _center.dx * side - head / 2).clamp(0.0, math.max(0.0, width - arc)).toDouble();
@@ -165,10 +163,11 @@ class ChatMenuBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _shownWhen,
+    listenable: _shownWhen(pdaChat()),
     builder: (context, _) {
-      if (!NativeChat.usable || NativeChat.prefs.launcher != ChatLauncher.menuBar) return const SizedBox.shrink();
-      final groups = NativeChat.prefs.bubbleCounts(NativeChat.controller.unreadGroups());
+      final chat = pdaChat();
+      if (!chat.session.usable || chat.prefs.launcher != ChatLauncher.menuBar) return const SizedBox.shrink();
+      final groups = chat.prefs.bubbleCounts(chat.controller.unreadGroups());
       final unread = groups.values.fold(0, (a, b) => a + b);
       return ChatTheme(
         touch: false,
@@ -221,39 +220,5 @@ class ChatMenuBar extends StatelessWidget {
         ),
       );
     },
-  );
-}
-
-class ChatLauncherPicker extends StatelessWidget {
-  const ChatLauncherPicker({super.key});
-
-  // Four do not fit in one row
-  static const _rows = [
-    [(ChatLauncher.bubble, 'Bubble'), (ChatLauncher.browser, 'Browser')],
-    [(ChatLauncher.menuHeader, 'Menu header'), (ChatLauncher.menuBar, 'Menu bar')],
-  ];
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: NativeChat.prefs,
-    builder: (context, _) => Column(
-      spacing: 8,
-      children: [
-        for (final row in _rows)
-          SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<ChatLauncher>(
-              showSelectedIcon: false,
-              emptySelectionAllowed: true,
-              style: const ButtonStyle(padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 4))),
-              segments: [for (final (value, label) in row) ButtonSegment(value: value, label: Text(label))],
-              selected: {NativeChat.prefs.launcher}.intersection({for (final (value, _) in row) value}),
-              onSelectionChanged: (v) {
-                if (v.isNotEmpty) NativeChat.prefs.setLauncher(v.first);
-              },
-            ),
-          ),
-      ],
-    ),
   );
 }

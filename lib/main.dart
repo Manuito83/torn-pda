@@ -39,6 +39,7 @@ import 'package:torn_pda/providers/attacks_provider.dart';
 import 'package:torn_pda/providers/audio_controller.dart';
 import 'package:torn_pda/providers/awards_provider.dart';
 import 'package:torn_pda/providers/chain_status_controller.dart';
+import 'package:torn_pda/providers/chat/pda_chat_hosts.dart';
 import 'package:torn_pda/providers/profile_api_calls_controller.dart';
 import 'package:torn_pda/providers/pip_controller.dart';
 import 'package:torn_pda/providers/crimes_provider.dart';
@@ -303,7 +304,7 @@ Future<void> main() async {
         ChangeNotifierProvider<TerritoryShareController>(create: (context) => TerritoryShareController()),
         Provider<TerritoryMapUsage>(create: (context) => TerritoryMapUsage()),
       ],
-      child: MyApp(),
+      child: ChatScope(chat: pdaChat(), child: MyApp()),
     ),
   );
 
@@ -333,7 +334,7 @@ class MyAppState extends State<MyApp> with WidgetsBindingObserver {
   final GlobalKey _mainBrowserKey = GlobalKey();
   final GlobalKey _homeDrawerKey = GlobalKey();
   final List<NavigatorObserver> _homeObservers = [
-    NativeChat.homeWatch,
+    pdaChat().windows.homeWatch,
     if (_isFirebaseInitialized && analytics != null) Get.find<StatsController>().homeObserver,
   ];
   final GlobalKey _devToolsKey = GlobalKey();
@@ -343,7 +344,7 @@ class MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    NativeChat.start(login: context.read<NativeUserProvider>());
+    pdaChat().session.start(login: PdaChatLogin(context.read<NativeUserProvider>()));
 
     _mainBrowserPreferencesLoaded = _loadMainBrowserPreferences();
 
@@ -491,9 +492,9 @@ class MyAppState extends State<MyApp> with WidgetsBindingObserver {
               children: [
                 const BrowserEnginePrewarm(),
                 PipHost(child: content),
-                if (NativeChat.engineEnabled)
+                if (pdaChat().session.engineEnabled)
                   ValueListenableBuilder(
-                    valueListenable: NativeChat.remoteEnabled,
+                    valueListenable: pdaChat().session.remoteEnabled,
                     builder: (_, on, _) => on ? ChatOverlay(navigatorKey: navigatorKey) : const SizedBox.shrink(),
                   ),
                 const ChainMiniHost(),
@@ -503,7 +504,7 @@ class MyAppState extends State<MyApp> with WidgetsBindingObserver {
         },
         navigatorObservers: [
           BotToastNavigatorObserver(),
-          NativeChat.rootWatch,
+          pdaChat().windows.rootWatch,
           if (_isFirebaseInitialized && analytics != null) Get.find<StatsController>().rootObserver,
         ],
         scrollBehavior: !Platform.isWindows
@@ -736,7 +737,7 @@ Future<void> handleNotificationResponse(NotificationResponse notificationRespons
 
     final chatTap = await handleTornChatResponse(notificationResponse);
     if (chatTap != null) {
-      selectNotificationStream.add(NativeChat.dmTapPayload(chatTap.$1, chatTap.$2));
+      selectNotificationStream.add(pdaChat().session.dmTapPayload(chatTap.$1, chatTap.$2));
       return;
     }
 
@@ -874,6 +875,7 @@ Future<void> _initializeGetXControllers() async {
     Get.put(ChainStatusController(), permanent: true);
     Get.put(ProfileApiCallsController(), permanent: true);
     Get.put(PipController(), permanent: true);
+    pdaChat();
 
     final bool enableLiveUpdateBridge = Platform.isAndroid || (Platform.isIOS && kSdkIos >= 16.2);
     if (enableLiveUpdateBridge) {

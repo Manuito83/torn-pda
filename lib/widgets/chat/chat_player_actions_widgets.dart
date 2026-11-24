@@ -1,61 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
-import 'package:torn_pda/models/chat/chat_models.dart';
 import 'package:torn_pda/models/chat/chat_player_card.dart';
-import 'package:torn_pda/providers/chat/chat_player_card.dart';
+import 'package:torn_pda/models/chat/chat_watch_condition.dart';
 import 'package:torn_pda/providers/friends_provider.dart';
 import 'package:torn_pda/providers/stakeouts_controller.dart';
 import 'package:torn_pda/providers/targets_provider.dart';
 import 'package:torn_pda/widgets/chat/chat_toast.dart';
 import 'package:torn_pda/widgets/chat/native_chat.dart';
-
-enum ChatWatchCondition {
-  online('Notify me when online'),
-  okay('Notify me when out of hospital'),
-  freed('Notify me when out of jail'),
-  landed('Notify me when landed');
-
-  const ChatWatchCondition(this.label);
-
-  final String label;
-
-  static ChatWatchCondition forKind(ChatStatusKind? kind) => switch (kind) {
-    ChatStatusKind.hospital => okay,
-    ChatStatusKind.jail => freed,
-    ChatStatusKind.travel => landed,
-    _ => online,
-  };
-}
-
-Future<void> confirmChatBlock(BuildContext context, ChatUser user) async {
-  final sure = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text('Block ${user.name}?'),
-      content: const Text(
-        'Torn stops their private messages and mail to you, on every device. '
-        'To hide them only in Torn PDA, use Ignore instead',
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Block')),
-      ],
-    ),
-  );
-  if (sure == true) await _setChatBlocked(user, true);
-}
-
-Future<void> chatUnblock(ChatUser user) async {
-  if (!await _setChatBlocked(user, false)) return;
-  chatToast('${user.name} unblocked', seconds: 5, action: 'Undo', onAction: () => _setChatBlocked(user, true));
-}
-
-Future<bool> _setChatBlocked(ChatUser user, bool blocked) async {
-  final ok = await NativeChat.controller.setBlocked(user, blocked);
-  if (!ok) chatToast('Torn did not ${blocked ? 'block' : 'unblock'} ${user.name}, try again', seconds: 4);
-  return ok;
-}
 
 /// One tap toggles the stakeout
 class ChatWatchButton extends StatefulWidget {
@@ -74,8 +26,9 @@ class _ChatWatchButtonState extends State<ChatWatchButton> {
   @override
   void initState() {
     super.initState();
-    _card = ChatPlayerCards.peek(widget.id);
-    ChatPlayerCards.load(widget.id).then((card) {
+    final cards = pdaChat().playerCards;
+    _card = cards.peek(widget.id);
+    cards.load(widget.id).then((card) {
       if (mounted && card != null) setState(() => _card = card);
     });
   }

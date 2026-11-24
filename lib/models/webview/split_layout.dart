@@ -1,17 +1,14 @@
 import 'dart:convert';
 
+import 'package:torn_chat_core/split_side.dart';
+
+export 'package:torn_chat_core/split_side.dart';
+
 const double kSplitScreenMinWidth = 800;
 const double kSplitDividerWidth = 12;
 const double kSplitSlotMinWidth = 320;
 
 enum WebViewSplitPosition { right, left, off }
-
-enum SplitSide {
-  left,
-  right;
-
-  SplitSide get other => this == left ? right : left;
-}
 
 enum SplitGroup {
   main,

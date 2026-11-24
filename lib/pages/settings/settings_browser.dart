@@ -1884,7 +1884,7 @@ class SettingsBrowserPageState extends State<SettingsBrowserPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text("Highlight words"),
-                      if (NativeChat.compiled)
+                      if (pdaChat().session.compiled)
                         const Text(
                           "(TORN CHAT AND PDA CHAT)",
                           style: TextStyle(fontSize: 10, fontStyle: FontStyle.italic),
@@ -1914,7 +1914,7 @@ class SettingsBrowserPageState extends State<SettingsBrowserPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text("Select highlight color"),
-                      if (NativeChat.compiled)
+                      if (pdaChat().session.compiled)
                         const Text(
                           "(TORN CHAT AND PDA CHAT)",
                           style: TextStyle(fontSize: 10, fontStyle: FontStyle.italic),

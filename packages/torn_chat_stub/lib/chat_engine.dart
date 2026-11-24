@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
@@ -30,15 +32,18 @@ final UserScript tchatGuardScript = UserScript(
   source: "",
 );
 
-// Native chat not configured in public builds
+// Public builds run an offline demo chat
 class ChatEngine {
   ChatEngine(ChatEngineHost host);
 
-  static const bool enabled = false;
+  static const bool enabled = true;
 
-  Stream<Map> get data => const Stream<Map>.empty();
+  final StreamController<Map> _data = StreamController<Map>.broadcast();
+  bool _started = false;
 
-  bool get active => false;
+  Stream<Map> get data => _data.stream;
+
+  bool get active => _started;
 
   static String get pageLoadJS => '';
 
@@ -48,15 +53,27 @@ class ChatEngine {
 
   void touch() {}
 
-  void start() {}
+  void start() {
+    if (_started) return;
+    _started = true;
+    _data.add(const {'k': 'up'});
+  }
 
-  Future<void> stop({bool quiet = false}) async {}
+  Future<void> stop({bool quiet = false}) async {
+    if (!_started) return;
+    _started = false;
+    _data.add({'k': 'down', 'quiet': quiet});
+  }
 
-  Future<void> reconnect() async {}
+  Future<void> reconnect() async {
+    if (_started) _data.add(const {'k': 'up', 'again': true});
+  }
 
   Future<void> recheck() async {}
 
-  Future<void> switchAccount() async {}
+  Future<void> switchAccount() => reconnect();
 
   Future<bool> call(String method, [List<dynamic> args = const []]) async => false;
+
+  Future<dynamic> value(String method, [List<dynamic> args = const []]) async => null;
 }

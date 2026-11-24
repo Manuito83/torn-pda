@@ -555,7 +555,7 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
             onPressed: () => _showList(_MapList.diary),
           ),
           ListenableBuilder(
-            listenable: NativeChat.controller,
+            listenable: pdaChat().controller,
             builder: (context, _) => MapShareButton(
               onPicture: () {
                 countMapUse(mapSharePictureFeature);

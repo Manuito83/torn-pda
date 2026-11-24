@@ -11,4 +11,11 @@ dependencies:
     sdk: flutter
   flutter_inappwebview: ^6.2.0-beta.3
   torn_chat_core:
-    path: ../torn_chat_core
+    git:
+      url: https://github.com/Manuito83/torn-chat-ui.git
+      path: packages/torn_chat_core
+      ref: c2f294e38e5ccd95ff21a3b8b50a30a62688701a
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

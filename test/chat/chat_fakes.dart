@@ -1,108 +1,41 @@
-import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 // ignore: depend_on_referenced_packages
 import 'package:chopper/chopper.dart' as chopper;
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:torn_chat_ui/testing/chat_fakes.dart' as shared;
 import 'package:torn_pda/models/api_v2/torn_v2.swagger.dart';
-import 'package:torn_pda/models/chat/chat_models.dart';
-import 'package:torn_pda/models/chat/chat_source.dart';
 import 'package:torn_pda/providers/api/api_caller.dart';
 import 'package:torn_pda/providers/api/api_utils.dart';
+import 'package:torn_pda/providers/chat/chat_prefs_store.dart';
 import 'package:torn_pda/utils/app_icon_menu.dart';
+import 'package:torn_pda/widgets/chat/native_chat.dart';
 
-final chatNow = DateTime(2026, 10, 14, 12);
+export 'package:torn_chat_ui/testing/chat_fakes.dart' hide resetTestChat;
 
-class FakeChatSource implements ChatSource {
-  FakeChatSource({bool sync = true}) : _events = StreamController<ChatEvent>.broadcast(sync: sync);
-
-  final StreamController<ChatEvent> _events;
-  final List<String> calls = [];
-  final List<({String roomId, String content, String reqId})> sent = [];
-  Object? olderError;
-  bool tornAccepts = true;
-
-  void emit(ChatEvent event) => _events.add(event);
-
-  int count(String call) => calls.where((c) => c == call || c.startsWith('$call ')).length;
-
-  @override
-  bool get available => true;
-
-  @override
-  Stream<ChatEvent> get events => _events.stream;
-
-  @override
-  Future<void> loadOlder(String roomId, DateTime before) async {
-    calls.add('loadOlder $roomId');
-    if (olderError != null) throw olderError!;
-  }
-
-  @override
-  Future<void> send(String roomId, String content, String reqId) async {
-    calls.add('send $roomId');
-    sent.add((roomId: roomId, content: content, reqId: reqId));
-  }
-
-  @override
-  Future<bool> block(int userId) async {
-    calls.add('block $userId');
-    return tornAccepts;
-  }
-
-  @override
-  Future<bool> unblock(int userId) async {
-    calls.add('unblock $userId');
-    return tornAccepts;
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) {
-    final name = invocation.memberName.toString().split('"')[1];
-    calls.add([name, ...invocation.positionalArguments].join(' '));
-    return Future<void>.value();
-  }
-}
-
-ChatMessage chatMessage(
-  String id,
-  String roomId, {
-  int sender = 2,
-  String name = 'Bravo',
-  String? text,
-  DateTime? at,
-  String? reqId,
-  ChatMessageState state = ChatMessageState.sent,
-}) => ChatMessage(
-  id: id,
-  reqId: reqId,
-  roomId: roomId,
-  sender: ChatUser(id: sender, name: name),
-  content: text ?? 'text $id',
-  createdAt: at ?? chatNow,
-  state: state,
-);
+NativeChat resetTestChat([NativeChat? chat]) =>
+    shared.resetTestChat(chat ?? NativeChat(prefsStore: MemoryChatPrefsStore())) as NativeChat;
 
 void useTempPathProvider() {
-  const channel = MethodChannel('plugins.flutter.io/path_provider');
-  late Directory dir;
+  final temp = shared.FakeTempPathDir();
   setUpAll(() {
     TestWidgetsFlutterBinding.ensureInitialized();
-    dir = Directory.systemTemp.createTempSync('chat_test');
+    temp.create();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-      channel,
-      (call) async => dir.path,
+      shared.FakeTempPathDir.channel,
+      temp.answer,
     );
   });
   setUp(() => Get.put(AppIconMenuController(setItems: (_) async {})));
   tearDownAll(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
-    dir.deleteSync(recursive: true);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      shared.FakeTempPathDir.channel,
+      null,
+    );
+    temp.delete();
     Get.delete<AppIconMenuController>();
   });
 }

@@ -49,7 +49,7 @@ enum _Tab { targets, war, retals, finder }
 
 /// Opens on the tab picked last time
 Future<void> showChatChainSheet(BuildContext context, {String roomId = ChatFactionOps.roomId}) {
-  final tab = NativeChat.prefs.chainSheetTab;
+  final tab = pdaChat().prefs.chainSheetTab;
   return _showSheet(context, tab: _Tab.values[tab.clamp(0, _Tab.values.length - 1)], roomId: roomId);
 }
 
@@ -72,8 +72,9 @@ Future<void> _showSheet(BuildContext context, {required _Tab tab, required Strin
 Future<void> _leaveChatFor(BuildContext sheet, String roomId, Future<void> Function(BuildContext app) go) async {
   Navigator.of(sheet).pop();
   // Attacking by hand drops a pending join
-  NativeChat.factionOps.dropJoin();
-  final navigator = NativeChat.leaveForBrowser(backTo: roomId);
+  final chat = pdaChat();
+  chat.factionOps.dropJoin();
+  final navigator = chat.windows.leaveForBrowser(backTo: roomId);
   if (navigator != null) await go(navigator.context);
 }
 
@@ -85,9 +86,10 @@ void _openChaining(BuildContext sheet, {required bool war}) {
 /// To the room that shows the card
 void _closeToRoom(BuildContext sheet, String roomId) {
   Navigator.of(sheet).pop();
-  if (NativeChat.controller.isOnScreen(roomId)) return;
-  final navigator = NativeChat.navigatorKey?.currentState;
-  if (navigator != null) unawaited(NativeChat.open(navigator, roomId: roomId));
+  final chat = pdaChat();
+  if (chat.controller.isOnScreen(roomId)) return;
+  final navigator = chat.windows.navigatorKey?.currentState;
+  if (navigator != null) unawaited(chat.windows.open(navigator, roomId: roomId));
 }
 
 // Route flags the options page overwrites
@@ -135,13 +137,13 @@ class _FactionOpsSheetState extends State<_FactionOpsSheet> {
   @override
   void initState() {
     super.initState();
-    NativeChat.factionOps.sheetOpen = true;
+    pdaChat().factionOps.sheetOpen = true;
     StatsController.chat.count('chain_sheet');
   }
 
   @override
   void dispose() {
-    NativeChat.factionOps.sheetOpen = false;
+    pdaChat().factionOps.sheetOpen = false;
     super.dispose();
   }
 
@@ -179,7 +181,7 @@ class _FactionOpsSheetState extends State<_FactionOpsSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ChatFactionOpsBuilder(
-          prefs: NativeChat.prefs,
+          prefs: pdaChat().prefs,
           builder: (context, now) => Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -222,7 +224,7 @@ class _FactionOpsSheetState extends State<_FactionOpsSheet> {
             showSelectedIcon: false,
             style: const ButtonStyle(visualDensity: VisualDensity.compact),
             onSelectionChanged: (picked) {
-              NativeChat.prefs.setChainSheetTab(picked.first.index);
+              pdaChat().prefs.setChainSheetTab(picked.first.index);
               setState(() => _tab = picked.first);
             },
           ),
@@ -269,8 +271,8 @@ class _ChainTargets extends StatelessWidget {
         targets: targetsOf(shown),
         card: (t) =>
             TargetCard(key: ValueKey(t.id), targetModel: byId[t.id]!, onAttack: (short) => attack(t.id, short)),
-        ops: NativeChat.factionOps,
-        prefs: NativeChat.prefs,
+        ops: pdaChat().factionOps,
+        prefs: pdaChat().prefs,
         roomId: roomId,
         empty: 'No targets',
         header: above,
@@ -293,7 +295,7 @@ class _WarTargets extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final head = ChatFactionOpsBuilder(
-      prefs: NativeChat.prefs,
+      prefs: pdaChat().prefs,
       builder: (context, now) => _WarHead(war: now.war),
     );
     Widget picker(List<Member> members) {
@@ -306,8 +308,8 @@ class _WarTargets extends StatelessWidget {
       return ChatHitPicker(
         targets: enemiesOf(members),
         card: (t) => WarCard(key: ValueKey(t.id), memberModel: byId[t.id]!, onAttack: (short) => attack(t, short)),
-        ops: NativeChat.factionOps,
-        prefs: NativeChat.prefs,
+        ops: pdaChat().factionOps,
+        prefs: pdaChat().prefs,
         roomId: roomId,
         empty: 'No war targets',
         header: [...above, if (above.isNotEmpty) head],
@@ -355,12 +357,12 @@ class _RetalTargetsState extends State<_RetalTargets> {
   void initState() {
     super.initState();
     Get.put(RetalsController());
-    NativeChat.factionOps.retalTab(true);
+    pdaChat().factionOps.retalTab(true);
   }
 
   @override
   void dispose() {
-    NativeChat.factionOps.retalTab(false);
+    pdaChat().factionOps.retalTab(false);
     super.dispose();
   }
 
@@ -368,7 +370,7 @@ class _RetalTargetsState extends State<_RetalTargets> {
   Widget build(BuildContext context) {
     final roomId = widget.roomId;
     return ValueListenableBuilder(
-      valueListenable: NativeChat.factionOps.retalTabFailed,
+      valueListenable: pdaChat().factionOps.retalTabFailed,
       builder: (context, failed, _) => GetBuilder<RetalsController>(
         builder: (r) {
           final list = r.retaliationList;
@@ -385,8 +387,8 @@ class _RetalTargetsState extends State<_RetalTargets> {
               expiryTimeStamp: byId[t.id]!.retalExpiry,
               onAttack: (_) => attack(t.id),
             ),
-            ops: NativeChat.factionOps,
-            prefs: NativeChat.prefs,
+            ops: pdaChat().factionOps,
+            prefs: pdaChat().prefs,
             roomId: roomId,
             header: [...widget.above, const ChatRetalWatchSwitch()],
             empty: switch (failed) {
@@ -460,8 +462,8 @@ class _FinderTargetsState extends State<_FinderTargets> {
         onAttack: (short) => attack(t.id, short),
         onChanged: _save,
       ),
-      ops: NativeChat.factionOps,
-      prefs: NativeChat.prefs,
+      ops: pdaChat().factionOps,
+      prefs: pdaChat().prefs,
       roomId: roomId,
       header: widget.above,
       empty: !ready
@@ -482,12 +484,12 @@ class _ChainWhen extends StatelessWidget {
   final bool Function(ChatChain? chain) of;
   final Widget Function(BuildContext context, bool on) builder;
 
-  bool _read(ChainStatusController? c) => NativeChat.prefs.factionChain && of(NativeChat.factionOps.chainOf(c));
+  bool _read(ChainStatusController? c) => pdaChat().prefs.factionChain && of(pdaChat().factionOps.chainOf(c));
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([NativeChat.prefs, NativeChat.factionOps.simulated]),
+      listenable: Listenable.merge([pdaChat().prefs, pdaChat().factionOps.simulated]),
       builder: (context, _) => Get.isRegistered<ChainStatusController>()
           ? GetBuilder<ChainStatusController>(filter: _read, builder: (c) => builder(context, _read(c)))
           : builder(context, _read(null)),
@@ -504,7 +506,7 @@ class _ChainCooldown extends StatelessWidget {
     final muted = theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final clock = chatClockOf(context);
     return ChatFactionOpsBuilder(
-      prefs: NativeChat.prefs,
+      prefs: pdaChat().prefs,
       builder: (context, now) {
         final chain = now.chain;
         if (chain == null || !chain.cooldown) return const SizedBox.shrink();
@@ -512,7 +514,7 @@ class _ChainCooldown extends StatelessWidget {
         final bonus = chainBonusReached(chain.hits);
         final left = chatClock(Duration(seconds: chain.seconds));
         // Only the report knows how long it ran
-        final lasted = NativeChat.factionOps.chainReport.value?.report?.length;
+        final lasted = pdaChat().factionOps.chainReport.value?.report?.length;
         final details = [
           '${chatCount(chain.hits)} hits',
           if (bonus != null) 'Bonus ${chatCount(bonus)} reached',
@@ -630,7 +632,7 @@ class _WatchRowState extends State<_WatchRow> {
 
   Future<void> _pickUntil(ChatClock clock) async {
     final now = DateTime.now();
-    final initial = _until ?? now.add(Duration(hours: NativeChat.prefs.watchHours));
+    final initial = _until ?? now.add(Duration(hours: pdaChat().prefs.watchHours));
     final time = await showChatTimePicker(context, TimeOfDay.fromDateTime(clock.wallClock(initial)));
     if (time == null || !mounted) return;
     final at = clock.nextAt(time.hour, time.minute, DateTime.now());
@@ -642,13 +644,13 @@ class _WatchRowState extends State<_WatchRow> {
   }
 
   void _take(String room) {
-    final until = _until ?? DateTime.now().add(Duration(hours: NativeChat.prefs.watchHours));
+    final until = _until ?? DateTime.now().add(Duration(hours: pdaChat().prefs.watchHours));
     if (!until.isAfter(DateTime.now())) {
       setState(() => _until = null);
       chatToast('That time has passed', seconds: 3);
       return;
     }
-    chatWatchSent(NativeChat.factionOps.takeWatch(room, until));
+    chatWatchSent(pdaChat().factionOps.takeWatch(room, until));
   }
 
   @override
@@ -656,14 +658,15 @@ class _WatchRowState extends State<_WatchRow> {
     final theme = Theme.of(context);
     final muted = theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final clock = chatClockOf(context);
-    final prefs = NativeChat.prefs;
-    final ops = NativeChat.factionOps;
+    final chat = pdaChat();
+    final prefs = chat.prefs;
+    final ops = chat.factionOps;
     final now = widget.now;
     final room = widget.roomId;
     final watch = now.watches[room];
     final state = watch?.state ?? const ChatWatchState();
     final mine = state.of(now.me);
-    final can = NativeChat.controller.available;
+    final can = chat.controller.available;
     void send(ChatWatchSend Function() action) => chatWatchSent(action());
     String name(ChatUser user) => user.id == now.me ? 'You' : prefs.displayName(user.id, user.name);
     return Padding(

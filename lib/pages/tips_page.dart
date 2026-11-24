@@ -173,7 +173,7 @@ class TipsPageState extends State<TipsPage> with WidgetsBindingObserver {
             ExpandableTip(
               headerValue: e.title,
               expandedValue: e.text,
-              scenes: e.scenes,
+              scenes: [for (final s in e.scenes) FeatureDiagramScene.values.byName(s)],
               isExpanded: e.needs.any(needs.contains),
             ),
         ],
@@ -294,7 +294,7 @@ class TipsPageState extends State<TipsPage> with WidgetsBindingObserver {
                 const SizedBox(height: 10),
                 tipsPanels(TipClass.browserFAB),
                 const SizedBox(height: 25),
-                if (NativeChat.compiled) ...[
+                if (pdaChat().session.compiled) ...[
                   const Text("CHAT"),
                   const SizedBox(height: 10),
                   tipsPanels(TipClass.chat),
@@ -853,7 +853,7 @@ class TipsPageState extends State<TipsPage> with WidgetsBindingObserver {
     tips.add(
       ExpandableTip(
         headerValue: "Use the chat in different tabs",
-        expandedValue: NativeChat.compiled
+        expandedValue: pdaChat().session.compiled
             ? "Tap the chat icon to open the chat window, or a small menu when the in-app chat is off. Double tap it "
                   "to hide or show Torn's own chat in that tab. Long press it for the full chat, Chat settings and "
                   "hiding Torn's chat in every tab."

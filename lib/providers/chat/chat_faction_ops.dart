@@ -10,6 +10,7 @@ import 'package:torn_pda/models/chaining/retal_model.dart';
 import 'package:torn_pda/models/chat/chat_chain_report.dart';
 import 'package:torn_pda/models/chat/chat_faction_ops.dart';
 import 'package:torn_pda/models/chat/chat_hit_target.dart';
+import 'package:torn_pda/models/chat/chat_ranked_war.dart';
 import 'package:torn_pda/models/chat/chat_models.dart';
 import 'package:torn_pda/models/chat/chat_retal.dart';
 import 'package:torn_pda/models/chat/chat_time.dart';
@@ -27,6 +28,7 @@ import 'package:torn_pda/utils/app_lifecycle.dart';
 import 'package:torn_pda/utils/chat_notifications.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/utils/user_helper.dart';
+import 'package:torn_pda/widgets/chat/native_chat.dart';
 
 enum ChatWatchSend { sent, watcherOn, watcherOff, tooSoon, nothing }
 
@@ -41,7 +43,8 @@ class ChatFactionOps {
     this.known,
     this.watchAlarm = setChatWatchAlarm,
     this.clock = chatTctText,
-  });
+    ChatLinkPreviews? previews,
+  }) : _previews = previews;
 
   static const String roomId = 'faction';
   static const String _chainOverId = 'local-chainover-';
@@ -55,6 +58,9 @@ class ChatFactionOps {
 
   final ChatController _chat;
   final ChatPrefs _prefs;
+  final ChatLinkPreviews? _previews;
+
+  ChatLinkPreviews get _linkPreviews => _previews ?? pdaChat().previews;
 
   ChatController get chat => _chat;
   final ChatChainAlarm alarm = ChatChainAlarm();
@@ -422,7 +428,7 @@ class ChatFactionOps {
       _retalOwner = me;
       retalDenied.value = false;
     }
-    if (_retalFetching || appInBackground() || ChatLinkPreviews.busy) return;
+    if (_retalFetching || appInBackground() || _linkPreviews.busy) return;
     final tab = _retalTabs > 0;
     if (tab && _retalTabDenied) return;
     if (!tab && (!_prefs.watchRetals || retalDenied.value || !_prefs.factionRooms.any(_chat.isOnScreen))) return;
@@ -719,11 +725,12 @@ class ChatFactionOps {
     try {
       await Future.delayed(reportDelay);
       if (gen != _generation) return;
-      final wars = await ChatLinkPreviews.queued(() => ChatLinkPreviews.fetchOwnWars(), () => true);
+      final previews = _linkPreviews;
+      final wars = await previews.queued(() => previews.fetchOwnWars(), () => true);
       final last = wars == null || gen != _generation ? null : chatLastWar(wars);
       if (last == null || last.$1 == _prefs.lastWarReport) return;
       if (last.$2 * 1000 < now.millisecondsSinceEpoch - 1800000) return;
-      final report = await ChatLinkPreviews.queued(() => ChatLinkPreviews.fetchWarReport(last.$1), () => true);
+      final report = await previews.queued(() => previews.fetchWarReport(last.$1), () => true);
       final line = report == null ? null : chatWarOverLine(report, _chat.myUserId, factionId);
       if (line == null || !_prefs.factionWar || gen != _generation) return;
       _prefs.setLastWarReport(last.$1);
@@ -759,10 +766,10 @@ class ChatFactionOps {
   /// Shared with the chain over line
   Future<Map<String, dynamic>?> _ownReport() {
     final gen = _generation;
-    return _reportCall ??= ChatLinkPreviews.queued(() => ChatLinkPreviews.fetchOwnChainReport(), () => true)
-        .whenComplete(() {
-          if (gen == _generation) _reportCall = null;
-        });
+    final previews = _linkPreviews;
+    return _reportCall ??= previews.queued(() => previews.fetchOwnChainReport(), () => true).whenComplete(() {
+      if (gen == _generation) _reportCall = null;
+    });
   }
 
   /// Only while the room or sheet is shown

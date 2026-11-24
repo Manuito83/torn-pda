@@ -1186,7 +1186,7 @@ class WebViewProvider extends ChangeNotifier {
 
   // Only when it can be shown again
   bool chatHidden(bool wanted) =>
-      wanted && ((NativeChat.compiled && NativeChat.prefs.inAppEnabled) || chatRemovalEnabledGlobal);
+      wanted && ((pdaChat().session.compiled && pdaChat().prefs.inAppEnabled) || chatRemovalEnabledGlobal);
 
   bool _chatHideListening = false;
   bool _chatHideLast = false;
@@ -1473,8 +1473,8 @@ class WebViewProvider extends ChangeNotifier {
         chatRemovalEnabledGlobal = settingsProvider.chatRemoveEnabled;
         _syncChatHide();
       });
-      NativeChat.prefs.addListener(_syncChatHide);
-      NativeChat.remoteEnabled.addListener(_syncChatHide);
+      pdaChat().prefs.addListener(_syncChatHide);
+      pdaChat().session.remoteEnabled.addListener(_syncChatHide);
     }
 
     _useTabIcons = await Prefs().getUseTabsIcons();

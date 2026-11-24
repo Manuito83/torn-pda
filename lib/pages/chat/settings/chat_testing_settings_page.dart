@@ -13,7 +13,7 @@ class ChatTestingSettingsPage extends StatefulWidget {
 }
 
 class _ChatTestingSettingsPageState extends State<ChatTestingSettingsPage> {
-  final ChatFactionOps _ops = NativeChat.factionOps;
+  final ChatFactionOps _ops = pdaChat().factionOps;
   late final _hits = TextEditingController(text: '${_ops.testChain.hits}');
   late final _max = TextEditingController(text: '${_ops.testChain.bonus ?? 0}');
   late final _seconds = TextEditingController(text: '${_ops.testChain.seconds}');
@@ -48,8 +48,9 @@ class _ChatTestingSettingsPageState extends State<ChatTestingSettingsPage> {
   }
 
   Future<void> _pickRoom() async {
-    final prefs = NativeChat.prefs;
-    final dms = NativeChat.controller.conversations.where((r) => r.isDm).toList()
+    final chat = NativeChat.of(context);
+    final prefs = chat.prefs;
+    final dms = chat.controller.conversations.where((r) => r.isDm).toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final picked = await showDialog<String>(
       context: context,
@@ -88,15 +89,15 @@ class _ChatTestingSettingsPageState extends State<ChatTestingSettingsPage> {
       title: 'Testing',
       description: 'Nothing here is saved or backed up',
       builder: (context) {
-        final prefs = NativeChat.prefs;
-        final room = prefs.testFactionRoom;
+        final chat = NativeChat.of(context);
+        final room = chat.prefs.testFactionRoom;
         return [
           ListTile(
             title: const Text('Test faction room'),
             subtitle: Text(
               room == null
                   ? 'Off - pick a private chat to act as a second faction room'
-                  : NativeChat.controller.roomById(room).name,
+                  : chat.controller.roomById(room).name,
             ),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: _pickRoom,

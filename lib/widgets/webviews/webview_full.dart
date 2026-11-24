@@ -546,7 +546,7 @@ class WebViewFullState extends State<WebViewFull>
     _tabUid = widget.tabUid;
 
     WidgetsBinding.instance.addObserver(this);
-    NativeChat.screenOpen.addListener(_onChatScreen);
+    pdaChat().windows.screenOpen.addListener(_onChatScreen);
 
     _webViewProvider = Provider.of<WebViewProvider>(context, listen: false);
     _settingsProvider = Provider.of<SettingsProvider>(context, listen: false);
@@ -715,7 +715,7 @@ class WebViewFullState extends State<WebViewFull>
       // From inappwebview 6.2.0-beta.3 textZoom defaults to null and the system scale leaks in
       textZoom: Platform.isAndroid ? _settingsProvider.androidBrowserTextZoom : null,
       contentBlockers: [
-        if (NativeChat.compiled && _webViewProvider.chatHidden(widget.chatRemovalActive))
+        if (pdaChat().session.compiled && _webViewProvider.chatHidden(widget.chatRemovalActive))
           tchatBundleBlocker,
       ],
     );
@@ -798,7 +798,7 @@ class WebViewFullState extends State<WebViewFull>
       );
 
       WidgetsBinding.instance.removeObserver(this);
-      NativeChat.screenOpen.removeListener(_onChatScreen);
+      pdaChat().windows.screenOpen.removeListener(_onChatScreen);
       _findController.removeListener(onFindInputTextChange);
       _findController.dispose();
       _findFocus.dispose();
@@ -1559,10 +1559,10 @@ class WebViewFullState extends State<WebViewFull>
               webview: webViewController!,
               onClick: (userId) => handleChatProfileIcon(
                 userId,
-                choice: NativeChat.prefs.profileIcon,
-                usable: NativeChat.usable,
-                connected: NativeChat.controller.ready && NativeChat.controller.connection == ChatConnection.connected,
-                open: NativeChat.openQuickWindow,
+                choice: pdaChat().prefs.profileIcon,
+                usable: pdaChat().session.usable,
+                connected: pdaChat().controller.ready && pdaChat().controller.connection == ChatConnection.connected,
+                open: pdaChat().windows.openQuickWindow,
               ),
             );
 
@@ -2896,9 +2896,9 @@ class WebViewFullState extends State<WebViewFull>
   List<UserScript> _handlerScripts(bool chatRemovalActive) => [
     ..._handlerSources(),
     ..._tornChatCacheTrimScript(),
-    if (NativeChat.compiled) chatProfileIconScript,
-    if (NativeChat.compiled) bankVaultScript,
-    if (NativeChat.compiled && _webViewProvider.chatHidden(chatRemovalActive)) tchatGuardScript,
+    if (pdaChat().session.compiled) chatProfileIconScript,
+    if (pdaChat().session.compiled) bankVaultScript,
+    if (pdaChat().session.compiled && _webViewProvider.chatHidden(chatRemovalActive)) tchatGuardScript,
   ];
 
   /// Registers the handler bundle (GM API, PDA API,...)
@@ -3628,7 +3628,7 @@ class WebViewFullState extends State<WebViewFull>
   }
 
   void _onChatScreen() {
-    if (NativeChat.screenOpen.value) _browserUnderChat = mounted && ModalRoute.of(context)?.isCurrent == true;
+    if (pdaChat().windows.screenOpen.value) _browserUnderChat = mounted && ModalRoute.of(context)?.isCurrent == true;
   }
 
   bool get _chainWebAllowed =>
@@ -3639,7 +3639,7 @@ class WebViewFullState extends State<WebViewFull>
     if (!isTornHost(Uri.tryParse(_currentUrl)?.host)) return false;
     if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return false;
     if (Get.find<PipController>().inPip.value || !_webViewProvider.isTabUidOnScreen(_tabUid)) return false;
-    return ModalRoute.of(context)?.isCurrent == true || (NativeChat.screenOpen.value && _browserUnderChat);
+    return ModalRoute.of(context)?.isCurrent == true || (pdaChat().windows.screenOpen.value && _browserUnderChat);
   }
 
   // Null when it can't be checked
@@ -5192,10 +5192,10 @@ class WebViewFullState extends State<WebViewFull>
   }
 
   // HIDE CHAT
-  bool get _chatIconShown => _webViewProvider.chatRemovalEnabledGlobal || NativeChat.compiled;
+  bool get _chatIconShown => _webViewProvider.chatRemovalEnabledGlobal || pdaChat().session.compiled;
 
   Widget _hideChatIcon() {
-    if (NativeChat.compiled) {
+    if (pdaChat().session.compiled) {
       return ChatIconButton(
         color: _webViewProvider.bottomBarStyleEnabled ? _themeProvider.mainText : Colors.white,
         hiddenInTab: _localChatRemovalActive,

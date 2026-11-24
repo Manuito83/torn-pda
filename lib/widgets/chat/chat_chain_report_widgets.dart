@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:torn_pda/models/chat/chat_chain_report.dart';
 import 'package:torn_pda/models/chat/chat_faction_ops.dart';
 import 'package:torn_pda/models/chat/chat_money.dart';
-import 'package:torn_pda/providers/chat/chat_faction_roster.dart';
 import 'package:torn_pda/widgets/chat/chat_chain_sheets.dart';
 import 'package:torn_pda/widgets/chat/chat_faction_ops_widgets.dart';
 import 'package:torn_pda/widgets/chat/chat_link_widgets.dart';
@@ -16,7 +15,7 @@ String _hitsText(int n) => n == 1 ? '1 hit' : '${chatCount(n)} hits';
 
 void _openProfile(BuildContext context, int id) {
   Navigator.of(context).pop();
-  NativeChat.openLink(chatPlayerUrl('profile', id)!, always: true);
+  pdaChat().windows.openLink(chatPlayerUrl('profile', id)!, always: true);
 }
 
 class _Section extends StatelessWidget {
@@ -72,7 +71,7 @@ class ChatChainReportSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<ChatReportView?>(
-    valueListenable: NativeChat.factionOps.chainReport,
+    valueListenable: pdaChat().factionOps.chainReport,
     builder: (context, view, _) => view?.report != null
         ? ChatChainReportBody(report: view!.report!)
         : _ReportWaiting(view: view ?? const ChatReportView(ChatReportStatus.waiting)),
@@ -147,7 +146,7 @@ class _ReportWaiting extends StatelessWidget {
                 final soon = asked != null && DateTime.now().difference(asked) < chatReportCheckGap;
                 return OutlinedButton(
                   style: chatSecondaryButton(theme.colorScheme),
-                  onPressed: view.checking || soon ? null : () => NativeChat.factionOps.checkChainReport(),
+                  onPressed: view.checking || soon ? null : () => pdaChat().factionOps.checkChainReport(),
                   child: Text(failed ? 'Retry' : 'Check now'),
                 );
               },
@@ -172,6 +171,7 @@ class _ChatChainReportBodyState extends State<ChatChainReportBody> {
   bool _nonAttackersOpen = false;
   ChatAttackerSort _sort = ChatAttackerSort.hits;
   bool _descending = true;
+  final NativeChat _chat = pdaChat();
 
   void _sortBy(ChatAttackerSort by) => setState(() {
     _descending = by == _sort ? !_descending : true;
@@ -233,14 +233,12 @@ class _ChatChainReportBodyState extends State<ChatChainReportBody> {
   @override
   void initState() {
     super.initState();
-    if (ChatFactionRoster.shared.members.isEmpty) unawaited(ChatFactionRoster.shared.refresh());
+    if (_chat.roster.members.isEmpty) unawaited(_chat.roster.refresh());
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: ChatFactionRoster.shared,
-    builder: (context, _) => _build(context),
-  );
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: _chat.roster, builder: (context, _) => _build(context));
 
   Widget _build(BuildContext context) {
     final theme = Theme.of(context);
@@ -250,9 +248,9 @@ class _ChatChainReportBodyState extends State<ChatChainReportBody> {
     final tint = scheme.primary.withValues(alpha: 0.14);
     final bad = chatChainColor(context, ChatChainLevel.danger);
     final report = widget.report;
-    final me = NativeChat.controller.myUserId;
-    final roster = {for (final m in ChatFactionRoster.shared.members) m.id: m.name};
-    String nameOf(int id) => id == me ? 'You' : NativeChat.prefs.displayName(id, roster[id] ?? '$id');
+    final me = _chat.controller.myUserId;
+    final roster = {for (final m in _chat.roster.members) m.id: m.name};
+    String nameOf(int id) => id == me ? 'You' : _chat.prefs.displayName(id, roster[id] ?? '$id');
 
     final attackers = report.attackers;
     final rank = attackers.indexWhere((a) => a.id == me);

@@ -38,7 +38,7 @@ class ChatHighlightAddWordsDialogState extends State<ChatHighlightAddWordsDialog
                     "Your username will be highlighted by default, so you do not need to add it here. "
                     "Keep in mind that the highlights are a simple substring check - if you add 'cat', "
                     "it would match 'catastrophe'."
-                    "${NativeChat.compiled ? " The Torn PDA chat uses the same list, but matches whole words only." : ""}",
+                    "${pdaChat().session.compiled ? " The Torn PDA chat uses the same list, but matches whole words only." : ""}",
                     style: TextStyle(
                       fontSize: 12,
                       fontStyle: FontStyle.italic,

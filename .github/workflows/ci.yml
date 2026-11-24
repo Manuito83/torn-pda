@@ -77,6 +77,10 @@ jobs:
       - name: Run tests
         run: flutter test --coverage
 
+      - name: Run chat stub tests
+        working-directory: packages/torn_chat_stub
+        run: flutter test
+
       - name: Upload coverage artifact
         if: always()
         uses: actions/upload-artifact@v4

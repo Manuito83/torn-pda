@@ -12,7 +12,6 @@ import 'package:torn_pda/models/chat/chat_short_text.dart';
 import 'package:torn_pda/models/chat/chat_time.dart';
 import 'package:torn_pda/models/chat/chat_watch.dart';
 import 'package:torn_pda/providers/chat/chat_faction_ops.dart';
-import 'package:torn_pda/providers/chat/chat_faction_roster.dart';
 import 'package:torn_pda/widgets/chat/chat_chain_sheets.dart';
 import 'package:torn_pda/widgets/chat/chat_faction_ops_widgets.dart';
 import 'package:torn_pda/widgets/chat/chat_link_widgets.dart';
@@ -41,7 +40,7 @@ class ChatHitCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ops = this.ops ?? NativeChat.factionOps;
+    final ops = this.ops ?? pdaChat().factionOps;
     return ValueListenableBuilder<ChatHitJoin?>(
       valueListenable: ops.joined,
       builder: (context, _, _) => ChatTicking(
@@ -317,8 +316,9 @@ class ChatLocalLine extends StatelessWidget {
   }
 
   static List<(String, ChatWatchSend Function())> _watchActions(ChatWatchLine kind, String room) {
-    final ops = NativeChat.factionOps;
-    ChatWatchSend take() => ops.takeWatch(room, DateTime.now().add(Duration(hours: NativeChat.prefs.watchHours)));
+    final chat = pdaChat();
+    final ops = chat.factionOps;
+    ChatWatchSend take() => ops.takeWatch(room, DateTime.now().add(Duration(hours: chat.prefs.watchHours)));
     ChatWatchSend leave() => ops.leaveWatch(room);
     ChatWatchSend extend() =>
         ops.takeWatch(room, (ops.myWatch(room)?.until ?? DateTime.now()).add(const Duration(hours: 1)));
@@ -340,7 +340,7 @@ class _RetalLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ops = NativeChat.factionOps;
+    final ops = pdaChat().factionOps;
     final player = message.sender;
     final stats = ' - ${ops.retalOf(message.id)?.stats ?? 'stats unknown'}';
     return ValueListenableBuilder<Set<String>>(
@@ -472,7 +472,7 @@ class ChatRetalCard extends StatelessWidget {
                           ],
                         ),
                 ),
-                if (live && !ChatFactionRoster.shared.members.any((m) => m.id == call.id)) ...[
+                if (live && !pdaChat().roster.members.any((m) => m.id == call.id)) ...[
                   const SizedBox(width: 12),
                   OutlinedButton(
                     onPressed: () => chatAttackRetal(call.id, call.name, message.roomId),
@@ -498,7 +498,7 @@ class ChatWatchCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<Map<String, ChatWatchRoom>>(
-    valueListenable: NativeChat.factionOps.watch,
+    valueListenable: pdaChat().factionOps.watch,
     builder: (context, rooms, _) => _card(context, rooms[message.roomId]?.state),
   );
 
@@ -506,7 +506,8 @@ class ChatWatchCard extends StatelessWidget {
     final theme = Theme.of(context);
     final clock = chatClockOf(context);
     final small = theme.textTheme.labelMedium?.copyWith(color: color.withValues(alpha: 0.8));
-    final me = NativeChat.controller.myUserId;
+    final chat = pdaChat();
+    final me = chat.controller.myUserId;
     final title = chatShortText(message.content, message.createdAt, clock: clock.clock);
     final watchers = state?.watchers ?? const <ChatWatcher>[];
     return Column(
@@ -538,7 +539,7 @@ class ChatWatchCard extends StatelessWidget {
           ),
           for (final w in watchers)
             Text(
-              '${w.user.id == me ? 'You' : NativeChat.prefs.displayName(w.user.id, w.user.name)}'
+              '${w.user.id == me ? 'You' : chat.prefs.displayName(w.user.id, w.user.name)}'
               ' - from ${clock.clock(w.since)} to ${clock.clock(w.until)}',
               style: w.user.id == me ? small?.copyWith(fontWeight: FontWeight.w700) : small,
             ),

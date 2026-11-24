@@ -968,7 +968,7 @@ Future configureNotificationChannels({String? mod = ""}) async {
     ),
   );
 
-  if (NativeChat.compiled) {
+  if (pdaChat().session.compiled) {
     // Sendbird era ids keep user customizations
     await flutterLocalNotificationsPlugin
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()

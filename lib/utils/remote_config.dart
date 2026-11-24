@@ -168,11 +168,11 @@ void applyRemoteConfig(
 
   // Chat and chain
   // Chat sessions also need native_jwt_weblogin
-  NativeChat.setRemoteEnabled(remoteConfig.getBool("native_chat_enabled"));
+  pdaChat().session.setRemoteEnabled(remoteConfig.getBool("native_chat_enabled"));
   NativeChat.setReplyEnabled(remoteConfig.getBool("native_chat_reply_enabled"));
-  NativeChat.prefs.setRemoteRooms(remoteConfig.getString("native_chat_rooms"));
-  NativeChat.setTabGrace(remoteConfig.getInt("native_chat_tab_grace_seconds"));
-  NativeChat.prefs.setTesters(remoteConfig.getString("chat_test_players"));
+  pdaChat().prefs.setRemoteRooms(remoteConfig.getString("native_chat_rooms"));
+  pdaChat().tornTab.setGrace(remoteConfig.getInt("native_chat_tab_grace_seconds"));
+  pdaChat().prefs.setTesters(remoteConfig.getString("chat_test_players"));
 
   // Auth and network
   final bool authRecoveryEnabled = remoteConfig.getBool("auth_recovery_enabled");

@@ -398,5 +398,5 @@ Future<void> _handleIosTornChatReply(Map<String, dynamic> args, {required bool p
 Future<void> handleNotificationTap(NotificationResponse? notificationResponse) async {
   if (notificationResponse == null) return;
   final chatTap = await handleTornChatResponse(notificationResponse);
-  if (chatTap != null) selectNotificationStream.add(NativeChat.dmTapPayload(chatTap.$1, chatTap.$2));
+  if (chatTap != null) selectNotificationStream.add(pdaChat().session.dmTapPayload(chatTap.$1, chatTap.$2));
 }

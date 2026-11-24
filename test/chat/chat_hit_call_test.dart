@@ -289,8 +289,8 @@ void main() {
 
   testWidgets('in cooldown the sheet counts down over the tabs, no watch', (tester) async {
     const chain = ChatChain(hits: 196, seconds: 439, cooldown: true, bonus: 250);
-    NativeChat.factionOps.simulated.value = chain;
-    addTearDown(() => NativeChat.factionOps.simulated.value = null);
+    pdaChat().factionOps.simulated.value = chain;
+    addTearDown(() => pdaChat().factionOps.simulated.value = null);
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(body: ChatFactionPills(now: ChatFactionNow(chain: chain))),

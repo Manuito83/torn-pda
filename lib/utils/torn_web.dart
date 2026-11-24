@@ -1,8 +1,6 @@
 import 'package:torn_pda/config/webview_config.dart';
 
-bool isTornHost(String? host) => host == 'torn.com' || (host ?? '').endsWith('.torn.com');
-
-bool isTornUrl(String? url) => isTornHost(Uri.tryParse(url ?? '')?.host);
+export 'package:torn_chat_core/torn_url.dart';
 
 String get webviewUserAgentSuffix {
   const unknown = '##deviceBrand=unknown##deviceModel=unknown##deviceSoftware=unknown##';

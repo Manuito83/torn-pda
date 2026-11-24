@@ -43,26 +43,26 @@ void main() {
     await Prefs().setWebViewMainTab('{"tabsSave":[]}');
     await Prefs().setSplitBrowsersLayout('');
     await Prefs().setWebViewLastActiveTab(0);
-    NativeChat.tornTab.reset();
-    NativeChat.prefs.inAppEnabled = true;
-    NativeChat.keyValid.value = true;
-    NativeChat.sessionOk = () => true;
+    pdaChat().tornTab.reset();
+    pdaChat().prefs.inAppEnabled = true;
+    pdaChat().session.keyValid.value = true;
+    pdaChat().sessionOk = () => true;
     live = true;
-    NativeChat.isLive = (_) => live;
+    pdaChat().isLive = (_) => live;
   });
 
   tearDown(() {
-    NativeChat.bigWindow.value = null;
-    NativeChat.quickWindows.value = const [];
-    NativeChat.tornTab.reset();
-    NativeChat.isLive = NativeChat.tabAlive;
-    NativeChat.setTabGrace(30);
+    pdaChat().windows.bigWindow.value = null;
+    pdaChat().windows.quickWindows.value = const [];
+    pdaChat().tornTab.reset();
+    pdaChat().isLive = NativeChat.tabAlive;
+    pdaChat().tornTab.setGrace(30);
   });
 
   Future<GlobalKey<NavigatorState>> mount(WidgetTester tester, WebViewProvider web) async {
     final key = GlobalKey<NavigatorState>();
-    NativeChat.navigatorKey = key;
-    addTearDown(() => NativeChat.navigatorKey = null);
+    pdaChat().windows.navigatorKey = key;
+    addTearDown(() => pdaChat().windows.navigatorKey = null);
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -77,7 +77,7 @@ void main() {
         ),
       ),
     );
-    NativeChat.tornTab.watch(web);
+    pdaChat().tornTab.watch(web);
     return key;
   }
 
@@ -90,7 +90,7 @@ void main() {
   Future<void> end(WidgetTester tester) async {
     await secs(tester, 3);
     await tester.pumpWidget(const SizedBox());
-    NativeChat.tornTab.reset();
+    pdaChat().tornTab.reset();
     // Saved prefs queue behind each other: wait until the line is empty
     var flushed = false;
     unawaited(Prefs().getWebViewLastActiveTab().then((_) => flushed = true));
@@ -125,7 +125,7 @@ void main() {
     final web = ColdBrowser([other, torn, torn], active: 0);
     await mount(tester, web);
 
-    unawaited(NativeChat.tornTab.restoreBehind(web));
+    unawaited(pdaChat().tornTab.restoreBehind(web));
     await secs(tester, 1);
 
     expect(loadsHidden(web), [false, true, false]);
@@ -136,13 +136,13 @@ void main() {
     final web = ColdBrowser([other, torn, other], active: 1);
     await mount(tester, web);
 
-    unawaited(NativeChat.tornTab.restoreBehind(web));
+    unawaited(pdaChat().tornTab.restoreBehind(web));
     await secs(tester, 1);
 
     expect(asleep(web), [true, false, true]);
     expect(web.currentTab, 1);
     expect(web.browserShowInForeground, isFalse);
-    expect(NativeChat.tornTabMissing.value, isFalse);
+    expect(pdaChat().tornTab.missing.value, isFalse);
     await end(tester);
   });
 
@@ -150,7 +150,7 @@ void main() {
     final web = ColdBrowser([other, other, torn], active: 0);
     await mount(tester, web);
 
-    unawaited(NativeChat.tornTab.restoreBehind(web));
+    unawaited(pdaChat().tornTab.restoreBehind(web));
     await secs(tester, 1);
 
     expect(web.currentTab, 2);
@@ -163,43 +163,43 @@ void main() {
     final web = ColdBrowser([other, other], active: 1);
     await mount(tester, web);
 
-    unawaited(NativeChat.tornTab.restoreBehind(web));
+    unawaited(pdaChat().tornTab.restoreBehind(web));
     await secs(tester, 1);
 
     expect(asleep(web), [true, true]);
     expect(web.currentTab, 1);
-    expect(NativeChat.tornTabMissing.value, isTrue);
+    expect(pdaChat().tornTab.missing.value, isTrue);
     await end(tester);
   });
 
   testWidgets('the notice waits for the restored page, up to the grace', (tester) async {
-    NativeChat.setTabGrace(8);
+    pdaChat().tornTab.setGrace(8);
     live = false;
     final web = ColdBrowser([torn]);
     await mount(tester, web);
 
-    unawaited(NativeChat.tornTab.restoreBehind(web));
+    unawaited(pdaChat().tornTab.restoreBehind(web));
     await secs(tester, 5);
-    expect(NativeChat.tornTabMissing.value, isFalse);
+    expect(pdaChat().tornTab.missing.value, isFalse);
 
     live = true;
     await secs(tester, 1);
-    expect(NativeChat.tornTabMissing.value, isFalse);
-    expect(NativeChat.tornTabExists.value, isTrue);
+    expect(pdaChat().tornTab.missing.value, isFalse);
+    expect(pdaChat().tornTab.exists.value, isTrue);
     await end(tester);
   });
 
   testWidgets('a page that never loads ends in the notice', (tester) async {
-    NativeChat.setTabGrace(8);
+    pdaChat().tornTab.setGrace(8);
     live = false;
     final web = ColdBrowser([torn]);
     await mount(tester, web);
 
-    unawaited(NativeChat.tornTab.restoreBehind(web));
+    unawaited(pdaChat().tornTab.restoreBehind(web));
     await secs(tester, 5);
-    expect(NativeChat.tornTabMissing.value, isFalse);
+    expect(pdaChat().tornTab.missing.value, isFalse);
     await secs(tester, 5);
-    expect(NativeChat.tornTabMissing.value, isTrue);
+    expect(pdaChat().tornTab.missing.value, isTrue);
     await end(tester);
   });
 
@@ -207,13 +207,13 @@ void main() {
     final web = ColdBrowser([other, torn], active: 0);
     await mount(tester, web);
 
-    NativeChat.openQuickWindow('global');
-    NativeChat.openQuickWindow('faction');
+    pdaChat().windows.openQuickWindow('global');
+    pdaChat().windows.openQuickWindow('faction');
     await secs(tester, 1);
 
     expect(web.restoreCalls, 1);
     expect(web.currentTab, 1);
-    NativeChat.closeQuickWindow();
+    pdaChat().windows.closeQuickWindow();
     await end(tester);
   });
 
@@ -222,7 +222,7 @@ void main() {
     await tester.runAsync(() => web.addTab(url: other, tabUid: 'open'));
     await mount(tester, web);
 
-    unawaited(NativeChat.tornTab.restoreBehind(web));
+    unawaited(pdaChat().tornTab.restoreBehind(web));
     await secs(tester, 1);
 
     expect(web.restoreCalls, 0);
@@ -233,7 +233,7 @@ void main() {
     final web = ColdBrowser([other, torn], active: 0);
     await mount(tester, web);
 
-    unawaited(NativeChat.openTornBrowser(keepChat: true));
+    unawaited(pdaChat().tornTab.openBrowser(keepChat: true));
     await secs(tester, 2);
 
     expect(web.tabList.length, 2);
@@ -247,7 +247,7 @@ void main() {
     final web = ColdBrowser(const [], restores: false);
     await mount(tester, web);
 
-    unawaited(NativeChat.openTornBrowser(keepChat: true));
+    unawaited(pdaChat().tornTab.openBrowser(keepChat: true));
     await secs(tester, 1);
     await tester.runAsync(() async {
       await web.addTab(url: other, tabUid: 'tab0');
@@ -269,8 +269,8 @@ void main() {
         ..fullScreenByShortTap = true;
     }))!;
     final key = GlobalKey<NavigatorState>();
-    NativeChat.navigatorKey = key;
-    addTearDown(() => NativeChat.navigatorKey = null);
+    pdaChat().windows.navigatorKey = key;
+    addTearDown(() => pdaChat().windows.navigatorKey = null);
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -285,9 +285,9 @@ void main() {
         ),
       ),
     );
-    NativeChat.tornTab.watch(web);
+    pdaChat().tornTab.watch(web);
 
-    unawaited(NativeChat.openTornBrowser(keepChat: true));
+    unawaited(pdaChat().tornTab.openBrowser(keepChat: true));
     await secs(tester, 2);
 
     expect(web.tabList.length, 2);
