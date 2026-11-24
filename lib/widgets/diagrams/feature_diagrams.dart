@@ -21,6 +21,7 @@ import 'package:torn_pda/widgets/territory_map/flights_globe.dart'
         flightsTornColor;
 
 part 'map_diagram_scenes.dart';
+part 'widget_diagram_scenes.dart';
 
 enum FeatureDiagramScene {
   dragToApp,
@@ -44,6 +45,10 @@ enum FeatureDiagramScene {
   map3d,
   mapFlights,
   mapHistory,
+  widgetMain,
+  widgetLists,
+  widgetStocks,
+  foreignBasket,
 }
 
 const Map<FeatureDiagramScene, String> featureDiagramCaptions = {
@@ -68,6 +73,10 @@ const Map<FeatureDiagramScene, String> featureDiagramCaptions = {
   FeatureDiagramScene.map3d: "Switch the map to 3D",
   FeatureDiagramScene.mapFlights: "Follow your faction's flights on the globe",
   FeatureDiagramScene.mapHistory: "Play back the territory history",
+  FeatureDiagramScene.widgetMain: "Bars, cooldowns, travel and statuses on your home screen",
+  FeatureDiagramScene.widgetLists: "Tap a row to open it in the app",
+  FeatureDiagramScene.widgetStocks: "Stocks and foreign restocks at a glance",
+  FeatureDiagramScene.foreignBasket: "Pick what to buy and find it in the shop",
 };
 
 typedef _Palette = ({Color frame, Color panel, Color appBar, Color ink, bool light});
@@ -210,6 +219,10 @@ class _FeatureDiagramPainter extends CustomPainter {
       FeatureDiagramScene.map3d,
       FeatureDiagramScene.mapFlights,
       FeatureDiagramScene.mapHistory,
+      FeatureDiagramScene.widgetMain,
+      FeatureDiagramScene.widgetLists,
+      FeatureDiagramScene.widgetStocks,
+      FeatureDiagramScene.foreignBasket,
     }.contains(scene)) {
       canvas.drawLine(
         Offset(u * 50, u * 22),
@@ -253,6 +266,14 @@ class _FeatureDiagramPainter extends CustomPainter {
         _paintMapFlights(canvas, t);
       case FeatureDiagramScene.mapHistory:
         _paintMapHistory(canvas, size, t);
+      case FeatureDiagramScene.widgetMain:
+        _paintWidgetMain(canvas, t);
+      case FeatureDiagramScene.widgetLists:
+        _paintWidgetLists(canvas, size, t);
+      case FeatureDiagramScene.widgetStocks:
+        _paintWidgetStocks(canvas, size, t);
+      case FeatureDiagramScene.foreignBasket:
+        _paintForeignBasket(canvas, size, t);
     }
     canvas.restore();
   }
@@ -1580,7 +1601,14 @@ class _FeatureDiagramPainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _drawLabel(Canvas canvas, String text, Offset center, double size, Color color) {
+  void _drawLabel(
+    Canvas canvas,
+    String text,
+    Offset center,
+    double size,
+    Color color, {
+    Alignment anchor = Alignment.center,
+  }) {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
@@ -1588,7 +1616,7 @@ class _FeatureDiagramPainter extends CustomPainter {
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    painter.paint(canvas, center - Offset(painter.width / 2, painter.height / 2));
+    painter.paint(canvas, center - Offset(painter.width * (1 + anchor.x) / 2, painter.height * (1 + anchor.y) / 2));
     painter.dispose();
   }
 
