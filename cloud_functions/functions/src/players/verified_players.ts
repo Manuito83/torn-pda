@@ -4,6 +4,7 @@ import { logger } from "firebase-functions/v2";
 import { getUserSelections, INVALID_KEY_ERRORS, isApiKey } from "../shared/torn_api";
 import { returnRateLimitSlot, takeRateLimitSlot } from "../shared/rate_limit";
 import { aDayInMilliseconds, anHourInMilliseconds } from "../shared/helpers";
+import { TORN_EXTRA_SECRETS } from "../shared/keys";
 
 // Assist and retals members by verifiedFaction
 const VERIFIED_RECIPIENTS = true;
@@ -299,6 +300,7 @@ export const verifyPlayersBackfill = onSchedule(
     region: "us-east4",
     memory: "1GiB",
     timeoutSeconds: 540,
+    secrets: TORN_EXTRA_SECRETS,
   },
   async () => {
     if (!BACKFILL_ENABLED) return;

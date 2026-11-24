@@ -39,7 +39,13 @@ function readJson(name: string): Record<string, unknown> {
   return parsed as Record<string, unknown>;
 }
 
+export function apnsKey(): ApnsKey {
+  const key = readJson(apnsKeySecret.name);
+  const missing = ["privateKey", "keyId", "teamId", "bundleId"].filter((field) => !key[field]);
+  if (missing.length > 0) throw new Error(`${apnsKeySecret.name} lacks ${missing.join(", ")}`);
+  return key as unknown as ApnsKey;
+}
+
 export const tornKey = (): string => read(tornKeySecret.name);
 export const tornExtra = (): string => read(tornExtraSecret.name);
-export const apnsKey = (): ApnsKey => readJson(apnsKeySecret.name) as unknown as ApnsKey;
 export const territoryMapKey = (): Partial<R2Config> => readJson(mapKeySecret.name) as Partial<R2Config>;

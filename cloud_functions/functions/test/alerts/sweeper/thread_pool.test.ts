@@ -1,26 +1,23 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { existsSync, mkdirSync, writeFileSync } from "fs";
+import { generateKeyPairSync } from "crypto";
 import { join } from "path";
 import { Timestamp } from "firebase-admin/firestore";
-import type { ProfileCheck, SubscriberQuery } from "../../../src/alerts/pass";
+import { ProfileCheck, SubscriberQuery, sweepGroups } from "../../../src/alerts/pass";
 import { PassEffects, mayAct } from "../../../src/alerts/effects";
 import { ControlSource, SweeperControl, controlFrom } from "../../../src/alerts/sweeper/control";
 import { Sweeper } from "../../../src/alerts/sweeper/loop";
 import { Listen, SubscriberStore } from "../../../src/alerts/sweeper/store";
 import { ThreadPool } from "../../../src/alerts/sweeper/thread_pool";
 
-// pass requires the key files on load
-const KEYS = join(__dirname, "../../../key");
-mkdirSync(KEYS, { recursive: true });
-if (!existsSync(join(KEYS, "torn_key.js"))) writeFileSync(join(KEYS, "torn_key.js"), "module.exports = { tornParam: '' };");
-writeFileSync(
-  join(KEYS, "apns_key.js"),
-  "const { generateKeyPairSync } = require('crypto');\n" +
-  "const key = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey;\n" +
-  "module.exports = { privateKey: key.export({ type: 'pkcs8', format: 'pem' }), keyId: 'test', teamId: 'test' };"
-);
-const { sweepGroups } = require("../../../src/alerts/pass") as typeof import("../../../src/alerts/pass");
+// Threads open their own APNs provider
+const apnsTestKey = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey;
+process.env.APNS_KEY = JSON.stringify({
+  privateKey: apnsTestKey.export({ type: "pkcs8", format: "pem" }),
+  keyId: "test",
+  teamId: "test",
+  bundleId: "test",
+});
 
 const PLAYERS = 60;
 

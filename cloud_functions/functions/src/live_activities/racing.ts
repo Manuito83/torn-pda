@@ -1,6 +1,7 @@
 import * as admin from "firebase-admin";
 import { logger } from "firebase-functions/v2";
 import { FieldValue } from "firebase-admin/firestore";
+import * as apn from "@parse/node-apn";
 import { sendRacingEnd, sendRacingPushToStart } from "./apns";
 import { PassEffects, mayAct } from "../alerts/effects";
 
@@ -14,7 +15,7 @@ interface ParsedRacingState {
     targetTimestamp?: number;
 }
 
-export async function handleRacingLiveActivity(userStats: any, subscriber: any, effects?: PassEffects) {
+export async function handleRacingLiveActivity(userStats: any, subscriber: any, apns: apn.Provider, effects?: PassEffects) {
     const uid = subscriber.uid;
     const icons = userStats.icons || {};
     const currentTimestamp = userStats.server_time || Math.floor(Date.now() / 1000);
@@ -36,7 +37,7 @@ export async function handleRacingLiveActivity(userStats: any, subscriber: any, 
                 if (activityPushToken) {
                     const finalState = buildFinalRacingState(parsed, currentTimestamp, activeLA);
                     const endSentSuccessfully = mayAct(effects, "send", "la racing end")
-                        ? await sendRacingEnd(activityPushToken, finalState)
+                        ? await sendRacingEnd(apns, activityPushToken, finalState)
                         : true;
                     if (endSentSuccessfully && mayAct(effects, "write", "players")) {
                         await admin.firestore().collection("players").doc(uid).update({
@@ -67,7 +68,7 @@ export async function handleRacingLiveActivity(userStats: any, subscriber: any, 
         }
 
         const pushSentSuccessfully = mayAct(effects, "send", "la racing start")
-            ? await sendRacingPushToStart(pushToStartToken, {
+            ? await sendRacingPushToStart(apns, pushToStartToken, {
                 stateIdentifier: parsed.stateIdentifier,
                 phase: parsed.phase,
                 titleText: parsed.titleText,

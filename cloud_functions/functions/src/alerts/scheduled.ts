@@ -12,6 +12,8 @@ import {
   sweepSubscribers,
 } from "./pass";
 import { functionsOwnPass } from "./sweeper/control";
+import { sharedApnsProvider } from "../live_activities/apns";
+import { APNS_SECRETS, TORN_EXTRA_SECRETS, TORN_SECRETS } from "../shared/keys";
 
 //****************************//
 //*********** iOS ************//
@@ -22,6 +24,7 @@ export const checkIOS = onSchedule(
     region: "us-east4",
     memory: "2GiB",
     timeoutSeconds: 180,
+    secrets: [...TORN_SECRETS, ...TORN_EXTRA_SECRETS, ...APNS_SECRETS],
   },
   async () => {
     const { sweep, tracePercent } = await functionsOwnPass("iOS");
@@ -42,7 +45,7 @@ export const checkIOS = onSchedule(
         ])
       ).values()
     );
-    const { blocks } = await sweepSubscribers("iOS", subscribers, inputs, tracePercent);
+    const { blocks } = await sweepSubscribers("iOS", subscribers, { ...inputs, apns: sharedApnsProvider() }, tracePercent);
 
     const difference = (Date.now() - millisAtStart) / 1000;
     logger.info(
@@ -60,6 +63,7 @@ export const checkAndroidLow = onSchedule(
     region: "us-east4",
     memory: "1GiB",
     timeoutSeconds: 120,
+    secrets: [...TORN_SECRETS, ...TORN_EXTRA_SECRETS],
   },
   async () => {
     const { sweep, tracePercent } = await functionsOwnPass("Android Low");
@@ -86,6 +90,7 @@ export const checkAndroidHigh = onSchedule(
     region: "us-east4",
     memory: "1GiB",
     timeoutSeconds: 120,
+    secrets: [...TORN_SECRETS, ...TORN_EXTRA_SECRETS],
   },
   async () => {
     const { sweep, tracePercent } = await functionsOwnPass("Android High");
@@ -116,6 +121,7 @@ export const runForUser = onCall(
     region: "us-east4",
     memory: "512MiB",
     timeoutSeconds: 120,
+    secrets: [...TORN_SECRETS, ...TORN_EXTRA_SECRETS, ...APNS_SECRETS],
   },
   async (request) => {
     const userName = request.data.userName || "Manuito";
@@ -155,13 +161,17 @@ export const runForUser = onCall(
 
     const cityItems = await readCityShopItems(subscribers);
     let blocks = 0;
+    const apns = sharedApnsProvider();
     for (const subscriber of subscribers) {
       const result = await sendNotificationForProfile(
         subscriber,
         foreignStocks,
         stockMarket,
         false,
-        cityItems
+        cityItems,
+        undefined,
+        undefined,
+        apns
       );
       if (result?.ipBlock) {
         blocks++;

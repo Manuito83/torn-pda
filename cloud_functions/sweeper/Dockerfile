@@ -13,6 +13,5 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/lib ./lib
 COPY sweeper/start.js ./
-RUN mkdir key && chown node:node key
 USER node
 CMD ["node", "start.js"]

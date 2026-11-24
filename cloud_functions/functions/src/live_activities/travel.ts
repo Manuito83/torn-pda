@@ -3,6 +3,7 @@
 import * as admin from "firebase-admin";
 import { logger } from "firebase-functions/v2";
 import { FieldValue } from "firebase-admin/firestore";
+import * as apn from "@parse/node-apn";
 import { sendTravelPushToStart } from "./apns";
 import { PassEffects, mayAct } from "../alerts/effects";
 
@@ -16,6 +17,7 @@ import { PassEffects, mayAct } from "../alerts/effects";
 export async function handleTravelLiveActivity(
   userStats: any,
   subscriber: any,
+  apns: apn.Provider,
   effects?: PassEffects
 ) {
   const travel = userStats.travel;
@@ -101,7 +103,7 @@ export async function handleTravelLiveActivity(
       }
 
       const pushSentSuccessfully = mayAct(effects, "send", "la travel start")
-        ? await sendTravelPushToStart(pushToStartToken, contentState)
+        ? await sendTravelPushToStart(apns, pushToStartToken, contentState)
         : true;
 
       if (pushSentSuccessfully) {

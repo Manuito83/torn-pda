@@ -1,13 +1,11 @@
 import { ForumsApiResponse } from '../forums/types';
+import { tornExtra } from './keys';
 
 export const INVALID_KEY_ERRORS = [2, 10, 13, 16, 18];
 
-// File fallback until alerts declare the secret
-const defaultExtra = (): string => process.env.TORN_API_EXTRA || (require('../../key/torn_key.js').tornParam ?? "");
-
-export function tornUrl(url: string, param: string = defaultExtra()): string {
-  if (!param) return url;
-  return `${url}${url.includes("?") ? "&" : "?"}${param}`;
+export function tornUrl(url: string, extra: string = tornExtra()): string {
+  if (!extra) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}${extra}`;
 }
 
 export function isApiKey(apiKey: unknown): apiKey is string {

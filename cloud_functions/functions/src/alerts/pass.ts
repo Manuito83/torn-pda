@@ -29,8 +29,8 @@ import { logSharedFlight } from "../territory_map/flights";
 import { PassEffects, countTornErrors, countsLine, mayAct, passEffects } from "./effects";
 import { inTraceSample, traceBefore, traceLine } from "./trace";
 import { inTime } from "../shared/helpers";
-
-const privateKey = require("../../key/torn_key");
+import { tornKey } from "../shared/keys";
+import * as apn from "@parse/node-apn";
 
 import { handleTravelLiveActivity } from "../live_activities/travel";
 import { handleRacingLiveActivity } from "../live_activities/racing";
@@ -39,6 +39,8 @@ import { handleWidgetPush } from "../widgets/push";
 export interface PassInputs {
   stockMarket: any;
   foreignStocks: Record<string, any>;
+  // Unset skips Live Activity and widget pushes
+  apns?: apn.Provider;
 }
 
 export interface ProfileResult {
@@ -57,6 +59,7 @@ export interface PassContext {
   foreignStocks: Record<string, any>;
   stockMarket: any;
   cityItems: Record<string, CityShopItem>;
+  apns?: apn.Provider;
 }
 
 export type ProfileCheck = (
@@ -101,7 +104,7 @@ function wantsWidgetPush(subscriber: any) {
 const LIVE_PUSHES: {
   name: string;
   on: (subscriber: any) => unknown;
-  push: (userStats: any, subscriber: any, effects?: PassEffects) => Promise<unknown>;
+  push: (userStats: any, subscriber: any, apns: apn.Provider, effects?: PassEffects) => Promise<unknown>;
 }[] = [
   { name: "la travel", on: (s) => s.la_travel_push_token, push: handleTravelLiveActivity },
   { name: "la racing", on: (s) => s.la_racing_push_token, push: handleRacingLiveActivity },
@@ -119,7 +122,8 @@ export const checkInMain: ProfileCheck = (subscriber, context, keyTracking, effe
     false,
     context.cityItems,
     keyTracking,
-    effects
+    effects,
+    context.apns
   );
 
 export interface SubscriberQuery {
@@ -195,7 +199,7 @@ export async function getStockMarket(apiKey: string) {
 
 export async function readPassInputs(): Promise<PassInputs> {
   // Get stock market
-  const stockMarket = await getStockMarket(privateKey.tornKey);
+  const stockMarket = await getStockMarket(tornKey());
 
   // Get existing stocks from Realtime DB
   const stocksDB = admin.database().ref("stocks/restocks");
@@ -267,7 +271,7 @@ export async function sweepGroups(
   const settle = !effects || (effects.send && effects.write);
   let blocks = 0;
   const tornErrors: any[] = [];
-  const context: PassContext = { foreignStocks: inputs.foreignStocks, stockMarket: inputs.stockMarket, cityItems };
+  const context: PassContext = { foreignStocks: inputs.foreignStocks, stockMarket: inputs.stockMarket, cityItems, apns: inputs.apns };
 
   const calls: (() => Promise<void>)[] = [];
   const trackings: [string, KeyTracking | undefined][] = [];
@@ -322,7 +326,8 @@ export async function sendNotificationForProfile(
   _forceTest: boolean = false,
   cityItems: Record<string, CityShopItem> = {},
   keyTracking?: KeyTracking,
-  effects?: PassEffects
+  effects?: PassEffects,
+  apns?: apn.Provider
 ): Promise<ProfileResult | undefined> {
   const notificationsToSend: NotificationParams[] = [];
   const firestoreUpdates: { [key: string]: any } = {};
@@ -355,7 +360,7 @@ export async function sendNotificationForProfile(
       // 1. Live Activities: Call handleTravelLiveActivity (it handles its own RTDB writes)
       // This is a direct async call, independent of other alerts.
       for (const live of LIVE_PUSHES) {
-        if (live.on(subscriber)) allPromises.push(live.push(userStats, subscriber, effects));
+        if (apns && live.on(subscriber)) allPromises.push(live.push(userStats, subscriber, apns, effects));
       }
 
       // 2. Prepare an array to collect results conditionally

@@ -2,21 +2,42 @@
 
 import { logger } from "firebase-functions/v2";
 import * as apn from "@parse/node-apn";
+import { ApnsKey, apnsKey } from "../shared/keys";
 
-const apnsConfig = require("../../key/apns_key");
+// Undefined on a broken key
+export function apnsProvider(): apn.Provider | undefined {
+  let key: ApnsKey;
+  try {
+    key = apnsKey();
+  } catch (error) {
+    logger.error(`APNs off: ${error instanceof Error ? error.message : "unreadable key"}`);
+    return undefined;
+  }
+  try {
+    return new apn.Provider({
+      token: {
+        key: key.privateKey,
+        keyId: key.keyId,
+        teamId: key.teamId,
+      },
+      // Must be true in production (set both to false only for local debug builds)
+      production: true,
+      rejectUnauthorized: true,
+    });
+  } catch {
+    // node-apn errors may quote the key
+    logger.error("APNs off: the private key was rejected");
+    return undefined;
+  }
+}
 
-const options = {
-  token: {
-    key: apnsConfig.privateKey,
-    keyId: apnsConfig.keyId,
-    teamId: apnsConfig.teamId,
-  },
-  // Must be true in production (set both to false only for local debug builds)
-  production: true,
-  rejectUnauthorized: true,
-};
+function cachedProvider(): () => apn.Provider | undefined {
+  let kept: apn.Provider | undefined;
+  return () => (kept ??= apnsProvider());
+}
 
-const apnProvider = new apn.Provider(options);
+// Kept per instance
+export const sharedApnsProvider = cachedProvider();
 
 interface TravelLAContentState {
   currentDestinationDisplayName: string;
@@ -45,10 +66,11 @@ interface RacingLAContentState {
 }
 
 export async function sendTravelPushToStart(
+  apnProvider: apn.Provider,
   pushToStartToken: string,
   contentState: TravelLAContentState
 ): Promise<boolean> {
-  const topic = `${apnsConfig.bundleId}.push-type.liveactivity`;
+  const topic = `${apnsKey().bundleId}.push-type.liveactivity`;
 
   const notification = new apn.Notification();
   notification.topic = topic;
@@ -101,10 +123,11 @@ export async function sendTravelPushToStart(
 }
 
 export async function sendRacingPushToStart(
+  apnProvider: apn.Provider,
   pushToStartToken: string,
   contentState: RacingLAContentState
 ): Promise<boolean> {
-  const topic = `${apnsConfig.bundleId}.push-type.liveactivity`;
+  const topic = `${apnsKey().bundleId}.push-type.liveactivity`;
 
   const notification = new apn.Notification();
   notification.topic = topic;
@@ -160,10 +183,11 @@ export async function sendRacingPushToStart(
 }
 
 export async function sendRacingEnd(
+  apnProvider: apn.Provider,
   activityPushToken: string,
   contentState: RacingLAContentState
 ): Promise<boolean> {
-  const topic = `${apnsConfig.bundleId}.push-type.liveactivity`;
+  const topic = `${apnsKey().bundleId}.push-type.liveactivity`;
 
   const notification = new apn.Notification();
   notification.topic = topic;
@@ -213,9 +237,9 @@ export async function sendRacingEnd(
 
 export type WidgetPushResult = "sent" | "invalid-token" | "failed";
 
-export async function sendWidgetPush(widgetPushToken: string): Promise<WidgetPushResult> {
+export async function sendWidgetPush(apnProvider: apn.Provider, widgetPushToken: string): Promise<WidgetPushResult> {
   const notification = new apn.Notification();
-  notification.topic = `${apnsConfig.bundleId}.push-type.widgets`;
+  notification.topic = `${apnsKey().bundleId}.push-type.widgets`;
   notification.pushType = "widgets" as apn.NotificationPushType;
   notification.expiry = Math.floor(Date.now() / 1000) + 60 * 60;
   notification.rawPayload = { aps: { "content-changed": true } };

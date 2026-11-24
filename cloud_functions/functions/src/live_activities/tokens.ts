@@ -3,7 +3,8 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
-import { sendTravelPushToStart } from "./apns";
+import { sendTravelPushToStart, sharedApnsProvider } from "./apns";
+import { APNS_SECRETS } from "../shared/keys";
 
 /*
  * Registers a Push-to-Start token for a specific Live Activity type
@@ -123,10 +124,13 @@ export const registerActivityToken = onCall({
 export const sendTestTravelPushToManuito = onCall({
     region: "us-east4",
     memory: "512MiB",
-    timeoutSeconds: 540
+    timeoutSeconds: 540,
+    secrets: APNS_SECRETS,
 }, async () => {
     logger.info("--- DEBUG LA TEST ---");
 
+    const apns = sharedApnsProvider();
+    if (!apns) return { error: "APNs key unavailable" };
     try {
         const playersRef = admin.firestore().collection("players");
         const snapshot = await playersRef
@@ -161,7 +165,7 @@ export const sendTestTravelPushToManuito = onCall({
 
         const promises = manuitoDocs.map(doc => {
             const pushToStartToken = doc.data().la_travel_push_token;
-            return sendTravelPushToStart(pushToStartToken, testContentState);
+            return sendTravelPushToStart(apns, pushToStartToken, testContentState);
         });
 
         const results = await Promise.all(promises);

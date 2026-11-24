@@ -5,6 +5,7 @@ import { randomBytes } from "crypto";
 import { logger } from "firebase-functions/v2";
 import { SUBSCRIBER_QUERIES, checkInMain, readPassInputs, sweepGroups } from "../pass";
 import { inTime } from "../../shared/helpers";
+import { apnsProvider } from "../../live_activities/apns";
 import { COLLECTION, ControlWatch, firestoreLease } from "./control";
 import { Sweeper, systemClock } from "./loop";
 import { SubscriberStore, firestoreListen } from "./store";
@@ -27,6 +28,7 @@ async function main() {
   const control = new ControlWatch(db);
   const store = new SubscriberStore(SUBSCRIBER_QUERIES, firestoreListen(db), Date.now, () => !control.current().write);
   const pool = new ThreadPool(join(__dirname, "thread_entry.js"), checkInMain);
+  const apns = apnsProvider();
   const sweeper = new Sweeper({
     holder,
     clock: systemClock,
@@ -37,7 +39,7 @@ async function main() {
       const threads = passControl.threads > 1 ? passControl.threads : 0;
       await pool.startPass(threads);
       const inputs = await inTime(readPassInputs(), READ_WAIT_MS, "Pass inputs timeout");
-      return sweepGroups(groups, inputs, run, effects, READ_WAIT_MS, threads > 0 ? pool.check : checkInMain);
+      return sweepGroups(groups, { ...inputs, apns }, run, effects, READ_WAIT_MS, threads > 0 ? pool.check : checkInMain);
     },
   });
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
@@ -52,6 +54,7 @@ async function main() {
   store.close();
   control.close();
   await pool.close();
+  apns?.shutdown();
   logger.info(`Sweeper ${holder} stopped`);
   process.exit(0);
 }

@@ -2,6 +2,7 @@
 
 import * as admin from "firebase-admin";
 import { logger } from "firebase-functions/v2";
+import * as apn from "@parse/node-apn";
 import { sendWidgetPush } from "../live_activities/apns";
 import { PassEffects, mayAct } from "../alerts/effects";
 
@@ -91,7 +92,7 @@ function widgetDataChanged(last: WidgetSnapshot, current: WidgetSnapshot, now: n
   return last.messages !== current.messages || last.events !== current.events;
 }
 
-export async function handleWidgetPush(userStats: any, subscriber: any, effects?: PassEffects) {
+export async function handleWidgetPush(userStats: any, subscriber: any, apns: apn.Provider, effects?: PassEffects) {
   try {
     const now = Math.floor(Date.now() / 1000);
     const snapshot = buildWidgetSnapshot(userStats, now);
@@ -101,7 +102,7 @@ export async function handleWidgetPush(userStats: any, subscriber: any, effects?
     if (state?.sig && !widgetDataChanged(state.sig, snapshot, now)) return;
     if (Date.now() - (state?.last || 0) < MIN_MILLIS_BETWEEN_PUSHES) return;
 
-    const result = mayAct(effects, "send", "widget") ? await sendWidgetPush(subscriber.widget_push_token) : "sent";
+    const result = mayAct(effects, "send", "widget") ? await sendWidgetPush(apns, subscriber.widget_push_token) : "sent";
     if (result === "sent") {
       if (mayAct(effects, "write", "rtdb widget_push")) await stateRef.set({ sig: snapshot, last: Date.now() });
     } else if (result === "invalid-token" && mayAct(effects, "write", "players")) {

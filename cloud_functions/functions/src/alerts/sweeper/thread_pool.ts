@@ -5,6 +5,7 @@ import { Worker, parentPort } from "worker_threads";
 import type { PassContext, ProfileCheck, ProfileResult } from "../pass";
 import type { KeyTracking } from "../../players/key_failures";
 import { passEffects } from "../effects";
+import { apnsProvider } from "../../live_activities/apns";
 
 const TIMESTAMP = "__sweeperTimestamp";
 const REMOVE = "__sweeperDelete";
@@ -105,7 +106,7 @@ export class ThreadPool {
     if (this.broken) return this.inMain(subscriber, context, keyTracking, effects);
     const thread = this.pick();
     if (thread.context !== context) {
-      thread.worker.postMessage({ context: encode(context) });
+      thread.worker.postMessage({ context: encode({ ...context, apns: undefined }) });
       thread.context = context;
     }
     const id = this.nextId++;
@@ -207,14 +208,18 @@ export class ThreadPool {
 // Runs inside each thread
 export function serveChecks(check: ProfileCheck) {
   let context: PassContext;
+  // One per thread, reused across passes
+  let apns: PassContext["apns"];
   const flushed = (stream: NodeJS.WriteStream) => new Promise((resolve) => stream.write("", resolve));
   parentPort?.on("message", async (message: CheckRequest | { context: PassContext } | { close: true }) => {
     if ("close" in message) {
+      apns?.shutdown();
       await Promise.all([flushed(process.stdout), flushed(process.stderr)]);
       process.exit(0);
     }
     if ("context" in message) {
-      context = decode(message.context);
+      apns ??= apnsProvider();
+      context = { ...decode(message.context), apns };
       return;
     }
     const { id, effects, tracking } = message;
