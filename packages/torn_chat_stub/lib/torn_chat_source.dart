@@ -1,7 +1,8 @@
-import 'package:torn_pda/models/chat/chat_models.dart';
-import 'package:torn_pda/models/chat/chat_notepad.dart';
-import 'package:torn_pda/models/chat/chat_source.dart';
-import 'package:torn_pda/torn-pda-native/chat/chat_engine.dart';
+import 'package:torn_chat_core/chat_models.dart';
+import 'package:torn_chat_core/chat_notepad.dart';
+import 'package:torn_chat_core/chat_source.dart';
+
+import 'chat_engine.dart';
 
 class TornChatSource implements ChatSource {
   TornChatSource(this._engine);

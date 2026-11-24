@@ -1,0 +1,14 @@
+name: torn_chat
+description: Public stub for the Torn City native chat engine
+publish_to: none
+
+environment:
+  sdk: ">=3.10.0"
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_inappwebview: ^6.2.0-beta.3
+  torn_chat_core:
+    path: ../torn_chat_core

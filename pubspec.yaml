@@ -110,6 +110,10 @@ dependencies:
   timeline_tile: 2.0.0
   timezone: 0.10.0
   toastification: 3.0.3
+  torn_chat:
+    path: packages/torn_chat_stub
+  torn_chat_core:
+    path: packages/torn_chat_core
   url_launcher: 6.3.2
   uuid: ^4.5.1
   vibration: 3.1.8

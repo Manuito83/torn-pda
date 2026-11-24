@@ -1,8 +1,7 @@
 import 'dart:ui';
 
-import 'package:torn_pda/models/chat/chat_status.dart';
+import 'package:torn_chat_core/travel.dart';
 import 'package:torn_pda/models/territory_map/flight_projection.dart';
-import 'package:torn_pda/utils/country_check.dart';
 
 const tornPlace = 'Torn';
 

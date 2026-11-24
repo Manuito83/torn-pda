@@ -361,7 +361,7 @@ Each Android notification channel has its own color, sound, and importance level
 | **WebView** | `flutter_inappwebview` | In-app browser with JS bridge |
 | **State** | `provider`, `get` | UI state + business logic |
 | **Firebase** | 8 packages | Auth, DB, messaging, analytics, crashlytics |
-| **Chat** | `flutter_inappwebview` | Native chat UI over a hidden browser |
+| **Chat** | `torn_chat`, `torn_chat_core`, `flutter_inappwebview` | Native chat UI over a hidden browser. The engine is the private `torn_chat` package; the public repo compiles against `packages/torn_chat_stub` (chat disabled) and shares models through `packages/torn_chat_core` |
 | **HTTP** | `http`, `dio`, `chopper` | API calls + code generation |
 | **Storage** | `shared_preferences`, `sembast`, `flutter_secure_storage` | Local persistence |
 | **Notifications** | `flutter_local_notifications`, `firebase_messaging` | Push + local alerts |

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
+import 'package:torn_chat/chat_engine.dart';
 import 'package:torn_pda/main.dart' show selectNotificationStream;
 import 'package:torn_pda/models/chat/chat_alerts.dart';
 import 'package:torn_pda/models/chat/chat_inbox_snapshot.dart';
@@ -20,7 +21,6 @@ import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/user_controller.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
 import 'package:torn_pda/torn-pda-native/auth/native_user_provider.dart';
-import 'package:torn_pda/torn-pda-native/chat/chat_engine.dart';
 import 'package:torn_pda/torn-pda-native/stats/stats_controller.dart';
 import 'package:torn_pda/utils/app_icon_menu.dart';
 import 'package:torn_pda/utils/app_lifecycle.dart';
@@ -118,7 +118,7 @@ class ChatSession {
     _chat.addListener(_watchOwner);
     _chat.addListener(_watchRooms);
     _chat.goneStream.listen(onRoomGone);
-    ChatEngine.instance.data.where((m) => m['k'] == 'health').listen(StatsController.chat.health);
+    NativeChat.engine.data.where((m) => m['k'] == 'health').listen(StatsController.chat.health);
     selectNotificationStream.stream.listen(_onNotificationTap);
     NativeChat.factionOps.start();
     NativeChat.factionEvents.start();
@@ -204,7 +204,7 @@ class ChatSession {
 
   /// Starts or stops the chat engine
   void _syncRun() {
-    final engine = ChatEngine.instance;
+    final engine = NativeChat.engine;
     if (shouldRun && !engine.active) {
       engine.start();
       _chat.resetStall();

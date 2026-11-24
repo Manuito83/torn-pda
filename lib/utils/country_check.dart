@@ -1,13 +1,12 @@
-/// Direction of a player's travel based on the status description
-enum TravelDirection { outbound, returning, none }
+import 'package:torn_chat_core/travel.dart' show TravelDirection, parseTrip;
+
+export 'package:torn_chat_core/travel.dart' show TravelDirection;
 
 /// Resolves the travel direction from the status description
 /// Handles both "Traveling to X" (old API) and "Traveling from X to Y" (new API)
 TravelDirection getTravelDirection({String? description}) {
   if (description == null) return TravelDirection.none;
-  if (description.contains("Returning ")) return TravelDirection.returning;
-  if (description.contains("Traveling ")) return TravelDirection.outbound;
-  return TravelDirection.none;
+  return parseTrip(description)?.$2 ?? TravelDirection.none;
 }
 
 /// Whether the description denotes the player being at a location (city or hospital)

@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
+import 'package:torn_chat/chat_engine.dart';
+import 'package:torn_chat/torn_chat_source.dart';
 import 'package:torn_pda/main.dart' show selectNotificationStream;
 import 'package:torn_pda/models/chat/chat_models.dart';
 import 'package:torn_pda/models/chat/chat_share.dart';
@@ -18,8 +20,8 @@ import 'package:torn_pda/providers/chat/chat_past_chains.dart';
 import 'package:torn_pda/providers/chat/chat_prefs.dart';
 import 'package:torn_pda/providers/chat/chat_ticker_queue.dart';
 import 'package:torn_pda/providers/chat/chat_translate.dart';
+import 'package:torn_pda/providers/chat/pda_chat_engine_host.dart';
 import 'package:torn_pda/torn-pda-native/auth/native_user_provider.dart';
-import 'package:torn_pda/torn-pda-native/chat/torn_chat_source.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
 import 'package:torn_pda/utils/background_prefs.dart';
 import 'package:torn_pda/utils/chat_notifications.dart';
@@ -32,7 +34,6 @@ import 'package:torn_pda/widgets/chat/chat_share_widgets.dart';
 import 'package:torn_pda/widgets/chat/chat_toast.dart';
 import 'package:torn_pda/widgets/chat/chat_torn_tab.dart';
 import 'package:torn_pda/widgets/chat/chat_windows.dart';
-import 'package:torn_pda/torn-pda-native/chat/chat_engine.dart';
 import 'package:torn_pda/widgets/chat/chat_widgets.dart';
 import 'package:torn_pda/widgets/webviews/webview_stackview.dart';
 
@@ -128,7 +129,8 @@ class NativeChat {
   NativeChat._();
 
   static final ChatPrefs prefs = ChatPrefs()..addListener(() => windows.dropBubbles());
-  static final TornChatSource _source = TornChatSource(ChatEngine.instance);
+  static final ChatEngine engine = ChatEngine(const PdaChatEngineHost());
+  static final TornChatSource _source = TornChatSource(engine);
   static final ChatController controller = ChatController(_source, prefs, TornChatApi(prefs));
   static final ChatTranslator translator = ChatTranslator();
   static final ChatNotepad notepad = ChatNotepad(
@@ -284,7 +286,7 @@ class NativeChat {
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
   /// The browser wiped Torn cookies
-  static void recheckSession() => Timer(const Duration(seconds: 8), ChatEngine.instance.recheck);
+  static void recheckSession() => Timer(const Duration(seconds: 8), engine.recheck);
 
   static String pauseKind(WebViewProvider web) {
     final shown = _shownTornTabs(web);

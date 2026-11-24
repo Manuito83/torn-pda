@@ -1,4 +1,21 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+
+abstract class ChatEngineHost {
+  ({bool nativeLogin, bool refreshToken, bool autoLogin})? get login;
+
+  Future<bool> hadLogin();
+
+  Future<({String url, String? message})> jwtLoginUrl();
+
+  ValueListenable<bool> get connection;
+
+  Future<bool> offline();
+
+  String get userAgent;
+
+  Future<void> warmUp();
+}
 
 // Disabled bundle blocker, matches nothing
 final ContentBlocker tchatBundleBlocker = ContentBlocker(
@@ -15,8 +32,7 @@ final UserScript tchatGuardScript = UserScript(
 
 // Native chat not configured in public builds
 class ChatEngine {
-  ChatEngine._();
-  static final ChatEngine instance = ChatEngine._();
+  ChatEngine(ChatEngineHost host);
 
   static const bool enabled = false;
 

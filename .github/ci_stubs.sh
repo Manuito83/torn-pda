@@ -17,7 +17,6 @@ done
 copy lib/config/firebase_options.dart.example lib/firebase_options.dart
 
 for f in auth/native_auth_models auth/native_auth_provider auth/native_user_provider auth/native_login_widget \
-         chat/chat_engine chat/chat_push chat/torn_chat_source \
          stats/stats_controller stats/usage_counters stats/app_settings_daily; do
   copy "lib/config/$(basename "$f").dart.example" "lib/torn-pda-native/$f.dart"
 done

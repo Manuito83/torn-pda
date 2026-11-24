@@ -4,6 +4,7 @@
 !/lib/config/README.md
 /lib/torn-pda-native/
 /android/app/sign-key.jks
+/pubspec_overrides.yaml
 
 
 # Miscellaneoussure

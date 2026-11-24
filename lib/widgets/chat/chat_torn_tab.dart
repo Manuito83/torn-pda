@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
-import 'package:torn_pda/torn-pda-native/chat/chat_engine.dart';
 import 'package:torn_pda/torn-pda-native/stats/stats_controller.dart';
 import 'package:torn_pda/utils/app_lifecycle.dart';
 import 'package:torn_pda/utils/torn_web.dart';
@@ -149,7 +148,7 @@ class ChatTornTab {
         ) !=
         null;
     final open = NativeChat.tornTabOpen(web);
-    ChatEngine.instance.scene(shown: _onScreen(), tabLive: open && !appInBackground());
+    NativeChat.engine.scene(shown: _onScreen(), tabLive: open && !appInBackground());
     if (!_running() || appInBackground()) {
       _timer?.cancel();
       _timer = null;

@@ -79,10 +79,6 @@ MAIN INDEX
   cp stats_controller.dart.example ../torn-pda-native/stats/stats_controller.dart
   cp usage_counters.dart.example ../torn-pda-native/stats/usage_counters.dart
   cp app_settings_daily.dart.example ../torn-pda-native/stats/app_settings_daily.dart
-  mkdir -p ../torn-pda-native/chat
-  cp chat_engine.dart.example ../torn-pda-native/chat/chat_engine.dart
-  cp torn_chat_source.dart.example ../torn-pda-native/chat/torn_chat_source.dart
-  cp chat_push.dart.example ../torn-pda-native/chat/chat_push.dart
   cp ../utils/env/env.g.dart.example ../utils/env/env.g.dart
   ```
 

@@ -1,3 +1,4 @@
+import 'package:torn_chat_core/travel.dart' show parseTrip;
 import 'package:torn_pda/models/api_v2/torn_v2.swagger.dart';
 import 'package:torn_pda/models/chat/chat_faction_ops.dart';
 import 'package:torn_pda/models/chat/chat_html_text.dart';
