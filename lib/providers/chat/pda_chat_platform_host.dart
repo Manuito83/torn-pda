@@ -233,7 +233,7 @@ class PdaChatPlatformHost extends ChatPlatformHost {
   }
 
   @override
-  Future<void> cancelReminder(int id) => flutterLocalNotificationsPlugin.cancel(id);
+  Future<void> cancelReminder(int id) => flutterLocalNotificationsPlugin.cancel(id: id);
 
   @override
   ChatAppTheme themeOf(BuildContext context, {bool listen = true}) {

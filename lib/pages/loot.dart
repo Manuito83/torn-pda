@@ -530,7 +530,7 @@ class LootPageState extends State<LootPage> {
                         setState(() {
                           isPendingNotification = false;
                         });
-                        await flutterLocalNotificationsPlugin.cancel(int.parse('400$npcId$levelNumber'));
+                        await flutterLocalNotificationsPlugin.cancel(id: int.parse('400$npcId$levelNumber'));
                         _activeNotificationsIds.removeWhere((element) => element == int.parse('400$npcId$levelNumber'));
                       } else {
                         setState(() {
@@ -912,7 +912,7 @@ class LootPageState extends State<LootPage> {
               setState(() {
                 isPendingNotification = false;
               });
-              await flutterLocalNotificationsPlugin.cancel(499);
+              await flutterLocalNotificationsPlugin.cancel(id: 499);
               _activeNotificationsIds.removeWhere((element) => element == 499);
             } else {
               setState(() {
@@ -1506,12 +1506,12 @@ class LootPageState extends State<LootPage> {
     }
 
     await flutterLocalNotificationsPlugin.zonedSchedule(
-      notificationId,
-      notificationTitle,
-      notificationSubtitle,
+      id: notificationId,
+      title: notificationTitle,
+      body: notificationSubtitle,
       //tz.TZDateTime.now(tz.local).add(const Duration(seconds: 5)), // DEBUG
-      tz.TZDateTime.from(fireTime, tz.local),
-      platformChannelSpecifics,
+      scheduledDate: tz.TZDateTime.from(fireTime, tz.local),
+      notificationDetails: platformChannelSpecifics,
       payload: notificationPayload,
       androidScheduleMode: exactAlarmsPermissionAndroid
           ? AndroidScheduleMode.exactAllowWhileIdle // Deliver at exact time (needs permission)

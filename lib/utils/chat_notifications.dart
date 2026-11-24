@@ -104,7 +104,7 @@ Future<void> registerTornChatCategories({required bool reply}) async {
     await flutterLocalNotificationsPlugin
         .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()
         ?.initialize(
-          DarwinInitializationSettings(
+          settings: DarwinInitializationSettings(
             requestAlertPermission: false,
             requestSoundPermission: false,
             requestBadgePermission: false,
@@ -145,10 +145,10 @@ Future<bool> showTornChatNotification(Map<String, dynamic> data, {bool foregroun
   final android = await tornChatAndroidDetails(body, reply: reply, tone: tone);
   // Same id as the in-app chat alert
   await flutterLocalNotificationsPlugin.show(
-    chatAlertId(ChatRoom.dmId(push.senderId)),
-    discreet ? discreetChatTitle : push.senderName,
-    body,
-    NotificationDetails(
+    id: chatAlertId(ChatRoom.dmId(push.senderId)),
+    title: discreet ? discreetChatTitle : push.senderName,
+    body: body,
+    notificationDetails: NotificationDetails(
       android: android,
       iOS: tornChatIosDetails(tone, reply: reply),
     ),
@@ -165,7 +165,7 @@ Future<void> cancelChatNotifications() async {
     for (final id in {...active.map((n) => n.id), ...pending.map((n) => n.id)}) {
       if (id != null &&
           (id == _chatWatchAlarmId || id >= chatAlertIdBase && id < ChatReminders.idBase + ChatReminders.idSpan)) {
-        await flutterLocalNotificationsPlugin.cancel(id);
+        await flutterLocalNotificationsPlugin.cancel(id: id);
       }
     }
   } catch (_) {}
@@ -175,11 +175,11 @@ Future<void> _scheduleChatNotice(int id, DateTime at, String title, String body,
   final modifier = await getNotificationChannelsModifiers();
   final channelId = 'Chat reminders ${modifier.channelIdModifier}';
   await flutterLocalNotificationsPlugin.zonedSchedule(
-    id,
-    title,
-    body,
-    tz.TZDateTime.from(at, tz.local),
-    NotificationDetails(
+    id: id,
+    title: title,
+    body: body,
+    scheduledDate: tz.TZDateTime.from(at, tz.local),
+    notificationDetails: NotificationDetails(
       android: AndroidNotificationDetails(
         channelId,
         channelId,
@@ -216,7 +216,7 @@ const int _chatWatchAlarmId = 556;
 // Five minutes ahead, null cancels
 Future<void> setChatWatchAlarm(ChatWatcher? watch, String roomId, String until) async {
   const id = _chatWatchAlarmId;
-  await flutterLocalNotificationsPlugin.cancel(id);
+  await flutterLocalNotificationsPlugin.cancel(id: id);
   final at = watch?.until.subtract(chatWatchWarning);
   if (watch == null || at == null || !at.isAfter(DateTime.now())) return;
   final discreet = await BackgroundPrefs().getDiscreetAt(at);
@@ -321,10 +321,10 @@ Future<void> _showTornChatReplyStatus(int id, String name, String status, String
   final discreet = await BackgroundPrefs().getDiscreetAt();
   if (discreet && status.startsWith('Reply failed')) status = 'Reply failed';
   await flutterLocalNotificationsPlugin.show(
-    id,
-    discreet ? discreetChatTitle : name,
-    status,
-    NotificationDetails(
+    id: id,
+    title: discreet ? discreetChatTitle : name,
+    body: status,
+    notificationDetails: NotificationDetails(
       android: Platform.isAndroid ? await tornChatAndroidDetails(status) : null,
       iOS: const DarwinNotificationDetails(),
     ),

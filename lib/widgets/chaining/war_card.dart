@@ -1330,7 +1330,7 @@ class CombinedHealthBarsState extends State<CombinedHealthBars> {
             ),
             onTap: () async {
               if (existingNotification) {
-                await flutterLocalNotificationsPlugin.cancel(widget.member.memberId!);
+                await flutterLocalNotificationsPlugin.cancel(id: widget.member.memberId!);
                 List<PendingNotificationRequest> currentPending = widget.warController.pendingNotifications;
 
                 currentPending.removeWhere((element) => element.payload!.contains("300-${widget.member.memberId}"));
@@ -1525,12 +1525,12 @@ class CombinedHealthBarsState extends State<CombinedHealthBars> {
     }
 
     await flutterLocalNotificationsPlugin.zonedSchedule(
-      widget.member.memberId!,
-      notificationTitle,
-      notificationSubtitle,
+      id: widget.member.memberId!,
+      title: notificationTitle,
+      body: notificationSubtitle,
       //tz.TZDateTime.now(tz.local).add(const Duration(seconds: 10)), // DEBUG
-      tz.TZDateTime.now(tz.local).add(Duration(seconds: secondsToNotification)),
-      platformChannelSpecifics,
+      scheduledDate: tz.TZDateTime.now(tz.local).add(Duration(seconds: secondsToNotification)),
+      notificationDetails: platformChannelSpecifics,
       payload: notificationPayload,
       androidScheduleMode: exactAlarmsPermissionAndroid
           ? AndroidScheduleMode

@@ -64,7 +64,7 @@ dependencies:
   sqflite_common_ffi: ^2.4.2
   flutter_font_icons: 3.0.0
   flutter_inappwebview: 6.2.0-beta.3
-  flutter_local_notifications: 19.4.0
+  flutter_local_notifications: 22.3.3
   flutter_secure_storage: ^10.0.0
   flutter_slidable: 4.0.3
   flutter_speed_dial: 7.0.0
@@ -84,7 +84,7 @@ dependencies:
       path: packages/home_widget
   flutter_markdown_plus: 1.0.12
   html: 0.15.6
-  http: 1.5.0
+  http: 1.6.0
   internet_connection_checker_plus: 2.7.2
   intl: 0.20.2
   json_annotation: 4.9.0 # Used by swagger_dart_code_generator
@@ -108,7 +108,7 @@ dependencies:
   showcaseview: 4.0.1
   sign_in_with_apple: 7.0.1
   timeline_tile: 2.0.0
-  timezone: 0.10.0
+  timezone: 0.11.2
   toastification: 3.0.3
   torn_chat:
     path: packages/torn_chat_stub

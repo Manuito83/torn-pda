@@ -24,8 +24,8 @@ Future<Object?> _profileFromApi() => ApiCallsV1.getOwnProfileExtended(limit: 3);
 Future<Object?> _ocFromApi() async => ApiCallsV2.getUserOC2Crime_v2();
 
 Future<void> _cancelLeaveBeforeAlert() async {
-  await flutterLocalNotificationsPlugin.cancel(leaveBeforeAlertIds.notification);
-  await flutterLocalNotificationsPlugin.cancel(leaveBeforeAlertIds.inAppAlarm);
+  await flutterLocalNotificationsPlugin.cancel(id: leaveBeforeAlertIds.notification);
+  await flutterLocalNotificationsPlugin.cancel(id: leaveBeforeAlertIds.inAppAlarm);
   if (Platform.isIOS && await AlarmKitServiceIos.isAvailable()) {
     await AlarmKitServiceIos.cancelAlarm(leaveBeforeAlertIds.alarmKit);
   }

@@ -56,7 +56,7 @@ class WebviewNotificationsHelper {
     }
 
     if (exists && overwriteID) {
-      await _notificationsPlugin.cancel(finalId);
+      await _notificationsPlugin.cancel(id: finalId);
     }
 
     final modifier = await getNotificationChannelsModifiers();
@@ -82,11 +82,11 @@ class WebviewNotificationsHelper {
     }
 
     await _notificationsPlugin.zonedSchedule(
-      finalId,
-      title,
-      subtitle,
-      tz.TZDateTime.from(notificationTimestamp, tz.local),
-      details,
+      id: finalId,
+      title: title,
+      body: subtitle,
+      scheduledDate: tz.TZDateTime.from(notificationTimestamp, tz.local),
+      notificationDetails: details,
       payload: finalPayload,
       androidScheduleMode: exactAlarmsPermissionAndroid
           ? AndroidScheduleMode.exactAllowWhileIdle

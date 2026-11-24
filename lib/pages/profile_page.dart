@@ -5783,11 +5783,11 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     }
 
     await flutterLocalNotificationsPlugin.zonedSchedule(
-      notificationId,
-      notificationTitle,
-      notificationSubtitle,
-      tz.TZDateTime.now(tz.local).add(Duration(seconds: scheduleInSeconds)),
-      platformChannelSpecifics,
+      id: notificationId,
+      title: notificationTitle,
+      body: notificationSubtitle,
+      scheduledDate: tz.TZDateTime.now(tz.local).add(Duration(seconds: scheduleInSeconds)),
+      notificationDetails: platformChannelSpecifics,
       payload: notificationPayload,
       androidScheduleMode: exactAlarmsPermissionAndroid
           ? AndroidScheduleMode
@@ -5887,31 +5887,31 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   Future<void> _cancelNotifications(ProfileNotification profileNotification) async {
     switch (profileNotification) {
       case ProfileNotification.travel:
-        await flutterLocalNotificationsPlugin.cancel(201);
+        await flutterLocalNotificationsPlugin.cancel(id: 201);
       case ProfileNotification.energy:
-        await flutterLocalNotificationsPlugin.cancel(101);
+        await flutterLocalNotificationsPlugin.cancel(id: 101);
       case ProfileNotification.nerve:
-        await flutterLocalNotificationsPlugin.cancel(102);
+        await flutterLocalNotificationsPlugin.cancel(id: 102);
       case ProfileNotification.life:
-        await flutterLocalNotificationsPlugin.cancel(103);
+        await flutterLocalNotificationsPlugin.cancel(id: 103);
       case ProfileNotification.drugs:
-        await flutterLocalNotificationsPlugin.cancel(104);
+        await flutterLocalNotificationsPlugin.cancel(id: 104);
       case ProfileNotification.medical:
-        await flutterLocalNotificationsPlugin.cancel(105);
+        await flutterLocalNotificationsPlugin.cancel(id: 105);
       case ProfileNotification.booster:
-        await flutterLocalNotificationsPlugin.cancel(106);
+        await flutterLocalNotificationsPlugin.cancel(id: 106);
       case ProfileNotification.hospital:
-        await flutterLocalNotificationsPlugin.cancel(107);
+        await flutterLocalNotificationsPlugin.cancel(id: 107);
       case ProfileNotification.jail:
-        await flutterLocalNotificationsPlugin.cancel(108);
+        await flutterLocalNotificationsPlugin.cancel(id: 108);
       case ProfileNotification.rankedWar:
-        await flutterLocalNotificationsPlugin.cancel(109);
+        await flutterLocalNotificationsPlugin.cancel(id: 109);
       case ProfileNotification.raceStart:
-        await flutterLocalNotificationsPlugin.cancel(110);
+        await flutterLocalNotificationsPlugin.cancel(id: 110);
       case ProfileNotification.education:
-        await flutterLocalNotificationsPlugin.cancel(113);
+        await flutterLocalNotificationsPlugin.cancel(id: 113);
       case ProfileNotification.virus:
-        await flutterLocalNotificationsPlugin.cancel(114);
+        await flutterLocalNotificationsPlugin.cancel(id: 114);
     }
 
     _retrievePendingNotifications();

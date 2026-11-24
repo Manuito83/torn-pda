@@ -392,12 +392,12 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
     }
 
     await flutterLocalNotificationsPlugin.zonedSchedule(
-      notificationId,
-      notificationTitle,
-      notificationSubtitle,
+      id: notificationId,
+      title: notificationTitle,
+      body: notificationSubtitle,
       //tz.TZDateTime.now(tz.local).add(const Duration(seconds: 5)), // DEBUG
-      tz.TZDateTime.from(_targetTime, tz.local),
-      platformChannelSpecifics,
+      scheduledDate: tz.TZDateTime.from(_targetTime, tz.local),
+      notificationDetails: platformChannelSpecifics,
       payload: widget.payload,
       androidScheduleMode: exactAlarmsPermissionAndroid
           ? AndroidScheduleMode
@@ -438,7 +438,7 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
   }
 
   Future<void> _cancelInAppAlarm() async {
-    await flutterLocalNotificationsPlugin.cancel(_inAppAlarmId);
+    await flutterLocalNotificationsPlugin.cancel(id: _inAppAlarmId);
     setState(() {
       _inAppAlarmActive = false;
     });
@@ -492,7 +492,7 @@ class DelayedTravelDialogState extends State<DelayedTravelDialog> {
   }
 
   Future<void> _cancelNotifications() async {
-    await flutterLocalNotificationsPlugin.cancel(_notificationId);
+    await flutterLocalNotificationsPlugin.cancel(id: _notificationId);
     setState(() {
       _notificationActive = false;
     });

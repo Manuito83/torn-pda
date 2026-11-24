@@ -935,7 +935,7 @@ Future<void> _initializeNotifications() async {
     );
 
     await flutterLocalNotificationsPlugin.initialize(
-      initializationSettings,
+      settings: initializationSettings,
       onDidReceiveNotificationResponse: handleNotificationResponse,
       onDidReceiveBackgroundNotificationResponse: tornChatBackgroundResponse,
     );

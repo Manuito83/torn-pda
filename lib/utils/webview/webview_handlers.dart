@@ -255,7 +255,7 @@ class WebviewHandlers {
           return {'status': 'error', 'message': errorMsg};
         }
 
-        await notificationsPlugin.cancel(finalId);
+        await notificationsPlugin.cancel(id: finalId);
         final successMsg = 'Notification with ID $id cancelled successfully';
         log('[Notification Cancel Success] $successMsg');
         return {'status': 'success', 'message': successMsg};

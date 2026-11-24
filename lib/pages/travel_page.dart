@@ -1006,12 +1006,12 @@ class TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
     }
 
     await flutterLocalNotificationsPlugin.zonedSchedule(
-      201,
-      notificationTitle,
-      notificationSubtitle,
+      id: 201,
+      title: notificationTitle,
+      body: notificationSubtitle,
       //tz.TZDateTime.now(tz.local).add(const Duration(seconds: 5)), // DEBUG
-      tz.TZDateTime.from(scheduledNotificationDateTime, tz.local),
-      platformChannelSpecifics,
+      scheduledDate: tz.TZDateTime.from(scheduledNotificationDateTime, tz.local),
+      notificationDetails: platformChannelSpecifics,
       payload: 'travel',
       androidScheduleMode: exactAlarmsPermissionAndroid
           ? AndroidScheduleMode.exactAllowWhileIdle // Deliver at exact time (needs permission)
@@ -1029,7 +1029,7 @@ class TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
   Future<void> _cancelTravelNotification() async {
     if (Platform.isWindows) return;
 
-    await flutterLocalNotificationsPlugin.cancel(201);
+    await flutterLocalNotificationsPlugin.cancel(id: 201);
     _retrievePendingNotifications();
   }
 

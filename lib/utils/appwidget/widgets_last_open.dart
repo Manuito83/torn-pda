@@ -24,7 +24,7 @@ Future<void> applyWidgetsPauseSwitch(bool enabled) async {
   try {
     final wasPaused = await widgetsArePaused();
     await HomeWidget.saveWidgetData<bool>(_pauseOffKey, !enabled);
-    if (!enabled) await flutterLocalNotificationsPlugin.cancel(_reminderId);
+    if (!enabled) await flutterLocalNotificationsPlugin.cancel(id: _reminderId);
     if (wasPaused != await widgetsArePaused()) {
       final installed = await getInstalledWidgetsInfo();
       if (installed.anyWidgetInstalled) await updateInstalledWidgets(installed);
@@ -44,18 +44,18 @@ Future<void> registerAppOpenForWidgets() async {
     final installed = await getInstalledWidgetsInfo();
     if (wasPaused && installed.anyWidgetInstalled) await updateInstalledWidgets(installed);
 
-    await flutterLocalNotificationsPlugin.cancel(_reminderId);
+    await flutterLocalNotificationsPlugin.cancel(id: _reminderId);
     final switchedOff = await HomeWidget.getWidgetData<bool>(_pauseOffKey) ?? false;
     if (!installed.anyWidgetInstalled || switchedOff) return;
 
     final modifier = await getNotificationChannelsModifiers();
     final channelId = 'Widgets ${modifier.channelIdModifier}';
     await flutterLocalNotificationsPlugin.zonedSchedule(
-      _reminderId,
-      'Torn PDA',
-      'Open Torn PDA to keep your widgets updated',
-      tz.TZDateTime.from(now.add(widgetsReminderAfter), tz.local),
-      NotificationDetails(
+      id: _reminderId,
+      title: 'Torn PDA',
+      body: 'Open Torn PDA to keep your widgets updated',
+      scheduledDate: tz.TZDateTime.from(now.add(widgetsReminderAfter), tz.local),
+      notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           channelId,
           channelId,

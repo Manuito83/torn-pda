@@ -1505,7 +1505,7 @@ class WarController extends GetxController {
               }
 
               if (remove) {
-                await flutterLocalNotificationsPlugin.cancel(apiMember.memberId!);
+                await flutterLocalNotificationsPlugin.cancel(id: apiMember.memberId!);
                 newList.removeWhere((element) => element.payload!.contains("300-${apiMember.memberId!}"));
               }
             }
@@ -1515,7 +1515,7 @@ class WarController extends GetxController {
         // If member is not found, remove its notification
         if (!memberFound) {
           log("Member $notificationMemberId not found, removing its notification");
-          await flutterLocalNotificationsPlugin.cancel(int.parse(notificationMemberId));
+          await flutterLocalNotificationsPlugin.cancel(id: int.parse(notificationMemberId));
           newList.removeWhere((element) => element.payload!.contains("300-$notificationMemberId"));
         }
       }

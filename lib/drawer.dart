@@ -1300,7 +1300,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
             }
             // This cancels the Firebase alerts that have been triggered locally
             else {
-              flutterLocalNotificationsPlugin.cancel(not.id!);
+              flutterLocalNotificationsPlugin.cancel(id: not.id!);
             }
           }
         }
@@ -3393,10 +3393,10 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         );
 
         flutterLocalNotificationsPlugin.show(
-          notificationId,
-          notificationTitle,
-          notificationSubtitle,
-          platformChannelSpecifics,
+          id: notificationId,
+          title: notificationTitle,
+          body: notificationSubtitle,
+          notificationDetails: platformChannelSpecifics,
           payload: notificationPayload,
         );
       }

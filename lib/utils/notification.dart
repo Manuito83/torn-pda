@@ -37,7 +37,11 @@ const webviewNotificationIdPrefix = 88; // 88001, 88002, etc
 const newItemsChannel = 'Alerts new items';
 
 Future showNotification(Map payload, int notId) async {
-  showNotificationBoth(payload, notId);
+  try {
+    await showNotificationBoth(payload, notId);
+  } catch (e, stackTrace) {
+    logErrorToCrashlytics("Show notification", "$e", stackTrace);
+  }
 }
 
 Future showNotificationBoth(Map payload, int notId) async {
@@ -315,10 +319,10 @@ Future showNotificationBoth(Map payload, int notId) async {
     );
 
     await flutterLocalNotificationsPlugin.show(
-      notId,
-      title,
-      body,
-      platformChannelSpecifics,
+      id: notId,
+      title: title,
+      body: body,
+      notificationDetails: platformChannelSpecifics,
       // Set payload to be handled by local notifications
       payload: onTapPayload,
     );
@@ -351,10 +355,10 @@ Future showNotificationBoth(Map payload, int notId) async {
     }
 
     await flutterLocalNotificationsPlugin.show(
-      notId,
-      title,
-      body,
-      platformChannelSpecifics,
+      id: notId,
+      title: title,
+      body: body,
+      notificationDetails: platformChannelSpecifics,
       // Set payload to be handled by local notifications
       payload: onTapPayload,
     );
@@ -440,7 +444,13 @@ Future<void> showChainStyleNotification(
     ),
     iOS: const DarwinNotificationDetails(presentSound: true, sound: 'slow_spring_board.aiff'),
   );
-  await flutterLocalNotificationsPlugin.show(id, title, body, details, payload: payload);
+  await flutterLocalNotificationsPlugin.show(
+    id: id,
+    title: title,
+    body: body,
+    notificationDetails: details,
+    payload: payload,
+  );
 }
 
 Future configureNotificationChannels({String? mod = ""}) async {
@@ -1153,11 +1163,11 @@ Future<void> scheduleAlarmGradeNotificationAndroid({
   );
 
   await flutterLocalNotificationsPlugin.zonedSchedule(
-    notificationId,
-    title,
-    body,
-    tz.TZDateTime.from(targetTime, tz.local),
-    NotificationDetails(android: androidPlatformChannelSpecifics),
+    id: notificationId,
+    title: title,
+    body: body,
+    scheduledDate: tz.TZDateTime.from(targetTime, tz.local),
+    notificationDetails: NotificationDetails(android: androidPlatformChannelSpecifics),
     payload: payload,
     androidScheduleMode: exactAlarmsPermissionAndroid
         ? AndroidScheduleMode.exactAllowWhileIdle
