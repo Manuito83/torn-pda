@@ -380,8 +380,11 @@ export async function sendNotificationForProfile(
       effects,
       "torn",
       getUsersStat(subscriber.apiKey, tornWaitMs).catch((e) => {
-        if (e?.name !== "TimeoutError") throw e;
-        return { error: { error: "Torn timeout" } };
+        if (e?.name === "TimeoutError") return { error: { error: "Torn timeout" } };
+        if (e instanceof TypeError && ["fetch failed", "terminated"].includes(e.message)) {
+          return { error: { error: "Torn network" } };
+        }
+        throw e;
       })
     );
     checkedAt = Date.now();
