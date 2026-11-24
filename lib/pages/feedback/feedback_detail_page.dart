@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:torn_pda/models/feedback/feedback_attachment.dart';
 import 'package:torn_pda/models/feedback/feedback_models.dart';
 import 'package:torn_pda/pages/feedback/feedback_attachment_widgets.dart';
+import 'package:torn_pda/pages/feedback/feedback_avatar.dart';
 import 'package:torn_pda/pages/feedback/feedback_comment_box.dart';
 import 'package:torn_pda/pages/feedback/feedback_mod_sheets.dart';
 import 'package:torn_pda/pages/feedback/feedback_route.dart';
@@ -15,6 +16,7 @@ import 'package:torn_pda/providers/feedback_account_controller.dart';
 import 'package:torn_pda/providers/feedback_controller.dart';
 import 'package:torn_pda/providers/feedback_links_controller.dart';
 import 'package:torn_pda/providers/feedback_pager.dart';
+import 'package:torn_pda/providers/feedback_photos.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
@@ -43,6 +45,7 @@ class _FeedbackDetailPageState extends State<FeedbackDetailPage> with FeedbackSu
     return _item.isPrivate ? fetchPrivateComments(_item.id, cursor) : fetchFeedbackComments(_item.id, cursor);
   }, onModLocked: _account.markLocked);
   late final _links = FeedbackLinksController(widget.item.id);
+  final _photos = FeedbackPhotos();
   final _scroll = ScrollController();
   final _controller = Get.find<FeedbackController>();
   final _account = Get.find<FeedbackAccountController>();
@@ -71,6 +74,7 @@ class _FeedbackDetailPageState extends State<FeedbackDetailPage> with FeedbackSu
     _scroll.dispose();
     _comments.dispose();
     _links.dispose();
+    _photos.dispose();
     super.dispose();
   }
 
@@ -347,9 +351,23 @@ class _FeedbackDetailPageState extends State<FeedbackDetailPage> with FeedbackSu
         const SizedBox(height: 8),
         FeedbackBadges(item: item, tags: widget.tags),
         const SizedBox(height: 8),
-        Text(
-          '${item.authorName} - ${feedbackDate(item.createdAt, now)}',
-          style: const TextStyle(fontSize: 12, color: Colors.grey),
+        Row(
+          children: [
+            FeedbackAvatar(
+              name: item.authorName,
+              photo: item.authorPhoto,
+              playerId: item.authorPlayerId,
+              photos: _photos,
+              size: 28,
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                '${item.authorName} - ${feedbackDate(item.createdAt, now)}',
+                style: const TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
         if (item.body.isNotEmpty)
@@ -361,14 +379,15 @@ class _FeedbackDetailPageState extends State<FeedbackDetailPage> with FeedbackSu
             width: double.infinity,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Colors.green.withValues(alpha: 0.12),
-              border: const Border(left: BorderSide(color: Colors.green, width: 4)),
+              color: feedbackStatusColor(item.status).withValues(alpha: 0.12),
+              border: Border(left: BorderSide(color: feedbackStatusColor(item.status), width: 4)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Response from ${response.authorName} - ${feedbackDate(response.at, now)}',
+                  '${response.isOwner ? 'Dev' : 'Moderator'} response from ${response.authorName} - '
+                  '${feedbackDate(response.at, now)}',
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 6),
@@ -393,10 +412,18 @@ class _FeedbackDetailPageState extends State<FeedbackDetailPage> with FeedbackSu
         children: [
           Row(
             children: [
+              FeedbackAvatar(
+                name: comment.authorName,
+                photo: comment.authorPhoto,
+                playerId: comment.authorPlayerId,
+                photos: _photos,
+                size: 28,
+              ),
+              const SizedBox(width: 8),
               Text(comment.authorName, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-              if (comment.isModerator) ...[
+              if (comment.role != null) ...[
                 const SizedBox(width: 6),
-                const FeedbackBadge(text: 'Moderator', color: Colors.green),
+                FeedbackBadge(text: comment.role!, color: Colors.green),
               ],
               const SizedBox(width: 8),
               Text(

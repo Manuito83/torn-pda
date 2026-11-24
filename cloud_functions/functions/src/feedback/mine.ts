@@ -4,6 +4,7 @@ import { feedbackRef, forPlayer, visibleTo, withSlots } from "./feedback";
 import { Author } from "./author";
 import { item, pageOf } from "./reads";
 import { subscribersOf } from "./notifications";
+import { withAuthorPhotos } from "./users";
 
 // Created or commented, newest first
 export async function mineOf(author: Author, data: any) {
@@ -23,7 +24,7 @@ export async function mineOf(author: Author, data: any) {
       items.push({ ...item(feedback), role: docs[i].get("reason") });
     }
     // Short pages still move the cursor
-    return { items, cursor: page.nextCursor === null || parents.length === 0 ? null : parents[parents.length - 1].id };
+    return { items: await withAuthorPhotos(items), cursor: page.nextCursor === null || parents.length === 0 ? null : parents[parents.length - 1].id };
   });
 }
 

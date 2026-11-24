@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:torn_pda/models/feedback/feedback_models.dart';
+import 'package:torn_pda/pages/feedback/feedback_avatar.dart';
 import 'package:torn_pda/pages/feedback/feedback_widgets.dart';
+import 'package:torn_pda/providers/feedback_photos.dart';
 
 class FeedbackCard extends StatelessWidget {
   const FeedbackCard({
@@ -10,8 +12,10 @@ class FeedbackCard extends StatelessWidget {
     required this.onTap,
     this.voted = false,
     this.onVote,
+    this.photos,
   });
 
+  final FeedbackPhotos? photos;
   final FeedbackItem item;
   final List<FeedbackTag> tags;
   final bool voted;
@@ -51,6 +55,14 @@ class FeedbackCard extends StatelessWidget {
                         const SizedBox(width: 3),
                         Text('${item.commentsCount}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
                         const SizedBox(width: 12),
+                        FeedbackAvatar(
+                          name: item.authorName,
+                          photo: item.authorPhoto,
+                          playerId: item.authorPlayerId,
+                          photos: photos,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 6),
                         Flexible(
                           child: Text(
                             '${item.authorName} - ${feedbackDate(item.createdAt, DateTime.now())}',

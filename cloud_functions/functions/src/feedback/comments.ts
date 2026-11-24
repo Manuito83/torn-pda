@@ -3,7 +3,7 @@ import * as admin from "firebase-admin";
 import { subscribersOf, subscription } from "./notifications";
 import { anHourInMilliseconds } from "../shared/helpers";
 import { feedbackIdOf, feedbackRef, forPlayer, visibleTo, withSlots } from "./feedback";
-import { Author, actsAsModerator } from "./author";
+import { Author, actsAsModerator, isOwnerId } from "./author";
 import { cleanText, docId, invalid, notFound } from "./input";
 
 // Own deletes pass onlyAuthor
@@ -24,6 +24,7 @@ export async function removeComment(feedbackId: string, commentId: string, onlyA
 export async function addComment(author: Author, data: any) {
   const body = cleanText(data.body, 1, 2000, true) ?? invalid("body");
   const moderator = await actsAsModerator(author);
+  const owner = moderator && await isOwnerId(author.playerId);
   return withSlots([[`feedback_comment_${author.playerId}`, 20, anHourInMilliseconds]], async () => {
     const ref = feedbackRef().doc(await feedbackIdOf(data));
     const subRef = subscribersOf(ref).doc(`${author.playerId}`);
@@ -38,6 +39,7 @@ export async function addComment(author: Author, data: any) {
         authorPlayerId: author.playerId,
         createdAt: now,
         isModerator: moderator,
+        ...(owner ? { isOwner: true } : {}),
       });
       t.update(ref, { commentsCount: (feedback.get("commentsCount") ?? 0) + 1, lastActivityAt: now });
       if (!subscribed.exists) t.create(subRef, subscription("comment", author.playerId));

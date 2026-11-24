@@ -149,4 +149,22 @@ void main() {
     }
     expect(const FeedbackFilter().statuses, feedbackActiveStatuses);
   });
+
+  test('only Torn profile pictures over https are kept', () {
+    const torn = 'https://profileimages.torn.com/a-1.png';
+    expect(FeedbackComment.fromMap('c', {'authorPhoto': torn}).authorPhoto, torn);
+    for (final bad in ['http://profileimages.torn.com/a.png', 'https://evil.example/a.png', 7, null]) {
+      expect(FeedbackComment.fromMap('c', {'authorPhoto': bad}).authorPhoto, isNull);
+      expect(FeedbackItem.fromMap('i', {'authorPhoto': bad}).authorPhoto, isNull);
+    }
+    expect(FeedbackItem.fromMap('i', {'authorPhoto': torn}).authorPhoto, torn);
+  });
+
+  test('team members are Dev, other moderators Moderator, old data falls to Moderator', () {
+    expect(FeedbackComment.fromMap('c', {'isModerator': true, 'isOwner': true}).role, 'Dev');
+    expect(FeedbackComment.fromMap('c', {'isModerator': true}).role, 'Moderator');
+    expect(FeedbackComment.fromMap('c', {}).role, isNull);
+    expect(FeedbackResponse.fromMap({'text': 'x', 'isOwner': true})?.isOwner, isTrue);
+    expect(FeedbackResponse.fromMap({'text': 'x'})?.isOwner, isFalse);
+  });
 }

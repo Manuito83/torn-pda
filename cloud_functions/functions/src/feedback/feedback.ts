@@ -81,7 +81,7 @@ export function forPlayer(handler: (author: Author, data: any, uid: string) => P
   return onCall(options, async (request) => {
     const uid = signedIn(request);
     const author = await requireAuthor(uid);
-    const touched = touchUser(author.playerId, "app");
+    const touched = touchUser(author.playerId, "app", { uid });
     try {
       return await handler(author, request.data ?? {}, uid);
     } finally {

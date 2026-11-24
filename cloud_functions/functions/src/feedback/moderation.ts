@@ -5,7 +5,7 @@ import { eventsRef, feedbackEvent } from "./notifications";
 import { listComments, listPrivateBugs } from "./reads";
 import { removeComment } from "./comments";
 import { OPTIONS, STATUSES, configRef, feedbackIdOf, feedbackRef, isPublic, privateRef, signedIn, visibleTo } from "./feedback";
-import { Author, requireModerator } from "./author";
+import { Author, isOwnerId, requireModerator } from "./author";
 import { cleanText, docId, invalid, notFound } from "./input";
 
 const MAX_TAGS = 30;
@@ -20,6 +20,7 @@ async function setStatus(moderator: Author, data: any) {
   const feedbackId = await feedbackIdOf(data);
   if (duplicateOf === feedbackId) invalid("duplicateOf");
 
+  const owner = responseText ? await isOwnerId(moderator.playerId) : false;
   const ref = feedbackRef().doc(feedbackId);
   await admin.firestore().runTransaction(async (t) => {
     const [feedback, original] = await t.getAll(ref, ...(duplicateOf ? [feedbackRef().doc(duplicateOf)] : []));
@@ -29,7 +30,7 @@ async function setStatus(moderator: Author, data: any) {
     const remove = admin.firestore.FieldValue.delete();
     const update: Record<string, unknown> = { status, duplicateOf: duplicateOf ?? remove, updatedAt: now, lastActivityAt: now };
     if (responseText !== undefined) {
-      update.response = responseText === "" ? remove : { text: responseText, authorName: moderator.name, at: now };
+      update.response = responseText === "" ? remove : { text: responseText, authorName: moderator.name, ...(owner ? { isOwner: true } : {}), at: now };
     }
     t.update(ref, update);
     const newStatus = feedback.get("status") !== status ? status : undefined;

@@ -53,6 +53,15 @@ Future<FeedbackPage<FeedbackComment>> fetchFeedbackComments(String feedbackId, O
   return _pageOf(snapshot, cursor, FeedbackComment.fromMap);
 }
 
+Future<String?> fetchFeedbackPhoto(int playerId) async {
+  final doc = await FirebaseFirestore.instance
+      .collection('feedback_photos')
+      .doc('$playerId')
+      .get()
+      .timeout(feedbackFetchTimeout);
+  return feedbackPhotoOf(doc.data()?['photo']);
+}
+
 Future<List<FeedbackTag>> fetchFeedbackTags() async {
   final doc = await FirebaseFirestore.instance
       .collection('feedback_meta')

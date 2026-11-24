@@ -14,6 +14,7 @@ import 'package:torn_pda/pages/feedback/feedback_detail_page.dart';
 import 'package:torn_pda/pages/feedback/feedback_widgets.dart';
 import 'package:torn_pda/providers/feedback_account_controller.dart';
 import 'package:torn_pda/providers/feedback_controller.dart';
+import 'package:torn_pda/providers/feedback_photos.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
@@ -30,6 +31,7 @@ class FeedbackPage extends StatefulWidget {
 class _FeedbackPageState extends State<FeedbackPage> {
   final _controller = Get.find<FeedbackController>();
   final _account = Get.find<FeedbackAccountController>();
+  final _photos = FeedbackPhotos();
   late SettingsProvider _settingsProvider;
   late ThemeProvider _themeProvider;
   late WebViewProvider _webViewProvider;
@@ -42,6 +44,12 @@ class _FeedbackPageState extends State<FeedbackPage> {
     _controller.open();
     _account.load([]);
     _openPendingSoon();
+  }
+
+  @override
+  void dispose() {
+    _photos.dispose();
+    super.dispose();
   }
 
   void _openPendingSoon() {
@@ -224,6 +232,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
       builder: (account) => FeedbackCard(
         item: item,
         tags: controller.tags,
+        photos: _photos,
         voted: account.isVoted(item.id),
         onTap: () => _openDetail(item, controller),
         onVote: () => _vote(item.id),

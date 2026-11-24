@@ -3,6 +3,7 @@ import * as admin from "firebase-admin";
 import { MAX_IDS_PER_CALL, STATUSES, byNumber, configRef, feedbackIdOf, feedbackRef, forPlayer, isPublic, privateRef, visibleTo, withSlots, Slot } from "./feedback";
 import { anHourInMilliseconds } from "../shared/helpers";
 import { Author, actsAsModerator } from "./author";
+import { withAuthorPhotos } from "./users";
 import { docId, invalid, notFound } from "./input";
 
 const DEFAULT_PAGE = 20;
@@ -53,20 +54,20 @@ export async function listFeedback(actor: Author | undefined, data: any) {
     const found = /^#?(\d{1,9})$/.exec(typeof data.search === "string" ? data.search.trim() : "") ?? invalid("search");
     const hit = await byNumber(Number(found[1]));
     const seen = await Promise.all(hit.docs.map(async (doc) => isPublic(doc) || (data.includePrivate === true && await visibleTo(doc, actor))));
-    return { items: hit.docs.filter((_, i) => seen[i]).map(item), cursor: null };
+    return { items: await withAuthorPhotos(hit.docs.filter((_, i) => seen[i]).map(item)), cursor: null };
   }
   let query = feedbackRef()
     .where("visibility", "in", data.includePrivate ? ["public", "private"] : ["public"])
     .where("status", "in", statuses);
   if (tag !== undefined) query = query.where("tags", "array-contains", tag);
   const { docs, nextCursor } = await pageOf(feedbackRef(), query.orderBy(order, "desc"), data.limit, data.cursor);
-  return { items: docs.map(item), cursor: nextCursor };
+  return { items: await withAuthorPhotos(docs.map(item)), cursor: nextCursor };
 }
 
 export async function getFeedback(actor: Author | undefined, data: any) {
   const feedback = await feedbackRef().doc(await feedbackIdOf(data)).get();
   if (!await visibleTo(feedback, actor)) notFound();
-  return { feedback: item(feedback) };
+  return { feedback: (await withAuthorPhotos([item(feedback)]))[0] };
 }
 
 export async function listComments(actor: Author | undefined, data: any) {
@@ -76,7 +77,7 @@ export async function listComments(actor: Author | undefined, data: any) {
   if (!await visibleTo(await ref.get(), actor)) notFound();
   const comments = ref.collection("comments");
   const { docs, nextCursor } = await pageOf(comments, comments.orderBy("createdAt", "asc"), data.limit, data.cursor);
-  return { items: docs.map(item), cursor: nextCursor };
+  return { items: await withAuthorPhotos(docs.map(item)), cursor: nextCursor };
 }
 
 // Bugs and reports, caller checks moderator
@@ -84,7 +85,8 @@ export async function listPrivateBugs(data: any) {
   const query = feedbackRef().where("visibility", "in", ["private", "report"]).orderBy("createdAt", "desc");
   const { docs, nextCursor } = await pageOf(feedbackRef(), query, data.limit, data.cursor);
   const extras = docs.length === 0 ? [] : await admin.firestore().getAll(...docs.map((doc) => privateRef(doc.id)));
-  return { items: docs.map((doc, i) => ({ ...item(doc), ...plain(extras[i].data() ?? {}) })), cursor: nextCursor };
+  const items = docs.map((doc, i) => ({ ...item(doc), ...plain(extras[i].data() ?? {}) }));
+  return { items: await withAuthorPhotos(items), cursor: nextCursor };
 }
 
 // App reads, inside the slot

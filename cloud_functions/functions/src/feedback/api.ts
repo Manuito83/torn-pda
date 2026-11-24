@@ -185,7 +185,7 @@ async function run(caller: Caller, action: unknown, data: any) {
     const apiKey = tornKey(data.apiKey);
     for (const slot of loginSlots(caller)) await takeSlot(...slot);
     const pass = await login(apiKey, data.pin);
-    await touchUser(pass.playerId, "web");
+    await touchUser(pass.playerId, "web", apiKey);
     return pass;
   }
   const adminRead = ADMIN.get(action as string);

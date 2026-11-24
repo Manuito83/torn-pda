@@ -48,6 +48,8 @@ class _MItem {
   final bool androidOnly;
   final bool iosOnly;
   final String? docUrl;
+  // Public suggestion in feedback.tornpda.com
+  final int? feedbackNumber;
   final List<FeatureDiagramScene> diagrams;
   final List<_MImage> images;
   final bool pinned;
@@ -58,6 +60,7 @@ class _MItem {
     this.androidOnly = false,
     this.iosOnly = false,
     this.docUrl,
+    this.feedbackNumber,
     this.diagrams = const [],
     this.images = const [],
     this.pinned = false,
@@ -153,7 +156,7 @@ List<_MVersion> _modernChangelog() => [
           _MItem('Chat: format text from the selection menu'),
           _MItem('Chat: copy notes without title'),
           _MItem('Feedback: suggest ideas and report bugs'),
-          _MItem('Alerts: events filter for received items'),
+          _MItem('Alerts: events filter for received items', feedbackNumber: 139),
         ],
       ),
       _MSection(
@@ -4294,6 +4297,7 @@ class _ModernSectionTile extends StatelessWidget {
                       children: [
                         _AuthorDot(author: item.author, contributors: contributors),
                         Expanded(child: Text(item.description, style: const TextStyle(fontSize: 15, height: 1.4))),
+                        if (item.feedbackNumber != null) _FeedbackNumber(number: item.feedbackNumber!, color: accent),
                       ],
                     )
                   : _FlipItem(item: item, contributors: contributors, accent: accent),
@@ -4369,6 +4373,8 @@ class _FlipItemState extends State<_FlipItem> with SingleTickerProviderStateMixi
       children: [
         _AuthorDot(author: widget.item.author, contributors: widget.contributors),
         Expanded(child: Text(widget.item.description, style: const TextStyle(fontSize: 15, height: 1.4))),
+        if (widget.item.feedbackNumber != null)
+          _FeedbackNumber(number: widget.item.feedbackNumber!, color: widget.accent),
         if (!pinned)
           GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -4442,6 +4448,37 @@ class _FlipItemState extends State<_FlipItem> with SingleTickerProviderStateMixi
             ),
             if (!pinned) ...[const SizedBox(width: 8), Icon(Icons.close, size: 18, color: widget.accent)],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedbackNumber extends StatelessWidget {
+  final int number;
+  final Color color;
+
+  const _FeedbackNumber({required this.number, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => context.read<WebViewProvider>().openBrowserPreference(
+        context: context,
+        url: 'https://feedback.tornpda.com/n/$number',
+        browserTapType: BrowserTapType.short,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Text(
+          '#$number',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: color,
+            decoration: TextDecoration.underline,
+          ),
         ),
       ),
     );

@@ -100,11 +100,12 @@ class FeedbackTag {
 }
 
 class FeedbackResponse {
-  const FeedbackResponse({required this.text, required this.authorName, required this.at});
+  const FeedbackResponse({required this.text, required this.authorName, required this.at, this.isOwner = false});
 
   final String text;
   final String authorName;
   final DateTime? at;
+  final bool isOwner;
 
   static FeedbackResponse? fromMap(Object? raw) {
     if (raw is! Map || raw['text'] is! String) return null;
@@ -112,8 +113,23 @@ class FeedbackResponse {
       text: raw['text'] as String,
       authorName: raw['authorName']?.toString() ?? '',
       at: feedbackTime(raw['at']),
+      isOwner: raw['isOwner'] == true,
     );
   }
+}
+
+// Dev for the team, Moderator for other moderators, null for players
+String? feedbackRole({required bool isModerator, bool isOwner = false}) {
+  if (isOwner) return 'Dev';
+  return isModerator ? 'Moderator' : null;
+}
+
+// Only Torn profile pictures are loaded
+String? feedbackPhotoOf(Object? raw) {
+  if (raw is! String) return null;
+  final uri = Uri.tryParse(raw);
+  if (uri == null || uri.scheme != 'https' || uri.host != 'profileimages.torn.com') return null;
+  return raw;
 }
 
 class FeedbackItem {
@@ -138,6 +154,7 @@ class FeedbackItem {
     this.attachments = const [],
     this.duplicateOf,
     this.role,
+    this.authorPhoto,
   });
 
   final String id;
@@ -161,6 +178,7 @@ class FeedbackItem {
   final List<FeedbackAttachment> attachments;
   final String? duplicateOf;
   final String? role;
+  final String? authorPhoto;
 
   bool get isBug => type == 'bug';
 
@@ -203,6 +221,7 @@ class FeedbackItem {
       attachments: attachments ?? this.attachments,
       duplicateOf: duplicateOf,
       role: role,
+      authorPhoto: authorPhoto,
     );
   }
 
@@ -228,6 +247,7 @@ class FeedbackItem {
       attachments: feedbackAttachmentsOf(map['attachments']),
       duplicateOf: map['duplicateOf'] is String ? map['duplicateOf'] as String : null,
       role: map['role'] is String ? map['role'] as String : null,
+      authorPhoto: feedbackPhotoOf(map['authorPhoto']),
     );
   }
 }
@@ -239,8 +259,10 @@ class FeedbackComment {
     required this.authorName,
     required this.createdAt,
     required this.isModerator,
+    this.isOwner = false,
     this.authorPlayerId,
     this.attachments = const [],
+    this.authorPhoto,
   });
 
   final String id;
@@ -248,8 +270,12 @@ class FeedbackComment {
   final String authorName;
   final DateTime? createdAt;
   final bool isModerator;
+  final bool isOwner;
   final int? authorPlayerId;
   final List<FeedbackAttachment> attachments;
+  final String? authorPhoto;
+
+  String? get role => feedbackRole(isModerator: isModerator, isOwner: isOwner);
 
   FeedbackComment copyWith({List<FeedbackAttachment>? attachments}) {
     return FeedbackComment(
@@ -258,8 +284,10 @@ class FeedbackComment {
       authorName: authorName,
       createdAt: createdAt,
       isModerator: isModerator,
+      isOwner: isOwner,
       authorPlayerId: authorPlayerId,
       attachments: attachments ?? this.attachments,
+      authorPhoto: authorPhoto,
     );
   }
 
@@ -270,8 +298,10 @@ class FeedbackComment {
       authorName: map['authorName']?.toString() ?? '',
       createdAt: feedbackTime(map['createdAt']),
       isModerator: map['isModerator'] == true,
+      isOwner: map['isOwner'] == true,
       authorPlayerId: map['authorPlayerId'] is num ? (map['authorPlayerId'] as num).toInt() : null,
       attachments: feedbackAttachmentsOf(map['attachments']),
+      authorPhoto: feedbackPhotoOf(map['authorPhoto']),
     );
   }
 }

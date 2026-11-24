@@ -101,9 +101,12 @@ export async function actsAsModerator(author?: Author): Promise<boolean> {
 }
 
 // Set by alta-moderador only, never by clients
+export async function isOwnerId(playerId: number): Promise<boolean> {
+  return (await modsRef().doc(`${playerId}`).get()).get("owner") === true;
+}
+
 export async function isOwner(author?: Author): Promise<boolean> {
-  return author !== undefined && !author.asPlayer && !author.bot &&
-    (await modsRef().doc(`${author.playerId}`).get()).get("owner") === true;
+  return author !== undefined && !author.asPlayer && !author.bot && await isOwnerId(author.playerId);
 }
 
 export async function requireOwner(author: Author) {
