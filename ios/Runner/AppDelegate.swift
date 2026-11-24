@@ -577,6 +577,23 @@ import workmanager_apple
     chatReplyRelay.deliver(args, completion: completionHandler)
   }
 
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler:
+      @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    guard notification.request.content.userInfo["gcm.message_id"] == nil else {
+      super.userNotificationCenter(
+        center, willPresent: notification, withCompletionHandler: completionHandler)
+      return
+    }
+    // iOS only honours the first answer
+    var options: UNNotificationPresentationOptions = []
+    super.userNotificationCenter(center, willPresent: notification) { options.formUnion($0) }
+    completionHandler(options)
+  }
+
   // MARK: - App Icon Changer
   private func setApplicationIconName(_ iconName: String?, result: @escaping FlutterResult) {
     guard UIApplication.shared.supportsAlternateIcons else {
