@@ -1,5 +1,6 @@
 import 'package:animations/animations.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:torn_pda/models/travel/travel_model.dart';
 import 'package:torn_pda/pages/travel/foreign_stock_page.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/utils/user_helper.dart';
@@ -38,17 +39,16 @@ class ForeignStockButton extends StatelessWidget {
         onClosed: (ReturnFlagPressed? returnFlag) async {
           if (returnFlag == null) return;
           if (returnFlag.flagPressed) {
-            const url = 'https://www.torn.com/travelagency.php';
             if (settingsProv!.currentBrowser == BrowserSetting.external) {
-              if (await canLaunchUrl(Uri.parse(url))) {
-                await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+              if (await canLaunchUrl(Uri.parse(travelPageUrl))) {
+                await launchUrl(Uri.parse(travelPageUrl), mode: LaunchMode.externalApplication);
               }
             } else {
               if (returnFlag.shortTap) {
-                launchBrowser(url: 'https://www.torn.com/travelagency.php', shortTap: true);
+                launchBrowser(url: travelPageUrl, shortTap: true);
                 updateCallback();
               } else {
-                launchBrowser(url: 'https://www.torn.com/travelagency.php', shortTap: false);
+                launchBrowser(url: travelPageUrl, shortTap: false);
                 updateCallback();
               }
             }

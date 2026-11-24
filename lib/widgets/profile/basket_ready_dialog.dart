@@ -3,11 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_pda/models/travel/basket_ready.dart';
 import 'package:torn_pda/models/travel/foreign_stock_in.dart';
+import 'package:torn_pda/models/travel/travel_model.dart';
 import 'package:torn_pda/providers/basket_ready_controller.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/widgets/travel/basket_rows.dart';
-
-const _travelAgencyUrl = 'https://www.torn.com/travelagency.php';
 
 class BasketReadyDialog extends StatelessWidget {
   final BasketReadyController controller;
@@ -18,7 +17,7 @@ class BasketReadyDialog extends StatelessWidget {
   Future<void> _goTo(BuildContext context, String countryCode, {required bool shortTap}) async {
     await controller.leaveFor(countryCode);
     if (context.mounted) Navigator.of(context).pop();
-    launchBrowser(url: _travelAgencyUrl, shortTap: shortTap);
+    launchBrowser(url: travelPageUrl, shortTap: shortTap);
   }
 
   @override

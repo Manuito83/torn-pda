@@ -327,6 +327,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
                           stocksModel: _stocksModel,
                           items: _allTornItems,
                           profile: _profile,
+                          onClose: () => setState(() => _basketOpen = false),
                         ),
                       ),
                     ),
@@ -412,6 +413,17 @@ class ForeignStockPageState extends State<ForeignStockPage> {
         ],
       ),
       actions: <Widget>[
+        if (_clocks.abroad)
+          Tooltip(
+            message: "Visit country",
+            triggerMode: TooltipTriggerMode.manual,
+            child: InkResponse(
+              radius: 24,
+              onTap: () => _goBack(true, true),
+              onLongPress: () => _goBack(true, false),
+              child: const SizedBox.square(dimension: 48, child: Icon(Icons.flight_land)),
+            ),
+          ),
         if (_settingsProvider!.worldFlightsEnabledRemoteConfig && !_files.sample)
           IconButton(
             icon: const Icon(MdiIcons.earth),

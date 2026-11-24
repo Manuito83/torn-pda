@@ -41,6 +41,7 @@ import 'package:torn_pda/models/profile/own_stats_model.dart';
 import 'package:torn_pda/models/drawer_section.dart';
 import 'package:torn_pda/models/territory_map/alert_subscriptions.dart';
 import 'package:torn_pda/models/territory_map/map_share.dart';
+import 'package:torn_pda/models/travel/travel_model.dart';
 import 'package:torn_pda/models/userscript_model.dart';
 import 'package:torn_pda/models/remote_announcement.dart';
 import 'package:torn_pda/pages/about.dart';
@@ -3127,13 +3128,21 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       }
 
       Navigator.of(context)
-          .push(
+          .push<ReturnFlagPressed>(
             MaterialPageRoute(
               settings: const RouteSettings(name: 'foreign_stocks'),
               builder: (BuildContext context) =>
                   ForeignStockPage(apiKey: UserHelper.apiKey, temporaryDestinationCountry: temporaryDestinationCountry),
             ),
           )
+          .then((returnFlag) async {
+            if (returnFlag == null || !returnFlag.flagPressed || !mounted) return;
+            await _webViewProvider.openBrowserPreference(
+              context: context,
+              url: travelPageUrl,
+              browserTapType: returnFlag.shortTap ? BrowserTapType.short : BrowserTapType.long,
+            );
+          })
           .whenComplete(() {
             _openingForeignStocksExternally = false;
           });

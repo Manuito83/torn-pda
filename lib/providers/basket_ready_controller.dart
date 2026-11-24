@@ -116,10 +116,6 @@ class BasketReadyController extends ChangeNotifier {
   // False if off, unreachable or old
   Future<bool> _readFile(DateTime now) async {
     if (_files.sample) return false;
-    if (!_settings.foreignStocksFileFirstRemoteConfig) {
-      _forgetFile();
-      return false;
-    }
     final files = await _stockFiles.read(
       viaWorker: _settings.foreignStocksWorkerReadRemoteConfig,
       workerFile: _settings.foreignStocksWorkerFileRemoteConfig,

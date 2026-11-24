@@ -21,6 +21,7 @@ class BasketContent extends StatefulWidget {
   final ForeignStockInModel stocksModel;
   final ItemsModel? items;
   final OwnProfileExtended? profile;
+  final VoidCallback onClose;
 
   const BasketContent({
     required this.basket,
@@ -29,6 +30,7 @@ class BasketContent extends StatefulWidget {
     required this.stocksModel,
     required this.items,
     required this.profile,
+    required this.onClose,
     super.key,
   });
 
@@ -144,6 +146,13 @@ class _BasketContentState extends State<BasketContent> {
         );
         if (view == null) return const SizedBox.shrink();
 
+        final buttonSize = ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll(Size(0, 36)),
+          fixedSize: const WidgetStatePropertyAll(Size.fromHeight(36)),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+        );
+
         return ListView(
           shrinkWrap: true,
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -216,30 +225,33 @@ class _BasketContentState extends State<BasketContent> {
             Row(
               children: [
                 if (flight != null)
-                  Expanded(
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: Colors.orange[800]),
-                      onPressed: _filling ? null : () => _fill(code, flight, settings.foreignStockSellingFee),
-                      icon: _filling
-                          ? const SizedBox.square(
-                              dimension: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : const Icon(Icons.auto_fix_high),
-                      label: const Text('Fill'),
-                    ),
-                  )
-                else
-                  const Spacer(),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: Colors.orange[800]).merge(buttonSize),
+                    onPressed: _filling ? null : () => _fill(code, flight, settings.foreignStockSellingFee),
+                    icon: _filling
+                        ? const SizedBox.square(
+                            dimension: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Icon(Icons.auto_fix_high, size: 18),
+                    label: const Text('Fill by profit'),
+                  ),
+                const Spacer(),
                 const SizedBox(width: 8),
-                TextButton(
-                  style: TextButton.styleFrom(foregroundColor: Colors.grey),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(foregroundColor: Colors.grey).merge(buttonSize),
                   onPressed: () {
                     widget.basket.clear(code);
                     final others = countries.keys.where((other) => other != code);
                     if (others.isNotEmpty) setState(() => _select(others.first));
                   },
                   child: const Text('Clear'),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(foregroundColor: Colors.grey).merge(buttonSize),
+                  onPressed: widget.onClose,
+                  child: const Text('Close'),
                 ),
               ],
             ),

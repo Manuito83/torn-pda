@@ -1,3 +1,5 @@
+const travelPageUrl = 'https://www.torn.com/page.php?sid=travel';
+
 class TravelModel {
   bool abroad;
   String? destination;

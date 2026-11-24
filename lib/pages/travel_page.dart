@@ -173,10 +173,9 @@ class TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
                 ),
                 onClosed: (ReturnFlagPressed? returnFlag) async {
                   if (returnFlag!.flagPressed) {
-                    const url = 'https://www.torn.com/travelagency.php';
                     await context.read<WebViewProvider>().openBrowserPreference(
                           context: context,
-                          url: url,
+                          url: travelPageUrl,
                           browserTapType: returnFlag.shortTap ? BrowserTapType.short : BrowserTapType.long,
                         );
                     _updateInformation();
@@ -548,14 +547,10 @@ class TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
   }
 
   Future<void> _onStocksPageClosed(ReturnFlagPressed? returnFlag) async {
-    if (_travelModel.abroad) return;
-
     if (returnFlag!.flagPressed) {
-      const url = 'https://www.torn.com/travelagency.php';
-
       await context.read<WebViewProvider>().openBrowserPreference(
             context: context,
-            url: url,
+            url: travelPageUrl,
             browserTapType: returnFlag.shortTap ? BrowserTapType.short : BrowserTapType.long,
           );
       _updateInformation();
