@@ -55,6 +55,7 @@ import java.util.Arrays;
 import io.flutter.plugin.common.MethodCall;
 import android.content.ContentResolver;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -304,6 +305,19 @@ public class MainActivity extends FlutterActivity {
                         case "confirmHcppLaunch":
                             if (hcppLaunch) {
                                 HcppLaunchPolicy.confirmLaunch(this);
+                            }
+                            result.success(null);
+                            break;
+
+                        case "setProcessStateSummary":
+                            String screen = call.argument("screen");
+                            ActivityManager manager = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && screen != null && manager != null) {
+                                try {
+                                    byte[] bytes = screen.getBytes(StandardCharsets.UTF_8);
+                                    manager.setProcessStateSummary(Arrays.copyOf(bytes, Math.min(bytes.length, 128)));
+                                } catch (Exception ignored) {
+                                }
                             }
                             result.success(null);
                             break;
@@ -601,6 +615,10 @@ public class MainActivity extends FlutterActivity {
             exit.put("description", info.getDescription());
             exit.put("pss", info.getPss());
             exit.put("rss", info.getRss());
+            byte[] summary = info.getProcessStateSummary();
+            if (summary != null) {
+                exit.put("screen", new String(summary, StandardCharsets.UTF_8));
+            }
             exits.add(exit);
             newest = Math.max(newest, info.getTimestamp());
         }

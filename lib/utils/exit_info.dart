@@ -29,6 +29,7 @@ class ExitInfo {
           name: signaled ? "app_killed_signaled" : "app_exit",
           parameters: {
             if (!signaled) "reason": kTrackedExitReasons[exit.reason]!,
+            if (!signaled) "screen": exitScreenParam(exit.screen),
             "importance": exitImportanceParam(exit.importance),
             "status": exitStatusParam(exit.status),
             "secs_since_rg": secsSinceRg(exit),

@@ -7,6 +7,7 @@ import 'dart:developer';
 import 'dart:io';
 
 // Flutter imports:
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart' show InAppWebViewController;
@@ -751,30 +752,33 @@ class SettingsProvider extends ChangeNotifier {
   var _modernWebviewRendering = -1;
   bool get modernWebviewRendering => hcppRequested(
     remoteEnabled: _hcppEnabledRemoteConfig,
-    remoteDefaultOn: _hcppDefaultOnRemoteConfig,
+    mode: _hcppModeRemoteConfig,
     userChoice: _modernWebviewRendering,
   );
   set modernWebviewRendering(bool value) {
     _modernWebviewRendering = value ? 1 : 0;
     Prefs().setModernWebviewRendering(_modernWebviewRendering);
     _sendHcppRequest(rearm: true);
+    _reportHcppUserProperty();
     analytics?.logEvent(name: "hcpp_toggled", parameters: {"enabled": value.toString()});
     notifyListeners();
   }
 
   var _hcppEnabledRemoteConfig = true;
   bool get hcppEnabledRemoteConfig => _hcppEnabledRemoteConfig;
-  var _hcppDefaultOnRemoteConfig = false;
+  var _hcppModeRemoteConfig = HcppMode.defaultOff;
+  bool get hcppForcedRemoteConfig => _hcppModeRemoteConfig.forced;
 
-  void setHcppRemoteConfig({required bool enabled, required bool defaultOn}) {
+  void setHcppRemoteConfig({required bool enabled, required HcppMode mode}) {
     _hcppEnabledRemoteConfig = enabled;
-    _hcppDefaultOnRemoteConfig = defaultOn;
+    _hcppModeRemoteConfig = mode;
     _sendHcppRequest();
     _reportHcppUserProperty();
     notifyListeners();
   }
 
   String? _lastHcppProperty;
+  String? _lastHcppSource;
 
   Future<void> _reportHcppUserProperty() async {
     if (!Platform.isAndroid) return;
@@ -784,9 +788,19 @@ class SettingsProvider extends ChangeNotifier {
         active: await HybridAndroidViewController.checkIfSupported(),
         tripped: await channel.invokeMethod<bool>("hcppTripped") ?? false,
         remoteEnabled: _hcppEnabledRemoteConfig,
-        remoteDefaultOn: _hcppDefaultOnRemoteConfig,
+        mode: _hcppModeRemoteConfig,
         userChoice: _modernWebviewRendering,
       );
+      final source = hcppSourceProperty(
+        remoteEnabled: _hcppEnabledRemoteConfig,
+        mode: _hcppModeRemoteConfig,
+        userChoice: _modernWebviewRendering,
+      );
+      if (source != _lastHcppSource) {
+        _lastHcppSource = source;
+        await analytics?.setUserProperty(name: "webview_hcpp_src", value: source);
+        await FirebaseCrashlytics.instance.setCustomKey("webview_hcpp_src", source);
+      }
       if (value == _lastHcppProperty) return;
       _lastHcppProperty = value;
       await analytics?.setUserProperty(name: "webview_hcpp", value: value);

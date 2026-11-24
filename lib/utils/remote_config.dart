@@ -5,6 +5,7 @@ import 'dart:math' show max;
 
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:get/get.dart';
+import 'package:torn_pda/models/webview/hcpp_decision.dart';
 import 'package:torn_pda/providers/api/api_v2_calls.dart';
 import 'package:torn_pda/providers/chain_status_controller.dart';
 import 'package:torn_pda/providers/ffscouter_cache_controller.dart';
@@ -60,7 +61,8 @@ const remoteConfigDefaults = <String, dynamic>{
   "browser_torn_page_refresh_allowed": true,
   "scripts_early_http_allowed": true,
   "hcpp_enabled": true,
-  "hcpp_default_on": false,
+  "hcpp_default_on": false, // Only if hcpp_mode is empty or unknown
+  "hcpp_mode": "default_off", // forced_off, forced_on, default_on, default_off
 
   // Chat and chain
   "native_chat_enabled": true,
@@ -106,7 +108,10 @@ const remoteConfigDefaults = <String, dynamic>{
 void applyHcppRemoteConfig(FirebaseRemoteConfig remoteConfig, SettingsProvider settings) {
   settings.setHcppRemoteConfig(
     enabled: remoteConfig.getBool("hcpp_enabled"),
-    defaultOn: remoteConfig.getBool("hcpp_default_on"),
+    mode: hcppModeFromRemote(
+      remoteConfig.getString("hcpp_mode"),
+      legacyDefaultOn: remoteConfig.getBool("hcpp_default_on"),
+    ),
   );
 }
 

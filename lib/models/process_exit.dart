@@ -29,6 +29,7 @@ class ProcessExit {
     this.description = "",
     this.pssKb = 0,
     this.rssKb = 0,
+    this.screen = "",
   });
 
   factory ProcessExit.fromMap(Map map) => ProcessExit(
@@ -39,6 +40,7 @@ class ProcessExit {
     description: (map["description"] as String?) ?? "",
     pssKb: (map["pss"] as num?)?.toInt() ?? 0,
     rssKb: (map["rss"] as num?)?.toInt() ?? 0,
+    screen: (map["screen"] as String?) ?? "",
   );
 
   final int reason;
@@ -48,6 +50,9 @@ class ProcessExit {
   final String description;
   final int pssKb;
   final int rssKb;
+
+  // Last screen the dead process reported
+  final String screen;
 }
 
 int secsSinceRendererGone(int lastRendererGoneMs, int exitMs) {
@@ -84,6 +89,12 @@ String exitImportanceParam(int importance) => _importanceNames.containsKey(impor
 
 String exitStatusParam(int status) => const {6, 9, 11, 15}.contains(status) ? "$status" : "other";
 
+/// Analytics caps parameter values at 100 chars
+String exitScreenParam(String screen) {
+  if (screen.isEmpty) return "unknown";
+  return screen.length > 100 ? screen.substring(0, 100) : screen;
+}
+
 String processExitSummary(ProcessExit exit, {required int secsSinceRg, required String webView}) {
   final name = kTrackedExitReasons[exit.reason] ?? "UNKNOWN";
   final importance = _importanceNames[exit.importance] ?? "other";
@@ -91,5 +102,5 @@ String processExitSummary(ProcessExit exit, {required int secsSinceRg, required 
   final description = exit.description.length > 200 ? exit.description.substring(0, 200) : exit.description;
   return "AppExit $name reason=${exit.reason} status=${exit.status} importance=$importance(${exit.importance}) "
       "time=$time secsSinceRg=$secsSinceRg pssMb=${exit.pssKb ~/ 1024} rssMb=${exit.rssKb ~/ 1024} "
-      "webview=$webView description=$description";
+      "webview=$webView screen=${exitScreenParam(exit.screen)} description=$description";
 }

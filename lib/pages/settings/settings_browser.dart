@@ -3159,6 +3159,7 @@ class SettingsBrowserPageState extends State<SettingsBrowserPage> {
   }
 
   Widget _maintenance() {
+    final hcppForced = _settingsProvider.hcppForcedRemoteConfig;
     List<SearchableRow> rows = [
       SearchableRow(
         label: "Cache enabled",
@@ -3508,16 +3509,21 @@ class SettingsBrowserPageState extends State<SettingsBrowserPage> {
                     const Flexible(child: Text("Modern webview rendering")),
                     Switch(
                       value: _settingsProvider.modernWebviewRendering,
-                      onChanged: (value) {
-                        setState(() {
-                          _settingsProvider.modernWebviewRendering = value;
-                        });
-                      },
-                      activeTrackColor: Colors.lightGreenAccent,
-                      activeThumbColor: Colors.green,
+                      onChanged: hcppForced
+                          ? null
+                          : (value) {
+                              setState(() {
+                                _settingsProvider.modernWebviewRendering = value;
+                              });
+                            },
+                      activeTrackColor: hcppForced ? Colors.grey[700] : Colors.lightGreenAccent,
+                      activeThumbColor: hcppForced ? Colors.grey[700] : Colors.green,
+                      inactiveThumbColor: hcppForced ? Colors.grey[800] : null,
                     ),
                   ],
                 ),
+                if (hcppForced)
+                  Text("Set by Torn PDA for now", style: TextStyle(color: Colors.grey[600], fontSize: 12)),
                 Padding(
                   padding: const EdgeInsets.only(top: 4.0),
                   child: Text(

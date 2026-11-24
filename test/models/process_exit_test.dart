@@ -80,6 +80,23 @@ void main() {
     });
   });
 
+  group("screen of the dead process", () {
+    test("goes from the native map into the AppExit text", () {
+      final exit = ProcessExit.fromMap({"reason": 5, "timestamp": 1000, "screen": "territory_map_3d"});
+      final text = processExitSummary(exit, secsSinceRg: -1, webView: "137");
+      expect(text, contains("screen=territory_map_3d "));
+    });
+
+    test("is unknown when Android gave no summary", () {
+      final text = processExitSummary(ProcessExit.fromMap({"reason": 3}), secsSinceRg: -1, webView: "137");
+      expect(text, contains("screen=unknown "));
+    });
+
+    test("is cut to the analytics value limit", () {
+      expect(exitScreenParam("a" * 128), hasLength(100));
+    });
+  });
+
   test("the analytics params keep their old allowed values", () {
     expect(exitImportanceParam(400), "400");
     expect(exitImportanceParam(150), "other");

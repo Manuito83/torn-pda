@@ -27,6 +27,7 @@ import 'package:torn_pda/providers/territory_video_controller.dart';
 import 'package:torn_pda/providers/territory_wars_controller.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
+import 'package:torn_pda/utils/crash_screen.dart';
 import 'package:torn_pda/utils/territory_map/map_video_encoder.dart';
 import 'package:torn_pda/utils/territory_map/territory_map_share.dart';
 import 'package:torn_pda/utils/territory_map/territory_map_video_share.dart';
@@ -121,6 +122,7 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
 
   WebViewProvider? _browser;
   bool _behindBrowser = false;
+  String? _reportedScreen;
 
   @override
   void initState() {
@@ -139,12 +141,15 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
       _browser = context.read<WebViewProvider>()..addListener(_onBrowser);
       _onBrowser();
     }
+    _controller.addListener(_reportScreen);
+    _reportScreen();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _browser?.removeListener(_onBrowser);
+    _controller.removeListener(_reportScreen);
     widget.lifeHidden?.removeListener(_onLifeHidden);
     _video.dispose();
     _timelapse.dispose();
@@ -195,12 +200,29 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
       _orientation.release();
       _video.cancel();
       if (_timelapse.open) setState(_timelapse.stop);
+      _reportedScreen = null;
     } else {
       _orientation.resume();
       _controller.open(this, myFactionId: UserHelper.factionId);
       wars.resume();
       _history.uncover(this);
+      // Runs after relog on browser close
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reportScreen();
+      });
     }
+  }
+
+  void _reportScreen() {
+    if (_behindBrowser) return;
+    final screen = widget.city != null
+        ? "city_map"
+        : _controller.threeD
+        ? "territory_map_3d"
+        : "territory_map_2d";
+    if (screen == _reportedScreen) return;
+    _reportedScreen = screen;
+    reportCrashScreen(screen);
   }
 
   Future<void> _openMap() async {
