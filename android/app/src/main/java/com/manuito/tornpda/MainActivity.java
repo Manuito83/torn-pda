@@ -588,7 +588,7 @@ public class MainActivity extends FlutterActivity {
         long threshold = Math.max(lastReported, installed);
         long newest = lastReported;
 
-        List<ApplicationExitInfo> infos = am.getHistoricalProcessExitReasons(packageName, 0, 5);
+        List<ApplicationExitInfo> infos = am.getHistoricalProcessExitReasons(packageName, 0, 10);
         for (ApplicationExitInfo info : infos) {
             if (!packageName.equals(info.getProcessName()) || info.getTimestamp() <= threshold) {
                 continue;
@@ -599,6 +599,8 @@ public class MainActivity extends FlutterActivity {
             exit.put("importance", info.getImportance());
             exit.put("timestamp", info.getTimestamp());
             exit.put("description", info.getDescription());
+            exit.put("pss", info.getPss());
+            exit.put("rss", info.getRss());
             exits.add(exit);
             newest = Math.max(newest, info.getTimestamp());
         }

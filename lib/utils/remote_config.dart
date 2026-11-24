@@ -60,7 +60,7 @@ const remoteConfigDefaults = <String, dynamic>{
   "browser_torn_page_refresh_allowed": true,
   "scripts_early_http_allowed": true,
   "hcpp_enabled": true,
-  "hcpp_default_on": true,
+  "hcpp_default_on": false,
 
   // Chat and chain
   "native_chat_enabled": true,

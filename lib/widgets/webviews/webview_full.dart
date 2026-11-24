@@ -6638,11 +6638,7 @@ class WebViewFullState extends State<WebViewFull>
       // Rebuilt webview took over
       if (_webViewProvider.getTabByUid(_tabUid)?.webViewKey != widget.key) return;
 
-      String webViewPackage = "unknown";
-      try {
-        final pkg = await InAppWebViewController.getCurrentWebViewPackage();
-        if (pkg != null) webViewPackage = "${pkg.packageName} ${pkg.versionName}";
-      } catch (_) {}
+      final webViewPackage = await currentWebViewPackage();
 
       // Re-check after the async gap
       if (!mounted || _webViewCreatedFired || webViewController != null) return;

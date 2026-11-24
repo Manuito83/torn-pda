@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/services.dart';
 import 'package:torn_pda/main.dart';
+import 'package:torn_pda/models/process_exit.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
+import 'package:torn_pda/utils/webview/webview_utils.dart';
 
 class ExitInfo {
   static const MethodChannel _platform = MethodChannel('tornpda.channel');
@@ -12,40 +14,37 @@ class ExitInfo {
   static Future<void> reportPreviousExits() async {
     if (!Platform.isAndroid) return;
     try {
-      final exits = await _platform.invokeListMethod<Map>('getProcessExitReasons');
-      if (exits == null || exits.isEmpty) return;
+      final raw = await _platform.invokeListMethod<Map>('getProcessExitReasons');
+      if (raw == null || raw.isEmpty) return;
 
       final int lastRendererGoneMs = await Prefs().getLastRendererGoneMs();
+      int secsSinceRg(ProcessExit exit) => secsSinceRendererGone(lastRendererGoneMs, exit.timestamp);
+
+      final exits = raw.map(ProcessExit.fromMap).where((exit) => shouldReportExit(exit, secsSinceRg(exit))).toList();
+      if (exits.isEmpty) return;
+
       for (final exit in exits) {
-        // ApplicationExitInfo.REASON_SIGNALED
-        if (exit['reason'] != 2) continue;
-
-        final int status = exit['status'] as int;
-        final int importance = exit['importance'] as int;
-        final int timestamp = exit['timestamp'] as int;
-        final int secsSinceRg = lastRendererGoneMs > 0 && lastRendererGoneMs <= timestamp
-            ? (timestamp - lastRendererGoneMs) ~/ 1000
-            : -1;
-
-        // Background kills might be noise unless a renderer death just happened
-        if (importance > 200 && (secsSinceRg < 0 || secsSinceRg > 60)) continue;
-
-        log("App killed by signal: status=$status importance=$importance secsSinceRg=$secsSinceRg");
-        FirebaseCrashlytics.instance.recordError(
-          "AppKilledSignaled reason=2 status=$status importance=$importance "
-          "timestamp=${DateTime.fromMillisecondsSinceEpoch(timestamp).toUtc().toIso8601String()} "
-          "secsSinceRg=$secsSinceRg description=${exit['description']}",
-          null,
-          reason: "Android process killed by signal in a previous session",
-          fatal: false,
-        );
+        final signaled = exit.reason == kExitSignaled;
         analytics?.logEvent(
-          name: "app_killed_signaled",
+          name: signaled ? "app_killed_signaled" : "app_exit",
           parameters: {
-            "importance": const {100, 125, 200, 230, 300, 400}.contains(importance) ? "$importance" : "other",
-            "status": const {6, 9, 11, 15}.contains(status) ? "$status" : "other",
-            "secs_since_rg": secsSinceRg,
+            if (!signaled) "reason": kTrackedExitReasons[exit.reason]!,
+            "importance": exitImportanceParam(exit.importance),
+            "status": exitStatusParam(exit.status),
+            "secs_since_rg": secsSinceRg(exit),
           },
+        );
+      }
+
+      final webView = await currentWebViewPackage();
+      for (final exit in latestPerReason(exits)) {
+        final message = processExitSummary(exit, secsSinceRg: secsSinceRg(exit), webView: webView);
+        log(message);
+        FirebaseCrashlytics.instance.recordError(
+          message,
+          null,
+          reason: "Android process exit in a previous session",
+          fatal: false,
         );
       }
     } catch (e) {
