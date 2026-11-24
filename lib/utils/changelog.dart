@@ -152,6 +152,7 @@ List<_MVersion> _modernChangelog() => [
           _MItem('Widget: fixed reported home screen widget issues'),
           _MItem('Browser: fixed full lock letting some sections through'),
           _MItem('Foreign stocks: fixed restock alerts that could not be turned off'),
+          _MItem('Browser: fixed new windows opening the wrong page', androidOnly: true),
         ],
       ),
     ],

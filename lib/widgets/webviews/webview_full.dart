@@ -243,6 +243,7 @@ class WebViewFullState extends State<WebViewFull>
   DateTime? _lastFullLockBackgroundTabOpen;
 
   URLRequest? _initialUrl;
+  int? _windowId;
   String? _pageTitle = "";
   String _currentUrl = '';
   String _lastReportedUrl = '';
@@ -424,7 +425,7 @@ class WebViewFullState extends State<WebViewFull>
   bool _initialLoadStarted = false;
   String? _urlBeforeInitialLoad;
   Timer? _initialLoadTimer;
-  bool get initialLoadPending => Platform.isAndroid && widget.windowId == null && !_initialLoadStarted;
+  bool get initialLoadPending => Platform.isAndroid && _windowId == null && !_initialLoadStarted;
 
   bool _markInitialLoadStarted() {
     if (_initialLoadStarted) return false;
@@ -553,6 +554,11 @@ class WebViewFullState extends State<WebViewFull>
 
     _startWebViewCreatedWatchdog();
 
+    // Reuse windowId only before first load
+    final String? savedUrl = _webViewProvider.getTabByUid(_tabUid)?.currentUrl;
+    _windowId = _isBlankUrl(savedUrl) ? widget.windowId : null;
+    final String? rebuiltWindowUrl = widget.windowId != null && _windowId == null ? savedUrl : null;
+
     // Check rotation! Webview will dispose itself
     // If we find a matching disposed tab, sharing the SAME KEY, it means that it was disposed (most probably due to rotation)
     // so we need to restore its state manually here (we'll also scroll in onLoadStop)
@@ -561,8 +567,7 @@ class WebViewFullState extends State<WebViewFull>
       if (disposedTab.key == widget.key) {
         _foundDisposedRotation = true;
         final String? disposedUrl = disposedTab.currentUrl;
-        final bool noDisposedUrl = disposedUrl == null || disposedUrl.isEmpty || disposedUrl == _blankUrl;
-        _initialUrl = URLRequest(url: WebUri(noDisposedUrl ? widget.customUrl! : disposedUrl));
+        _initialUrl = URLRequest(url: WebUri(_isBlankUrl(disposedUrl) ? widget.customUrl! : disposedUrl!));
         _disposedScrollX = disposedTab.scrollX ?? 0;
         _disposedScrollY = disposedTab.scrollY ?? 0;
         log(
@@ -579,7 +584,7 @@ class WebViewFullState extends State<WebViewFull>
 
     if (!_foundDisposedRotation) {
       // This is not a initialised tab after a rotation/disposed, so we use the standard URL
-      _initialUrl = URLRequest(url: WebUri(widget.customUrl!));
+      _initialUrl = URLRequest(url: WebUri(rebuiltWindowUrl ?? widget.customUrl!));
 
       // We keep the list of rotated tabs tidy (not strictly necessary)
       _webViewProvider.rotatedTabDetails.clear();
@@ -1438,7 +1443,7 @@ class WebViewFullState extends State<WebViewFull>
       key: _webViewAreaKey,
       children: [
         InAppWebView(
-          windowId: widget.windowId,
+          windowId: _windowId,
           initialUrlRequest: _initialUrl,
           // Android cold-start: register handlers + initial-URL document-start scripts before the
           // first load, so the native registration race can't drop them (null elsewhere)
@@ -1486,14 +1491,14 @@ class WebViewFullState extends State<WebViewFull>
             // On Android/iOS the handler bundle was already registered race-free via initialUserScripts
             // (before the first load), so mark it done and let _ensureHandlersInjected no-op here
             if ((Platform.isAndroid || Platform.isIOS) &&
-                widget.windowId == null &&
+                _windowId == null &&
                 (_initialUserScripts?.isNotEmpty ?? false)) {
               _handlersInjected = true;
               _registeredScriptGroups.addAll(_initialScriptGroups);
             }
 
             // Userscripts initial load
-            if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && widget.windowId == null)) {
+            if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && _windowId == null)) {
               await _ensureHandlersInjected();
 
               UnmodifiableListView<UserScript> scriptsToAdd = _userScriptsProvider.getCondSources(
@@ -1503,13 +1508,13 @@ class WebViewFullState extends State<WebViewFull>
               );
               await _addUserScriptsAvoidDuplicates(scriptsToAdd);
               unawaited(_cityPdaMap.syncEarlyHide());
-            } else if (Platform.isIOS && widget.windowId != null) {
+            } else if (Platform.isIOS && _windowId != null) {
               _terminalProvider.addInstruction(
                 widget.key,
                 "TORN PDA NOTE: iOS does not support user scripts injection in new windows (like this one), but only in "
                 "full webviews. If you are trying to run a script, close this tab and open a new one from scratch.",
               );
-            } else if (Platform.isWindows && widget.windowId != null) {
+            } else if (Platform.isWindows && _windowId != null) {
               _terminalProvider.addInstruction(
                 widget.key,
                 "TORN PDA NOTE: Windows does not support user scripts injection in new windows (like this one), but only in "
@@ -1645,7 +1650,7 @@ class WebViewFullState extends State<WebViewFull>
             final lockedTabCancels = lockedTabShouldCancelsNavigation(action.request.url);
             if (lockedTabCancels) return NavigationActionPolicy.CANCEL;
 
-            if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && widget.windowId == null)) {
+            if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && _windowId == null)) {
               // Userscripts load before webpage begins loading
               await _ensureHandlersInjected();
 
@@ -1696,6 +1701,7 @@ class WebViewFullState extends State<WebViewFull>
             // Check for content-type header to prevent loading of non-JS files.
             // Add anyway if there's no header, as it's probably a userscript.
             if (_interceptUserScriptUrl(incomingUrl)) {
+              _closeAdoptedWindowNeverLoaded();
               return NavigationActionPolicy.CANCEL;
             }
 
@@ -1720,31 +1726,18 @@ class WebViewFullState extends State<WebViewFull>
             if (!_settingsProvider.useTabsFullBrowser) {
               _loadUrl(url);
             } else {
-              // We will do our best to open the URL in a new full webview (instead of a window),
-              // to ensure that we can use the same features as in the main webview. Otherwise we face
-              // issues when removing userscripts, for example.
+              // Android guesses URL, so adopt window
+              final int? windowId = Platform.isAndroid || requestedUri == null ? request.windowId : null;
+              if (requestedUri == null) _recordBrowserFailure("window_without_url", "adopted");
 
-              // But there are certain cases where the URL comes as 'null' (like when trying to
-              // perform a Google Login with Android in Torn, or when a script tries to create a new window
-
-              // If that's the case, we'll allow to open a new window by passing the windowId
-              // to the _openNewTabFromWindowRequest method, instead of the usual 'null' if the URL is valid
-
-              dynamic windowId;
-              if (requestedUri == null) {
-                windowId = request.windowId;
-                _recordBrowserFailure("window_without_url", "adopted");
-              }
-
-              _openNewTabFromWindowRequest(url, windowId);
+              _openNewTabFromWindowRequest(windowId == null ? url : _blankUrl, windowId);
               return true;
             }
             return true;
           },
           onCloseWindow: (controller) async {
             await Future.delayed(const Duration(seconds: 2));
-            final int closedIndex = _webViewProvider.tabList.indexWhere((t) => t.id == _tabUid);
-            if (closedIndex > 0) _webViewProvider.removeTab(position: closedIndex);
+            _removeThisTab();
           },
           onLoadStart: (c, uri) async {
             _loadGen++;
@@ -1798,7 +1791,7 @@ class WebViewFullState extends State<WebViewFull>
             // is caught again in onLoadStop
             if (!_handlersInjected &&
                 uri != null &&
-                (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && widget.windowId == null))) {
+                (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && _windowId == null))) {
               try {
                 await _ensureHandlersInjected();
                 await _addUserScriptsAvoidDuplicates(
@@ -1982,7 +1975,7 @@ class WebViewFullState extends State<WebViewFull>
 
               // Userscripts remove those no longer necessary
               List<String> scriptsToRemove = const [];
-              if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && widget.windowId == null)) {
+              if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && _windowId == null)) {
                 scriptsToRemove = await _removeStaleUserScripts(uri.toString());
               }
 
@@ -2553,6 +2546,19 @@ class WebViewFullState extends State<WebViewFull>
     );
   }
 
+  void _closeAdoptedWindowNeverLoaded() {
+    if (_windowId == null) return;
+    if (!_isBlankUrl(_webViewProvider.getTabByUid(_tabUid)?.currentUrl)) return;
+    _removeThisTab();
+  }
+
+  void _removeThisTab() {
+    final int index = _webViewProvider.tabList.indexWhere((t) => t.id == _tabUid);
+    if (index > 0) _webViewProvider.removeTab(position: index);
+  }
+
+  bool _isBlankUrl(String? url) => url == null || url.isEmpty || url == _blankUrl;
+
   void _openNewTabFromWindowRequest(String url, int? windowId) {
     _webViewProvider.addTab(url: url, windowId: windowId, openerTabUid: _tabUid);
     _webViewProvider.activateTab(_webViewProvider.tabList.length - 1);
@@ -2794,7 +2800,7 @@ class WebViewFullState extends State<WebViewFull>
   }
 
   Future removeAllUserScripts() async {
-    if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && widget.windowId == null)) {
+    if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && _windowId == null)) {
       final result = _scriptLock.then((_) async {
         await webViewController?.removeAllUserScripts();
         _registeredScriptGroups.clear();
@@ -2919,7 +2925,7 @@ class WebViewFullState extends State<WebViewFull>
     bool Function()? isCurrent,
     Future<void> Function()? afterRecovery,
   }) async {
-    if (!(Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && widget.windowId == null))) return;
+    if (!(Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && _windowId == null))) return;
 
     final UnmodifiableListView<UserScript> startScripts = _userScriptsProvider.getCondSources(
       url: url,
@@ -2991,7 +2997,7 @@ class WebViewFullState extends State<WebViewFull>
   UnmodifiableListView<UserScript>? get _initialUserScripts {
     if (_initialUserScriptsComputed) return _initialUserScriptsCache;
     _initialUserScriptsComputed = true;
-    if (!((Platform.isAndroid || Platform.isIOS) && widget.windowId == null)) {
+    if (!((Platform.isAndroid || Platform.isIOS) && _windowId == null)) {
       return _initialUserScriptsCache = null;
     }
     final startScripts = _initialUrl?.url == null
@@ -6545,7 +6551,7 @@ class WebViewFullState extends State<WebViewFull>
       return;
     }
 
-    if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && widget.windowId == null)) {
+    if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && _windowId == null)) {
       // Loads userscripts that are not triggered in shouldOverrideUrlLoading
       // (e.g.: when reloading a page or navigating back/forward)
       await _removeStaleUserScripts(inputUrl);

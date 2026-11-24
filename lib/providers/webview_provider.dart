@@ -1639,8 +1639,6 @@ class WebViewProvider extends ChangeNotifier {
     if (_restoreDone?.isCompleted == false) _restoreDone!.complete();
   }
 
-  // TODO: old references to [windowId] can theoretically be removed since we are no longer using the windowId to open new tabs
-  // (as we now use the [_openNewTabFromWindowRequest] method in WebViewFull and avoid creating new windows)
   Future addTab({
     GlobalKey? tabKey,
     int? windowId,
