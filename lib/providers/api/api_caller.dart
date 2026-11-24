@@ -24,6 +24,10 @@ import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/utils/safe_text.dart';
 
 class ApiCallerController extends GetxController {
+  ApiCallerController({http.Client? httpClient}) : _httpClient = httpClient;
+
+  final http.Client? _httpClient;
+
   int maxCallsAllowed = 95;
 
   final _callQueue = Queue<ApiCallRequest>();
@@ -498,8 +502,9 @@ class ApiCallerController extends GetxController {
 
     final TornV2 client = TornV2.create(
       baseUrl: Uri.parse('https://api.torn.com:443/v2'),
+      httpClient: _httpClient,
       interceptors: [
-        chopper.HeadersInterceptor({"Authorization": "ApiKey $apiKey"}),
+        chopper.HeadersInterceptor({"Authorization": "ApiKey $apiKey", "X-Http-Status-Codes": "true"}),
       ],
     );
 
@@ -519,6 +524,11 @@ class ApiCallerController extends GetxController {
         final errorMessage = error['error'];
 
         return _handleError_v2(ApiError(errorId: errorCode, tornErrorDetails: errorMessage), statusCode, null, null);
+      }
+
+      // Chopper leaves the body null on non-2xx
+      if (!response.isSuccessful) {
+        return _handleError_v2(HttpException('HTTP $statusCode'), statusCode, rawBody, null);
       }
 
       return response.body;
