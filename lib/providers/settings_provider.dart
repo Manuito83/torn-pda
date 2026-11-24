@@ -21,6 +21,7 @@ import 'package:torn_pda/models/app_orientations.dart';
 // Project imports:
 import 'package:torn_pda/models/discreet_schedule.dart';
 import 'package:torn_pda/models/faction/friendly_faction_model.dart';
+import 'package:torn_pda/models/menu_header/celebrations.dart';
 import 'package:torn_pda/models/oc/ts_members_model.dart';
 import 'package:torn_pda/models/travel/stock_sources.dart';
 import 'package:torn_pda/models/webview/hcpp_decision.dart';
@@ -1637,6 +1638,29 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  var _animatedMenuHeader = true;
+  bool get animatedMenuHeader => _animatedMenuHeader;
+  set animatedMenuHeader(bool value) {
+    _animatedMenuHeader = value;
+    Prefs().setAnimatedMenuHeader(value);
+    notifyListeners();
+  }
+
+  var _menuHeaderTheme = menuHeaderAuto;
+  String get menuHeaderTheme => _menuHeaderTheme;
+  set menuHeaderTheme(String value) {
+    _menuHeaderTheme = value;
+    Prefs().setMenuHeaderTheme(value);
+    notifyListeners();
+  }
+
+  var _menuHeaderAnimationRemoteConfig = true;
+  bool get menuHeaderAnimationRemoteConfig => _menuHeaderAnimationRemoteConfig;
+  set menuHeaderAnimationRemoteConfig(bool enabled) {
+    _menuHeaderAnimationRemoteConfig = enabled;
+    notifyListeners();
+  }
+
   var _dynamicAppIcons = true;
   bool get dynamicAppIcons => _dynamicAppIcons;
   set dynamicAppIcons(bool value) {
@@ -2284,6 +2308,8 @@ class SettingsProvider extends ChangeNotifier {
     _syncTornWebTheme = await Prefs().getSyncTornWebTheme();
     _syncDeviceTheme = await Prefs().getSyncDeviceTheme();
     _darkThemeToSync = await Prefs().getDarkThemeToSync();
+    _animatedMenuHeader = await Prefs().getAnimatedMenuHeader();
+    _menuHeaderTheme = await Prefs().getMenuHeaderTheme();
 
     _dynamicAppIcons = await Prefs().getDynamicAppIcons();
     _dynamicAppIconsManual = await Prefs().getDynamicAppIconsManual();

@@ -60,6 +60,8 @@ import 'package:torn_pda/utils/alarm_kit_service_ios.dart';
 import 'package:torn_pda/utils/time_formatter.dart';
 import 'package:torn_pda/models/chaining/war_settings.dart';
 import 'package:torn_pda/models/drawer_section.dart';
+import 'package:torn_pda/models/menu_header/celebrations.dart';
+import 'package:torn_pda/widgets/menu_header/sky.dart';
 import 'package:torn_pda/providers/war_controller.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/widgets/alerts/discreet_info.dart';
@@ -2745,6 +2747,72 @@ class SettingsPageState extends State<SettingsPage> {
           ),
         ),
       ),
+      if (_settingsProvider.menuHeaderAnimationRemoteConfig) ...[
+        SearchableRow(
+          label: "Animated menu header",
+          searchText: _searchText,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 20, right: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Flexible(child: Text("Animated menu header")),
+                    Switch(
+                      value: _settingsProvider.animatedMenuHeader,
+                      onChanged: (enabled) {
+                        setState(() {
+                          _settingsProvider.animatedMenuHeader = enabled;
+                        });
+                      },
+                      activeTrackColor: Colors.lightGreenAccent,
+                      activeThumbColor: Colors.green,
+                    ),
+                  ],
+                ),
+                Text(
+                  "Shows a moving Torn City skyline behind the logo in the side menu. It stays still if your device "
+                  "asks for reduced motion",
+                  style: TextStyle(
+                    color: Colors.grey[600],
+                    fontSize: 12,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        SearchableRow(
+          label: "Header theme",
+          searchText: _searchText,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 30, right: 20, top: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text("Header theme"),
+                _menuHeaderThemeDropdown(),
+                Text(
+                  switch (_menuHeaderTheme) {
+                    menuHeaderAuto =>
+                      "Shows the event of the day following Torn's calendar, or the city when there is none",
+                    menuHeaderCity => "Always shows the city as usual, with no event decorations",
+                    final fixed => "Always shows ${TornCelebration.values.byName(fixed).title}, whatever the date",
+                  },
+                  style: TextStyle(
+                    color: Colors.grey[600],
+                    fontSize: 12,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     ];
 
     return buildSectionWithRows(
@@ -4568,6 +4636,38 @@ class SettingsPageState extends State<SettingsPage> {
           _settingsProvider.darkThemeToSyncFromWeb = value;
         });
       },
+    );
+  }
+
+  // A saved theme without a sky counts as city
+  String get _menuHeaderTheme {
+    final saved = _settingsProvider.menuHeaderTheme;
+    final drawn = skyThemes.keys.any((celebration) => celebration.name == saved);
+    return saved == menuHeaderAuto || drawn ? saved : menuHeaderCity;
+  }
+
+  DropdownButton _menuHeaderThemeDropdown() {
+    const style = TextStyle(fontSize: 14);
+    return DropdownButton<String>(
+      isExpanded: true,
+      value: _menuHeaderTheme,
+      items: [
+        const DropdownMenuItem(value: menuHeaderAuto, child: Text("Automatic (Torn's calendar)", style: style)),
+        const DropdownMenuItem(value: menuHeaderCity, child: Text("City only", style: style)),
+        for (final celebration in skyThemes.keys)
+          DropdownMenuItem(
+            value: celebration.name,
+            child: Text("Always: ${celebration.title}", style: style),
+          ),
+      ],
+      onChanged: !_settingsProvider.animatedMenuHeader
+          ? null
+          : (value) {
+              if (value == null) return;
+              setState(() {
+                _settingsProvider.menuHeaderTheme = value;
+              });
+            },
     );
   }
 

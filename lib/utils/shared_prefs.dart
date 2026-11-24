@@ -10,6 +10,7 @@ import 'package:torn_pda/main.dart';
 import 'package:torn_pda/models/chaining/target_sort.dart';
 import 'package:torn_pda/models/chaining/war_settings.dart';
 import 'package:torn_pda/models/discreet_schedule.dart';
+import 'package:torn_pda/models/menu_header/celebrations.dart';
 import 'package:torn_pda/models/trades/trade_price_provider.dart';
 import 'package:torn_pda/models/travel/basket.dart';
 import 'package:torn_pda/utils/background_prefs.dart';
@@ -124,6 +125,8 @@ class Prefs with ChatPrefsStorage {
   final String _kSyncTornWebTheme = "tornLite_syncTheme";
   final String _kSyncDeviceTheme = "tornLite_syncDeviceTheme";
   final String _kDarkThemeToSync = "tornLite_themeToSync";
+  final String _kAnimatedMenuHeader = "pda_animatedMenuHeader";
+  final String _kMenuHeaderTheme = "pda_menuHeaderTheme";
   final String _kDynamicAppIcons = "pda_dynamicAppIcons";
   final String _kDynamicAppIconsManual = "pda_dynamicAppIconsManual";
   final String _kVibrationPattern = "pda_vibrationPattern";
@@ -1298,6 +1301,25 @@ class Prefs with ChatPrefsStorage {
 
   Future setDarkThemeToSync(String value) async {
     return await PrefsDatabase.setString(_kDarkThemeToSync, value);
+  }
+
+  /// ----------------------------
+  /// Methods for the animated menu header
+  /// ----------------------------
+  Future<bool> getAnimatedMenuHeader() async {
+    return await PrefsDatabase.getBool(_kAnimatedMenuHeader, true);
+  }
+
+  Future setAnimatedMenuHeader(bool value) async {
+    return await PrefsDatabase.setBool(_kAnimatedMenuHeader, value);
+  }
+
+  Future<String> getMenuHeaderTheme() async {
+    return await PrefsDatabase.getString(_kMenuHeaderTheme, menuHeaderAuto);
+  }
+
+  Future setMenuHeaderTheme(String value) async {
+    return await PrefsDatabase.setString(_kMenuHeaderTheme, value);
   }
 
   /// ----------------------------

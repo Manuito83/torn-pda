@@ -82,6 +82,7 @@ const remoteConfigDefaults = <String, dynamic>{
   "pda_announcement": "",
   "pda_update_details": "", // New version dialog
   "dynamic_appIcon_enabled": false,
+  "menu_header_animation_enabled": true,
 
   // Third parties
   "ffscouter_enabled": true,
@@ -194,6 +195,7 @@ void applyRemoteConfig(
   // Announcements and updates
   settings.pdaUpdateDetailsRC = remoteConfig.getString("pda_update_details");
   settings.dynamicAppIconEnabledRemoteConfig = remoteConfig.getBool("dynamic_appIcon_enabled");
+  settings.menuHeaderAnimationRemoteConfig = remoteConfig.getBool("menu_header_animation_enabled");
 
   // Third parties
   settings.ffScouterEnabledStatusRemoteConfig = remoteConfig.getBool("ffscouter_enabled");

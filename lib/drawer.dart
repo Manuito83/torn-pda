@@ -39,6 +39,7 @@ import 'package:torn_pda/models/profile/own_profile_basic.dart';
 import 'package:torn_pda/models/profile/own_profile_model.dart';
 import 'package:torn_pda/models/profile/own_stats_model.dart';
 import 'package:torn_pda/models/drawer_section.dart';
+import 'package:torn_pda/models/menu_header/celebrations.dart';
 import 'package:torn_pda/models/territory_map/alert_subscriptions.dart';
 import 'package:torn_pda/models/territory_map/map_share.dart';
 import 'package:torn_pda/models/travel/travel_model.dart';
@@ -117,6 +118,8 @@ import 'package:torn_pda/widgets/drawer/stats_announcement_dialog.dart';
 import 'package:torn_pda/widgets/drawer/pda_update_dialog.dart';
 import 'package:torn_pda/widgets/drawer/remote_announcement_dialog.dart';
 import 'package:torn_pda/widgets/drawer/wiki_menu.dart';
+import 'package:torn_pda/widgets/menu_header/sky.dart';
+import 'package:torn_pda/widgets/menu_header/sky_painter.dart';
 import 'package:torn_pda/widgets/segmented_toggle.dart';
 import 'package:torn_pda/widgets/tct_clock.dart';
 import 'package:torn_pda/widgets/chaining/chain_attack.dart';
@@ -2173,10 +2176,17 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
   }
 
   Widget _getDrawerHeader() {
-    final showMemory = context.watch<SettingsProvider>().showMemoryInDrawer;
+    final settings = context.watch<SettingsProvider>();
+    final showMemory = settings.showMemoryInDrawer;
     final isPortrait = MediaQuery.of(context).orientation == Orientation.portrait;
     final baseHeight = isPortrait ? 280.0 : 250.0;
-    return SizedBox(
+    final animated = settings.animatedMenuHeader && settings.menuHeaderAnimationRemoteConfig;
+    final celebration = animated
+        ? menuHeaderCelebration(settings.menuHeaderTheme, DateTime.now(), skyThemes.keys)
+        : null;
+    final canvas = _themeProvider!.canvas;
+    final halo = animated ? [for (final blur in [4.0, 10.0, 18.0]) Shadow(color: canvas, blurRadius: blur)] : null;
+    final header = SizedBox(
       height: baseHeight + (showMemory ? 80.0 : 0.0),
       child: DrawerHeader(
         child: Column(
@@ -2244,10 +2254,15 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
             showMemory
                 ? const Padding(padding: EdgeInsets.all(8.0), child: MemoryBarWidgetDrawer())
                 : const SizedBox.shrink(),
-            const Flexible(child: ChatLogoBubble()),
-            const Padding(
-              padding: EdgeInsets.only(top: 8.0),
-              child: Text('TORN PDA', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: celebration == null ? double.infinity : 120),
+                child: const ChatLogoBubble(),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 8.0),
+              child: Text('TORN PDA', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, shadows: halo)),
             ),
             Padding(
               padding: const EdgeInsets.only(top: 20),
@@ -2326,22 +2341,25 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
                       ),
                     ],
                   ),
-                  TctClock(
-                    color: _themeProvider!.mainText,
-                    onTap: () {
-                      _webViewProvider.openBrowserPreference(
-                        context: context,
-                        url: "https://www.torn.com/calendar.php",
-                        browserTapType: BrowserTapType.short,
-                      );
-                    },
-                    onLongPress: () {
-                      _webViewProvider.openBrowserPreference(
-                        context: context,
-                        url: "https://www.torn.com/calendar.php",
-                        browserTapType: BrowserTapType.long,
-                      );
-                    },
+                  DefaultTextStyle.merge(
+                    style: TextStyle(shadows: halo),
+                    child: TctClock(
+                      color: _themeProvider!.mainText,
+                      onTap: () {
+                        _webViewProvider.openBrowserPreference(
+                          context: context,
+                          url: "https://www.torn.com/calendar.php",
+                          browserTapType: BrowserTapType.short,
+                        );
+                      },
+                      onLongPress: () {
+                        _webViewProvider.openBrowserPreference(
+                          context: context,
+                          url: "https://www.torn.com/calendar.php",
+                          browserTapType: BrowserTapType.long,
+                        );
+                      },
+                    ),
                   ),
                 ],
               ),
@@ -2349,6 +2367,27 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
           ],
         ),
       ),
+    );
+    if (!animated) return header;
+    return Stack(
+      children: [
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 8,
+          child: TickerMode(
+            enabled: !_webViewProvider.browserShowInForeground || _webViewProvider.webViewSplitActive,
+            child: MenuHeaderSky(
+              theme: skyThemes[celebration] ?? citySky,
+              dark: _themeProvider!.currentTheme != AppTheme.light,
+              extraDark: _themeProvider!.currentTheme == AppTheme.extraDark,
+              background: canvas,
+            ),
+          ),
+        ),
+        header,
+      ],
     );
   }
 

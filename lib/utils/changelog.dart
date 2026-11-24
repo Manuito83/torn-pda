@@ -132,6 +132,7 @@ List<_MVersion> _modernChangelog() => [
           ),
           _MItem('Widgets: added cooldowns, statuses, travel, chain, events, messages, logs, stocks and foreign restocks'),
           _MItem('Foreign stocks: added shopping basket, highlighted in foreign shops'),
+          _MItem('Menu: added animated header'),
           _MItem('Browser: added option to hide the hospital timer in attacks'),
           _MItem("Chat: seller's bazaar status on offers"),
           _MItem('Chat: online status in chat list'),
