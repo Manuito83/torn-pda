@@ -28,6 +28,12 @@ class PdaChatPlatformHost extends ChatPlatformHost {
   const PdaChatPlatformHost();
 
   @override
+  String get appName => 'Torn PDA';
+
+  @override
+  String get appIconAsset => 'images/icons/pda_icon.png';
+
+  @override
   GlobalKey<NavigatorState> get navigatorKey => app.navigatorKey;
 
   @override
