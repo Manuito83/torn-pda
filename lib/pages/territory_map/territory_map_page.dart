@@ -9,12 +9,15 @@ import 'package:provider/provider.dart';
 import 'package:torn_pda/models/territory_map/city_page_data.dart';
 import 'package:torn_pda/main.dart';
 import 'package:torn_pda/models/territory_map/alert_subscriptions.dart';
+import 'package:torn_pda/models/territory_map/city_heights.dart';
 import 'package:torn_pda/models/territory_map/map_usage.dart';
 import 'package:torn_pda/models/territory_map/map_video.dart';
 import 'package:torn_pda/models/territory_map/map_views.dart';
 import 'package:torn_pda/models/territory_map/war_fronts.dart';
 import 'package:torn_pda/providers/city_item_prices.dart';
 import 'package:torn_pda/providers/faction_flights_controller.dart';
+import 'package:torn_pda/providers/flight_host_controller.dart';
+import 'package:torn_pda/providers/flight_progress_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/territory_alerts_controller.dart';
 import 'package:torn_pda/providers/territory_history_controller.dart';
@@ -114,10 +117,13 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
   bool _frontsAsked = false;
   bool _yearsAsked = false;
   bool _picking = false;
+  bool _aircraftSheet = false;
   _MapList? _list;
   late final _timelapse = TerritoryTimelapseController(_controller, _history, inCity: widget.city != null);
   final _video = TerritoryVideoController(StoryMapVideoEncoder());
   late final TerritoryMapOrientation _orientation;
+  late final FlightProgressController _progress;
+  FlightHostController? _flight;
   late final _flights = FactionFlightsController(last: _controller.lastFlights);
 
   WebViewProvider? _browser;
@@ -133,6 +139,9 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
     _alerts = context.read<TerritoryAlertsController>()..addListener(_applyAlertTap);
     _share = context.read<TerritoryShareController>()..addListener(_applySharedView);
     widget.lifeHidden?.addListener(_onLifeHidden);
+    _progress = context.read<FlightProgressController>()..addListener(_onProgress);
+    unawaited(_progress.mapOpened());
+    _syncFlight();
     _openMap();
     _history = context.read<TerritoryHistoryController>()..open(this, moveLastLook: widget.city == null);
     final city = widget.city;
@@ -154,6 +163,10 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
     _video.dispose();
     _timelapse.dispose();
     _flights.dispose();
+    _progress
+      ..removeListener(_onProgress)
+      ..mapClosed();
+    _dropFlight();
     _orientation.release();
     _controller.close(this);
     _controller.closeCity(this);
@@ -269,7 +282,9 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
       night: _controller.lifeNight,
       gunfire: _controller.lifeGunfire,
       police: _controller.lifePolice,
-      threeD: _controller.threeD && widget.city == null ? _controller.cityHeight : null,
+      threeD: _controller.threeD && widget.city == null
+          ? shownCityHeight(_controller.cityHeight, cityAvailable: _progress.shown)
+          : null,
       quality: _controller.surroundings == null ? null : _controller.surroundingsQuality,
     ));
   }
@@ -368,6 +383,41 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
     setState(() => _list = list);
   }
 
+  void _onProgress() {
+    if (mounted && _syncFlight()) setState(() {});
+  }
+
+  bool _syncFlight() {
+    if (_progress.shown == (_flight != null)) return false;
+    if (!_progress.shown) {
+      _dropFlight();
+      return true;
+    }
+    final webview = context.read<WebViewProvider>();
+    _flight = FlightHostController(
+      _orientation,
+      progress: _progress,
+      saveBars: () {
+        final mode = webview.currentUiMode, root = Navigator.of(context, rootNavigator: true).context;
+        return () => webview.setCurrentUiMode(mode, root);
+      },
+    )..addListener(_onFlight);
+    return true;
+  }
+
+  void _dropFlight() {
+    final flight = _flight;
+    if (flight == null) return;
+    _flight = null;
+    _aircraftSheet = false;
+    flight.dispose();
+  }
+
+  void _onFlight() {
+    final open = _flight?.anySheetOpen ?? false;
+    if (mounted && open != _aircraftSheet) setState(() => _aircraftSheet = open);
+  }
+
   void _stopSearch() {
     FocusScope.of(context).unfocus();
     setState(() {
@@ -416,7 +466,7 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
               child: RepaintBoundary(
                 key: _mapKey,
                 child: threeD
-                    ? TerritoryMap3dView(showLife: _showLife)
+                    ? TerritoryMap3dView(showLife: _showLife, flight: _flight)
                     : TerritoryMapView(
                         extraLayers: [
                           if (showLocks && !past) _locksLayer,
@@ -426,6 +476,7 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
                         ],
                         onLayerTap: _onCityTap,
                         showLife: _showLife,
+                        flight: _flight,
                       ),
               ),
             ),
@@ -479,6 +530,7 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
                   ),
                   _MapList.alerts => TerritoryAlertsSheet(onClose: () => _showList(null)),
                   _MapList.flights => FlightsSheet(flights: _flights, onClose: () => _showList(null)),
+                  null when _aircraftSheet => const SizedBox.shrink(),
                   null => Stack(
                     fit: StackFit.expand,
                     children: [

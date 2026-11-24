@@ -129,6 +129,20 @@ void main() {
     expect(frame.colors.sublist(frame.vertices - 6, frame.vertices), everyElement(top));
   });
 
+  test('other bodies cut in by depth', () {
+    final mesh = _twoBlocks();
+    final heights = Float32List(2)..fillRange(0, 2, 100);
+    final p = CityProjection((yaw: 0.0, pitch: 1.0, zoom: 1.0, x: 50.0, y: 200.0), _screen);
+    final order = CityOrder(2);
+    final frame = CityFrame(mesh.full);
+    sortVisible(mesh, p, heights, order);
+    final bodies = [depthKey(p, 50, -300), depthKey(p, 50, 150), depthKey(p, 50, 260)];
+    fillCityFrame(frame, mesh, p, heights, order, Int32List(2), 0xFF000000, bodies: bodies);
+
+    expect(depthKey(p, 50, 50), closeTo(order.key[mesh.indexOf['FAR']!], 1));
+    expect(frame.splits, [0, frame.vertices ~/ 2, frame.vertices]);
+  });
+
   test('outline skips the city border and other territories', () {
     final mesh = _twoBlocks();
     final level = mesh.full;

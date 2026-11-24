@@ -49,6 +49,30 @@ bool _placeFlat(
 bool _onScreen(CityProjection p, Size size, double margin) =>
     p.sx > -margin && p.sy > -margin && p.sx < size.width + margin && p.sy < size.height + margin;
 
+void _paintPlanes(
+  Canvas canvas,
+  CityProjection p,
+  Size size,
+  CityLifeController life,
+  CityLifeShapes shapes,
+  bool lightTheme, {
+  required bool taxiing,
+}) {
+  final lit = life.night.level.value.dark > 0.25;
+  for (final plane in life.planes) {
+    if ((plane.route != null) != taxiing || plane.alpha <= 0) continue;
+    if (!p.place(plane.x, plane.y, plane.z) || !_onScreen(p, size, _screenMargin)) continue;
+    final k = p.k;
+    final length = planeLength(plane, k);
+    final matrix = shapes.matrix;
+    if (!_placeFlat(canvas, p, matrix, plane.x, plane.y, plane.z, plane.heading, length, length * plane.wing)) {
+      continue;
+    }
+    paintPlane(canvas, plane, shapes, pixels: length * k, lit: lit, lightTheme: lightTheme, clock: life.clock);
+    canvas.restore();
+  }
+}
+
 class CityLife3dGroundPainter extends CustomPainter {
   CityLife3dGroundPainter({required this.life, required this.scene, required this.shapes, required this.lightTheme})
     : super(repaint: Listenable.merge([life, scene, life.night.level]));
@@ -68,6 +92,7 @@ class CityLife3dGroundPainter extends CustomPainter {
     if (life.planesOn) _paintShadows(canvas, p, size, dark);
     if (life.trafficOn && p.camera.zoom >= carsFromScale) _paintCars(canvas, p, size, dark);
     if (life.police.isNotEmpty) _paintPolice(canvas, p, size, dark);
+    if (life.planesOn) _paintPlanes(canvas, p, size, life, shapes, lightTheme, taxiing: true);
   }
 
   void _paintCars(Canvas canvas, CityProjection p, Size size, double dark) {
@@ -195,18 +220,7 @@ class CityLife3dSkyPainter extends CustomPainter {
       paintPlushie(canvas, shapes, max(3, 4.5 * p.k) * (1 + plushie.z / 900));
       canvas.restore();
     }
-    final lit = dark > 0.25;
-    for (final plane in life.planes) {
-      if (plane.alpha <= 0 || !p.place(plane.x, plane.y, plane.z) || !_onScreen(p, size, _screenMargin)) continue;
-      final k = p.k;
-      final length = planeLength(plane, k);
-      final matrix = shapes.matrix;
-      if (!_placeFlat(canvas, p, matrix, plane.x, plane.y, plane.z, plane.heading, length, length * plane.wing)) {
-        continue;
-      }
-      paintPlane(canvas, plane, shapes, pixels: length * k, lit: lit, lightTheme: lightTheme, clock: life.clock);
-      canvas.restore();
-    }
+    _paintPlanes(canvas, p, size, life, shapes, lightTheme, taxiing: false);
   }
 
   double _roof(String? territory) {

@@ -1,0 +1,83 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:torn_flight/torn_flight.dart';
+import 'package:torn_pda/providers/flight_host_controller.dart';
+import 'package:torn_pda/providers/flight_progress_controller.dart';
+import 'package:torn_pda/providers/flight_scene_loader.dart';
+import 'package:torn_pda/providers/settings_provider.dart';
+import 'package:torn_pda/providers/territory_map_orientation.dart';
+import 'package:torn_pda/providers/territory_map_usage.dart';
+import 'package:torn_pda/widgets/territory_map/closes_with_flight.dart';
+
+void main() {
+  late int restored;
+  late TerritoryMapOrientation orientation;
+  late FlightHostController host;
+
+  setUp(() {
+    restored = 0;
+    orientation = TerritoryMapOrientation(SettingsProvider());
+    final progress = FlightProgressController(
+      readOff: () => false,
+      readLevel: () => 0,
+      fetchListed: () async => null,
+      usage: TerritoryMapUsage.withSender((_, _) async {}),
+    );
+    addTearDown(progress.dispose);
+    host = FlightHostController(
+      orientation,
+      progress: progress,
+      saveBars: () =>
+          () => restored++,
+    );
+  });
+
+  testWidgets('a ride cut by dispose puts the phone back once', (tester) async {
+    host.startRide();
+    expect(orientation.landscape, isTrue);
+    host.dispose();
+    tester.binding.scheduleFrame();
+    await tester.pump();
+    expect(restored, 1);
+    expect(orientation.landscape, isFalse);
+
+    host.endRide();
+    host.startRide();
+    host.land(hangarSpot);
+    expect(restored, 1);
+    expect(orientation.landscape, isFalse);
+    expect(host.riding, isFalse);
+  });
+
+  testWidgets('dispose closes the open dialogs of the game', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => ClosesWithFlight(host: host, child: const Text('Logbook')),
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Logbook'), findsOneWidget);
+
+    host.dispose();
+    tester.binding.scheduleFrame();
+    await tester.pumpAndSettle();
+    expect(find.text('Logbook'), findsNothing);
+    expect(find.text('Open'), findsOneWidget);
+  });
+
+  testWidgets('a disposed host loads nothing and starts no timers', (tester) async {
+    host.dispose();
+    host.loader.dropLater();
+    await host.loader.prepare(null, Rect.zero, const Color(0xFF000000), const FactionView(), null);
+    expect(host.loader.prep, FlightPrep.idle);
+  });
+}

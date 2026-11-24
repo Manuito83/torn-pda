@@ -67,6 +67,7 @@ class CityLifeController extends ChangeNotifier {
   final customs = <ServiceCar>[];
   final police = <ServiceCar>[];
   final planes = <Plane>[];
+  TaxiRoutes _taxiways = noTaxiRoutes;
   final plushies = <Plushie>[];
   final shots = <Shot>[];
   late final _territories = file.territories.values.toList();
@@ -83,6 +84,7 @@ class CityLifeController extends ChangeNotifier {
   final _jokes = <PlaneJoke>[];
 
   bool _shown = false;
+  bool _paused = false;
   double _scale = 1;
   Rect _area = Rect.largest;
   bool _seenLastTick = true;
@@ -91,9 +93,26 @@ class CityLifeController extends ChangeNotifier {
 
   bool get awake => night.awake;
 
+  set taxiways(TaxiRoutes ways) {
+    if (ways == _taxiways) return;
+    _taxiways = ways;
+    final before = planes.length;
+    planes.removeWhere((p) => p.route != null);
+    if (planes.length != before) notifyListeners();
+  }
+
   bool get _carsShown => trafficOn && _scale >= carsFromScale;
 
-  bool get _moving => planesOn || _carsShown || gunfireOn || policeOn || sky != null;
+  bool get _moving => !_paused && (planesOn || _carsShown || gunfireOn || policeOn || sky != null);
+
+  bool get ticking => _timer != null;
+
+  // Night keeps its own clock
+  void pause(bool paused) {
+    if (paused == _paused) return;
+    _paused = paused;
+    _sync();
+  }
 
   void follow(TerritoryMapController map) {
     final planes = map.lifePlanes, traffic = map.lifeTraffic, gunfire = map.lifeGunfire, police = map.lifePolice;
@@ -175,7 +194,7 @@ class CityLifeController extends ChangeNotifier {
   // Null without a plane there
   String? tapPlane(Plane? plane) {
     wake();
-    if (!planesOn || plane == null) return null;
+    if (!planesOn || plane == null || plane.route != null) return null;
     final result = playJoke(plane, takeJoke(_jokes, plane.phase, _random), airport, clock);
     if (result.plushie case final plushie?) plushies.add(plushie);
     notifyListeners();
@@ -236,11 +255,18 @@ class CityLifeController extends ChangeNotifier {
   void _stepPlanes(double dt) {
     if (clock > _nextPlane) {
       _nextPlane = clock + nextPlaneIn(density, _random);
-      if (planes.length < planesAtOnce(density)) {
-        planes.add((_planeTurn++).isOdd ? departure(airport, _random) : arrival(airport, _random));
+      if (planes.where((p) => p.route == null).length < planesAtOnce(density)) {
+        final next = (_planeTurn++).isOdd
+            ? nextDeparture(airport, _random, _taxiways.outbound, planes)
+            : arrival(airport, _random);
+        if (next != null) planes.add(next);
       }
     }
     for (final plane in planes) {
+      if (plane.phase == PlanePhase.taxi && plane.alpha == 1) {
+        plane.route ??= taxiRouteAhead(plane, _taxiways.inbound, planes, _random);
+      }
+      plane.held = taxiHeld(plane, planes);
       stepPlane(plane, dt, airport);
       plane.wing = planeWing(plane, clock);
     }

@@ -30,6 +30,21 @@ const _planesAtOnce = {LifeDensity.low: 3, LifeDensity.normal: 5, LifeDensity.hi
 const _hazeEatsPlanes = 1.12;
 const _planesGoneAt = 20000.0;
 
+const _taxiSpeed = 18.0;
+const _pushbackSpeed = 8.0;
+const _taxiTurn = 1.5;
+const _secondsAtStand = 25.0;
+const _secondsBoarding = 8.0;
+
+typedef TaxiRoutes = ({List<List<Offset>> inbound, List<List<Offset>> outbound});
+
+const TaxiRoutes noTaxiRoutes = (inbound: [], outbound: []);
+
+// World XZ to map XY
+List<List<Offset>> taxiRoutesFrom(List<List<(double, double)>> routes) => [
+  for (final route in routes) [for (final (x, z) in route) Offset(x, z)],
+];
+
 class Plane {
   Plane({
     required this.arriving,
@@ -63,6 +78,17 @@ class Plane {
 
   // Alpha with the haze
   late double shown = alpha.clamp(0, 1);
+
+  List<Offset>? route;
+  int leg = 0;
+  double parked = 0;
+
+  bool held = false;
+
+  bool cleared = false;
+
+  Offset? get stand => arriving ? route?.last : route?.first;
+  bool get taxiing => route != null && speed != 0;
 }
 
 class Plushie {
@@ -154,6 +180,149 @@ Plane departure(Airport airport, Random random, {bool rolling = false}) {
   );
 }
 
+Plane? nextDeparture(Airport airport, Random random, List<List<Offset>> stands, Iterable<Plane> planes) {
+  if (stands.isEmpty) return departure(airport, random);
+  final free = [
+    for (final route in stands)
+      if (!planes.any((p) => p.stand == route.first)) route,
+  ];
+  if (free.isEmpty || planes.any((p) => p.route != null && !p.arriving)) return null;
+  final route = free[random.nextInt(free.length)], nose = route[0] - route[1];
+  final plane = departure(airport, random);
+  final at = route[0] - nose / nose.distance * (plane.size / 2);
+  return plane
+    ..route = route
+    ..leg = 1
+    ..phase = PlanePhase.taxi
+    ..x = at.dx
+    ..y = at.dy
+    ..heading = nose.direction
+    ..alpha = 0;
+}
+
+List<Offset>? taxiRouteAhead(Plane plane, List<List<Offset>> routes, Iterable<Plane> planes, Random random) {
+  double ahead(List<Offset> route) =>
+      (route.first.dx - plane.x) * cos(plane.heading) + (route.first.dy - plane.y) * sin(plane.heading);
+  final free = [
+    for (final route in routes)
+      if (ahead(route) > _taxiSpeed / _taxiTurn && !planes.any((p) => p.stand == route.last)) route,
+  ];
+  if (free.isEmpty) return null;
+  final nearest = free.map(ahead).reduce(min);
+  final first = [
+    for (final route in free)
+      if (ahead(route) < nearest + 1) route,
+  ];
+  return first[random.nextInt(first.length)];
+}
+
+bool _onSouthTaxiway(Plane p) =>
+    p.route != null && p.leg < p.route!.length && (p.leg >= 2 || (p.arriving ? p.cleared : p.speed != 0));
+
+// Stopped short of the south taxiway
+bool _atGate(Plane p) =>
+    p.arriving &&
+    !p.cleared &&
+    p.route != null &&
+    p.leg == 1 &&
+    (p.route![1] - Offset(p.x, p.y)).distance < p.size * 2.2;
+
+bool _readyToPush(Plane p) =>
+    !p.arriving && p.route != null && p.leg == 1 && p.speed == 0 && p.parked >= _secondsBoarding;
+
+// South taxiway each still has to run
+bool _stretchesMeet(Plane a, Plane b) {
+  if (a.route!.length < 3 || b.route!.length < 3) return true;
+  final from = a.route![1], axis = a.route![2] - from;
+  if (axis.distance == 0) return true;
+  double along(Offset p) => ((p.dx - from.dx) * axis.dx + (p.dy - from.dy) * axis.dy) / axis.distance;
+  (double, double) left(Plane p) {
+    final end = along(p.route![2]);
+    final at = p.leg < 2 ? along(p.route![1]) : (p.leg == 2 ? along(Offset(p.x, p.y)) : end);
+    return (min(at, end), max(at, end));
+  }
+
+  final (a0, a1) = left(a);
+  final (b0, b1) = left(b);
+  return max(a0, b0) - min(a1, b1) < max(a.size, b.size) * 2.5;
+}
+
+bool taxiHeld(Plane plane, Iterable<Plane> planes) {
+  final route = plane.route;
+  if (route == null || plane.leg >= route.length) return false;
+  if (!plane.arriving && (plane.leg != 1 || plane.speed != 0)) return false;
+  var seenSelf = false;
+  if (!plane.arriving || _atGate(plane)) {
+    for (final other in planes) {
+      if (identical(other, plane)) {
+        seenSelf = true;
+        continue;
+      }
+      // Pushbacks first, then the oldest arrival
+      final goesFirst =
+          _onSouthTaxiway(other) || (plane.arriving && (_readyToPush(other) || (_atGate(other) && !seenSelf)));
+      if (goesFirst && _stretchesMeet(plane, other)) return true;
+    }
+  }
+  if (!plane.arriving) return false;
+  final fx = cos(plane.heading), fy = sin(plane.heading);
+  seenSelf = false;
+  for (final other in planes) {
+    if (identical(other, plane)) {
+      seenSelf = true;
+      continue;
+    }
+    if (other.route == null || other.leg >= other.route!.length) continue;
+    if (!other.arriving && other.leg == 1 && other.speed == 0) continue;
+    final dx = other.x - plane.x, dy = other.y - plane.y;
+    final ahead = dx * fx + dy * fy;
+    final side = (-dx * fy + dy * fx).abs();
+    if (ahead <= 0 || ahead >= plane.size * 2.5 || side >= plane.size * 1.2) continue;
+    if (!other.arriving) return true;
+    if (cos(other.heading - plane.heading) > 0 || !seenSelf) return true;
+  }
+  return false;
+}
+
+// Heading wanted along the route
+double _taxi(Plane p, List<Offset> route, double dt, double runway) {
+  if (p.leg == route.length) {
+    if (!p.arriving) {
+      if (angleTo(p.heading, runway).abs() < 0.05) {
+        p
+          ..route = null
+          ..phase = PlanePhase.roll;
+      }
+      return runway;
+    }
+    p.speed = 0;
+    p.parked += dt;
+    if (p.parked > _secondsAtStand) p.alpha -= dt * 0.6;
+    return p.heading;
+  }
+  final to = route[p.leg] - Offset(p.x, p.y);
+  if (!p.arriving && p.leg == 1) {
+    p.alpha = min(1, p.alpha + dt * 0.6);
+    p.parked += dt;
+    if (p.speed == 0 && (p.parked < _secondsBoarding || p.held)) return p.heading;
+    p.speed = -_pushbackSpeed;
+    if (to.dx * cos(p.heading) + to.dy * sin(p.heading) >= 0) {
+      p.leg++;
+      p.speed = 0;
+    }
+    return p.heading;
+  }
+  if (p.arriving && p.held) {
+    p.speed = max(0, p.speed - 14 * dt);
+    return p.speed > 0 ? to.direction : p.heading;
+  }
+  if (_atGate(p)) p.cleared = true;
+  p.speed = min(_taxiSpeed, p.speed + 6 * dt);
+  final nosingIn = p.arriving && p.leg == route.length - 1;
+  if (to.distance < (nosingIn ? p.size / 2 : _taxiSpeed / _taxiTurn)) p.leg++;
+  return to.direction;
+}
+
 Plane arrival(Airport airport, Random random, {bool onFinal = false}) {
   final r = airport.arrivals;
   final destination = airport.destinations[random.nextInt(airport.destinations.length)];
@@ -235,6 +404,9 @@ void stepPlane(Plane p, double dt, Airport airport) {
     case PlanePhase.rollout:
       p.speed = max(18, p.speed - 14 * dt);
       if (p.speed <= 18) p.phase = PlanePhase.taxi;
+    case PlanePhase.taxi when p.route != null:
+      want = _taxi(p, p.route!, dt, runway);
+      turnRate = _taxiTurn;
     case PlanePhase.taxi:
       want = runway - pi / 2;
       turnRate = 0.9;

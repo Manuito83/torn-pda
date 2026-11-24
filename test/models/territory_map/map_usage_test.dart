@@ -133,4 +133,10 @@ void main() {
       expect(readMapOrigins(['city', 'gone', 'menu']), {MapOrigin.city, MapOrigin.menu});
     });
   });
+
+  test('the day turns at midnight UTC, not local', () {
+    expect(mapUsageDay(DateTime.utc(2026, 12, 31, 23, 59)), 20261231);
+    expect(mapUsageDay(DateTime.utc(2027, 1, 1)), 20270101);
+    expect(mapUsageDay(DateTime.utc(2026, 12, 31, 23).toLocal()), 20261231);
+  });
 }

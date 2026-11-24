@@ -5,7 +5,10 @@ import 'package:torn_pda/models/territory_map/city_mesh.dart';
 import 'package:torn_pda/models/territory_map/map_state.dart';
 import 'package:torn_pda/models/territory_map/territory_file.dart';
 
-enum CityHeight { respect, size, slots, held, flat }
+enum CityHeight { respect, size, slots, held, flat, city }
+
+CityHeight shownCityHeight(CityHeight saved, {required bool cityAvailable}) =>
+    saved == CityHeight.city && !cityAvailable ? CityHeight.respect : saved;
 
 Float32List cityHeights(
   CityHeight height,
@@ -32,7 +35,7 @@ Float32List cityHeights(
         final at? => 10 + math.sqrt(math.max(0, now.difference(at).inSeconds / 86400)) / math.sqrt(maxDays) * 340,
         null => 5,
       },
-      CityHeight.flat => 0,
+      CityHeight.flat || CityHeight.city => 0,
     };
   }
   return out;

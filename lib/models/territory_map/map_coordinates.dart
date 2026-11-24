@@ -21,13 +21,26 @@ const _dragMarginX = 0.42;
 const _dragMarginY = 0.30;
 
 // Screen share past the city, then reach
-Offset clampTranslation(Offset translation, double scale, Rect bounds, Size viewport, {Rect? reach}) {
-  double clampAxis(double value, double start, double end, double screen, double share, double? from, double? to) {
+Offset clampTranslation(Offset translation, double scale, Rect bounds, Size viewport, {Rect? reach, Rect? room}) {
+  if (scale <= fitScale(bounds, viewport)) room = null;
+  double clampAxis(
+    double value,
+    double start,
+    double end,
+    double screen,
+    double share,
+    double? from,
+    double? to,
+    double? roomStart,
+    double? roomEnd,
+  ) {
     final margin = screen * share;
+    final marginStart = math.max(margin, (start - (roomStart ?? start)) * scale);
+    final marginEnd = math.max(margin, ((roomEnd ?? end) - end) * scale);
     final size = (end - start) * scale;
     // Small city stays fully on screen
-    final lowest = math.min(screen - margin - size, 0.0);
-    final highest = math.max(margin, screen - size);
+    final lowest = math.min(screen - marginEnd - size, 0.0);
+    final highest = math.max(marginStart, screen - size);
     value = value.clamp(lowest - start * scale, highest - start * scale);
     if (from == null || to == null) return value;
     final first = screen - to * scale, last = -from * scale;
@@ -35,7 +48,27 @@ Offset clampTranslation(Offset translation, double scale, Rect bounds, Size view
   }
 
   return Offset(
-    clampAxis(translation.dx, bounds.left, bounds.right, viewport.width, _dragMarginX, reach?.left, reach?.right),
-    clampAxis(translation.dy, bounds.top, bounds.bottom, viewport.height, _dragMarginY, reach?.top, reach?.bottom),
+    clampAxis(
+      translation.dx,
+      bounds.left,
+      bounds.right,
+      viewport.width,
+      _dragMarginX,
+      reach?.left,
+      reach?.right,
+      room?.left,
+      room?.right,
+    ),
+    clampAxis(
+      translation.dy,
+      bounds.top,
+      bounds.bottom,
+      viewport.height,
+      _dragMarginY,
+      reach?.top,
+      reach?.bottom,
+      room?.top,
+      room?.bottom,
+    ),
   );
 }

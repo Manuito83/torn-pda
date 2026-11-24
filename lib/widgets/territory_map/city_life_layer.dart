@@ -15,9 +15,12 @@ import 'package:torn_pda/widgets/territory_map/surroundings_life_painter.dart';
 // Rotated cars from here, dots below
 const _carShapesFromScale = 0.6;
 
+void showMapToast(String text) =>
+    BotToast.showText(text: text, contentColor: Colors.grey[700]!, duration: const Duration(seconds: 3));
+
 void showPlaneJoke(String joke) {
   countMapUse(mapPlaneJokeFeature);
-  BotToast.showText(text: joke, contentColor: Colors.grey[700]!, duration: const Duration(seconds: 3));
+  showMapToast(joke);
 }
 
 // Runs only while seen, own layer

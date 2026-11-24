@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_material_design_icons/flutter_material_design_icons.dart';
 import 'package:provider/provider.dart';
@@ -22,6 +24,11 @@ Widget mapChips(List<(String, VoidCallback)> items) {
 // Closes on release below this
 const _closeBelow = 0.1;
 
+const _closePull = 60.0;
+
+// Close button clear of the bubble
+const mapSheetEndGap = 56.0;
+
 class MapSheet extends StatefulWidget {
   const MapSheet({
     super.key,
@@ -33,6 +40,8 @@ class MapSheet extends StatefulWidget {
     this.initialSize,
     this.maxSize = 0.7,
     this.pinned,
+    this.endGap = 0,
+    this.fitContent = false,
   });
 
   final Widget title;
@@ -48,6 +57,10 @@ class MapSheet extends StatefulWidget {
   // Fixed body, only its list scrolls
   final Widget Function(ScrollController scroll)? pinned;
 
+  final double endGap;
+
+  final bool fitContent;
+
   @override
   State<MapSheet> createState() => _MapSheetState();
 }
@@ -55,6 +68,7 @@ class MapSheet extends StatefulWidget {
 class _MapSheetState extends State<MapSheet> {
   final _sheet = DraggableScrollableController();
   double _extent = 1;
+  double _pull = 0;
   bool _closed = false;
 
   @override
@@ -71,6 +85,13 @@ class _MapSheetState extends State<MapSheet> {
     if (!_sheet.isAttached) return;
     if (_sheet.size < widget.maxSize * 0.6) return _close();
     _sheet.jumpTo(widget.maxSize);
+  }
+
+  void _pullHeader(DragUpdateDetails details) => setState(() => _pull = math.max(0, _pull + details.delta.dy));
+
+  void _endPull(DragEndDetails _) {
+    if (_pull > _closePull) return _close();
+    setState(() => _pull = 0);
   }
 
   void _openInTorn(String url, BrowserTapType tap) {
@@ -114,7 +135,7 @@ class _MapSheetState extends State<MapSheet> {
       ),
     );
     final header = Padding(
-      padding: EdgeInsets.only(left: side, right: 8),
+      padding: EdgeInsets.only(left: side, right: 8 + widget.endGap),
       child: Row(
         children: [
           Expanded(child: widget.title),
@@ -136,6 +157,51 @@ class _MapSheetState extends State<MapSheet> {
         ],
       ),
     );
+    Widget panel(Widget child) => Material(
+      color: themeProvider.secondBackground,
+      elevation: 8,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+      clipBehavior: pinned == null ? Clip.none : Clip.antiAlias,
+      child: DefaultTextStyle.merge(
+        style: TextStyle(color: themeProvider.mainText, fontSize: 13),
+        child: child,
+      ),
+    );
+    final body = Padding(
+      padding: EdgeInsets.only(left: side, right: widget.flush ? 0 : 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: widget.children),
+    );
+    if (widget.fitContent) {
+      return LayoutBuilder(
+        builder: (context, box) => Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: box.maxHeight * widget.maxSize),
+            child: Transform.translate(
+              offset: Offset(0, _pull),
+              child: panel(
+                SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(0, 6, 0, mapBottomMargin(context)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onVerticalDragUpdate: _pullHeader,
+                        onVerticalDragEnd: _endPull,
+                        onVerticalDragCancel: () => setState(() => _pull = 0),
+                        child: Column(children: [handle, header]),
+                      ),
+                      body,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return NotificationListener<Notification>(
       onNotification: _onNotification,
       child: LayoutBuilder(
@@ -144,48 +210,34 @@ class _MapSheetState extends State<MapSheet> {
           initialChildSize: widget.initialSize ?? (landscape ? 0.28 : 0.45),
           minChildSize: 0,
           maxChildSize: widget.maxSize,
-          builder: (context, scroll) => Material(
-            color: themeProvider.secondBackground,
-            elevation: 8,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-            clipBehavior: pinned == null ? Clip.none : Clip.antiAlias,
-            child: DefaultTextStyle.merge(
-              style: TextStyle(color: themeProvider.mainText, fontSize: 13),
-              child: pinned != null
-                  // Full height, dragging slides, not squeezes
-                  ? OverflowBox(
-                      alignment: Alignment.topCenter,
-                      minHeight: box.maxHeight * widget.maxSize,
-                      maxHeight: box.maxHeight * widget.maxSize,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onVerticalDragUpdate: _dragHeader,
-                            onVerticalDragEnd: _endHeaderDrag,
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Column(children: [handle, header]),
-                            ),
-                          ),
-                          Expanded(child: pinned(scroll)),
-                        ],
-                      ),
-                    )
-                  : ListView(
-                      controller: scroll,
-                      padding: EdgeInsets.fromLTRB(0, 6, 0, mapBottomMargin(context)),
+          builder: (context, scroll) => panel(
+            pinned != null
+                // Full height, dragging slides, not squeezes
+                ? OverflowBox(
+                    alignment: Alignment.topCenter,
+                    minHeight: box.maxHeight * widget.maxSize,
+                    maxHeight: box.maxHeight * widget.maxSize,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        handle,
-                        header,
-                        Padding(
-                          padding: EdgeInsets.only(left: side, right: widget.flush ? 0 : 16),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: widget.children),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onVerticalDragUpdate: _dragHeader,
+                          onVerticalDragEnd: _endHeaderDrag,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Column(children: [handle, header]),
+                          ),
                         ),
+                        Expanded(child: pinned(scroll)),
                       ],
                     ),
-            ),
+                  )
+                : ListView(
+                    controller: scroll,
+                    padding: EdgeInsets.fromLTRB(0, 6, 0, mapBottomMargin(context)),
+                    children: [handle, header, body],
+                  ),
           ),
         ),
       ),

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_pda/models/territory_map/city_heights.dart';
 import 'package:torn_pda/models/territory_map/map_usage.dart';
+import 'package:torn_pda/providers/flight_progress_controller.dart';
 import 'package:torn_pda/providers/territory_map_controller.dart';
 import 'package:torn_pda/providers/territory_map_usage.dart';
 
@@ -13,6 +14,7 @@ const cityHeightNames = {
   CityHeight.slots: 'Slots',
   CityHeight.held: 'Held',
   CityHeight.flat: 'Flat',
+  CityHeight.city: 'City',
 };
 
 class _Segments<T> extends StatelessWidget {
@@ -80,9 +82,14 @@ class CityHeightSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final height = context.select<TerritoryMapController, CityHeight>((c) => c.cityHeight);
+    final saved = context.select<TerritoryMapController, CityHeight>((c) => c.cityHeight);
+    final cityOn = context.select<FlightProgressController, bool>((p) => p.shown);
+    final height = shownCityHeight(saved, cityAvailable: cityOn);
     return _Segments<CityHeight>(
-      values: cityHeightNames,
+      values: {
+        for (final MapEntry(:key, :value) in cityHeightNames.entries)
+          if (key != CityHeight.city || cityOn) key: value,
+      },
       selected: height,
       onPick: (value) {
         if (value == height) return;

@@ -78,6 +78,7 @@ import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/stakeouts_controller.dart';
 import 'package:torn_pda/providers/restock_widget_topics_controller.dart';
 import 'package:torn_pda/providers/territory_alerts_controller.dart';
+import 'package:torn_pda/providers/flight_progress_controller.dart';
 import 'package:torn_pda/providers/flights_sharing.dart';
 import 'package:torn_pda/providers/territory_map_usage.dart';
 import 'package:torn_pda/providers/territory_share_controller.dart';
@@ -750,7 +751,11 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         ),
       );
 
-      remoteConfig.setDefaults(remoteConfigDefaults);
+      try {
+        await remoteConfig.setDefaults(remoteConfigDefaults);
+      } catch (e) {
+        log('Error setting Remote Config defaults: $e');
+      }
 
       // Wait for preferences to be loaded before fetching Remote Config
       await _preferencesCompleter.future;
@@ -798,6 +803,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     if (!mounted) return;
 
     try {
+      unawaited(context.read<FlightProgressController>().refresh());
       applyRemoteConfig(
         remoteConfig,
         settings: _settingsProvider,
@@ -2586,6 +2592,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       _activeDrawerIndex = resolvedSection;
       _statsController.section(resolvedSection);
       unawaited(context.read<TerritoryMapUsage>().sync(disabled: _settingsProvider.disableTerritoryMap));
+      unawaited(context.read<FlightProgressController>().reportStartStage());
     }
 
     // Change device preferences

@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:torn_pda/models/territory_map/city_buildings.dart';
 import 'package:torn_pda/models/territory_map/city_camera.dart';
 import 'package:torn_pda/models/territory_map/city_heights.dart';
 import 'package:torn_pda/models/territory_map/city_mesh.dart';
@@ -59,7 +60,24 @@ class TerritoryMap3dController extends ChangeNotifier {
   CityFrame? fullFrame;
   CityFrame? movingFrame;
 
+  Future<List<BuildingFootprint>> Function()? buildingSource;
+  CityBuildings? buildings;
+  CityOrder? buildingOrder;
+  CityFrame? buildingFull;
+  CityFrame? buildingMoving;
+  Int32List? _buildingColors;
+  Int32List? _colorsOf;
+  bool _buildingsLoading = false;
+  bool _buildingsFailed = false;
+
+  bool get buildingsLoading => _buildingsLoading;
+  bool get buildingsFailed => _buildingsFailed;
+
   double get _now => _clock.elapsedMicroseconds / 1e6;
+
+  CityHeight get height => shownCityHeight(_map.cityHeight, cityAvailable: buildingSource != null);
+
+  bool get cityShown => height == CityHeight.city;
 
   CityProjection get projection => CityProjection(camera, size);
 
@@ -99,6 +117,51 @@ class TerritoryMap3dController extends ChangeNotifier {
     unawaited(load());
   }
 
+  void retryBuildings() {
+    _buildingsFailed = false;
+    notifyListeners();
+    unawaited(loadBuildings());
+  }
+
+  Future<void> loadBuildings() async {
+    final source = buildingSource, m = mesh;
+    if (!cityShown) {
+      _buildingsFailed = false;
+      if (buildings != null) {
+        buildings = null;
+        buildingOrder = buildingFull = buildingMoving = _buildingColors = _colorsOf = null;
+      }
+      return;
+    }
+    if (source == null || m == null || buildings != null || _buildingsLoading || _buildingsFailed) return;
+    _buildingsLoading = true;
+    try {
+      final footprints = await source();
+      if (_disposed || !cityShown) return;
+      final built = await compute(buildCityBuildings, (footprints: footprints, codes: m.codes, bounds: m.bounds));
+      if (_disposed || !cityShown) return;
+      buildings = built;
+      buildingOrder = CityOrder(built.mesh.length);
+      buildingFull = CityFrame(built.mesh.full, capacity: buildingFullVertices);
+      buildingMoving = CityFrame(built.mesh.moving, capacity: buildingMovingVertices);
+    } catch (_) {
+      _buildingsFailed = true;
+    } finally {
+      _buildingsLoading = false;
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  Int32List? paintedBuildings(Int32List territoryColors) {
+    final b = buildings;
+    if (b == null) return null;
+    if (!identical(_colorsOf, territoryColors)) {
+      _colorsOf = territoryColors;
+      _buildingColors = buildingColors(b, territoryColors);
+    }
+    return _buildingColors;
+  }
+
   void _rise() {
     final m = mesh!;
     final fit = fitCityZoom(m.bounds, size);
@@ -122,9 +185,9 @@ class TerritoryMap3dController extends ChangeNotifier {
 
   Float32List _targetHeights() {
     _dataSeen = _map.dataVersion;
-    _heightSeen = _map.cityHeight;
+    _heightSeen = height;
     return cityHeights(
-      _map.cityHeight,
+      height,
       mesh!,
       _map.territories?.territories ?? const {},
       _map.displayOwnership,
@@ -140,7 +203,7 @@ class TerritoryMap3dController extends ChangeNotifier {
 
   // True when heights start moving
   bool syncHeights() {
-    if (mesh == null || (_dataSeen == _map.dataVersion && _heightSeen == _map.cityHeight)) return false;
+    if (mesh == null || (_dataSeen == _map.dataVersion && _heightSeen == height)) return false;
     final target = _targetHeights();
     if (listEquals(target, _to)) return false;
     _from.setAll(0, heights);
@@ -293,6 +356,18 @@ class TerritoryMap3dController extends ChangeNotifier {
     final m = mesh;
     final order = this.order, frame = fullFrame;
     if (m == null || order == null || frame == null) return null;
+    if (buildings case final b? when cityShown) {
+      final hit = cityTerritoryAt(
+        b.mesh,
+        projection,
+        b.heights,
+        point,
+        order: buildingOrder!,
+        frame: buildingFull!,
+        cut: b.cut,
+      );
+      if (hit >= 0 && b.territory[hit] >= 0) return m.codes[b.territory[hit]];
+    }
     final t = cityTerritoryAt(m, projection, heights, point, order: order, frame: frame);
     return t < 0 ? null : m.codes[t];
   }

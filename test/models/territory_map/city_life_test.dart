@@ -11,6 +11,7 @@ import 'package:torn_pda/models/territory_map/city_gunfire.dart';
 import 'package:torn_pda/models/territory_map/city_planes.dart';
 import 'package:torn_pda/models/territory_map/city_traffic.dart';
 import 'package:torn_pda/models/territory_map/horizon.dart';
+import 'package:torn_pda/models/territory_map/map_views.dart';
 import 'package:torn_pda/models/territory_map/surroundings.dart';
 import 'package:torn_pda/models/territory_map/surroundings_roads.dart';
 
@@ -229,6 +230,195 @@ void main() {
       final r = airport.arrivals;
       final along = (plane.x - r.bx) * r.ux + (plane.y - r.by) * r.uy;
       expect(along, inInclusiveRange(-r.length, -160));
+    });
+
+    test('an arrival taxis to a free stand', () {
+      final airport = Airport(_ground(), _city);
+      final r = airport.arrivals;
+      Offset at(double back, double side) => Offset(r.bx - r.ux * back - r.uy * side, r.by - r.uy * back + r.ux * side);
+      List<Offset> way(double exit, double stand) => [at(exit, 0), at(exit, 250), at(stand, 250), at(stand, 330)];
+      final routes = [way(300, 500), way(800, 700), way(800, 900)];
+      final parked = arrival(airport, Random(1), onFinal: true)..route = routes[1];
+      final plane = arrival(airport, Random(2), onFinal: true);
+      for (var i = 0; i < 6000 && plane.parked == 0; i++) {
+        if (plane.phase == PlanePhase.taxi) plane.route ??= taxiRouteAhead(plane, routes, [parked], Random(3));
+        stepPlane(plane, 1 / 30, airport);
+      }
+
+      expect(plane.route, routes[2]);
+      expect(plane.alpha, 1);
+      expect(plane.taxiing, isFalse);
+      final nose = Offset(plane.x, plane.y) + Offset.fromDirection(plane.heading, plane.size / 2);
+      expect((nose - plane.stand!).distance, lessThan(2));
+    });
+
+    test('a departure pushes back and lines up', () {
+      final airport = Airport(_ground(), _city);
+      final r = airport.departures;
+      Offset at(double back, double side) => Offset(r.bx - r.ux * back - r.uy * side, r.by - r.uy * back + r.ux * side);
+      final route = [at(700, 200), at(700, 120), at(400, 120), at(400, 0)];
+      final plane = nextDeparture(airport, Random(2), [route], const [])!..held = true;
+      expect(nextDeparture(airport, Random(2), [route, route], [plane]), isNull);
+
+      final start = Offset(plane.x, plane.y);
+      for (var i = 0; i < 900; i++) {
+        stepPlane(plane, 1 / 30, airport);
+      }
+      expect(Offset(plane.x, plane.y), start);
+
+      plane.held = false;
+      var backedTo = double.infinity;
+      var reverseOnLeg2 = false;
+      for (var i = 0; i < 6000 && plane.phase == PlanePhase.taxi; i++) {
+        stepPlane(plane, 1 / 30, airport);
+        if (plane.leg == 2 && plane.speed < 0) reverseOnLeg2 = true;
+        backedTo = min(backedTo, (Offset(plane.x, plane.y) - route[1]).distance);
+      }
+      expect(reverseOnLeg2, isFalse);
+      expect(backedTo, lessThan(2));
+      expect(plane.phase, PlanePhase.roll);
+      expect(plane.route, isNull);
+      expect(angleTo(plane.heading, airport.runwayHeading).abs(), lessThan(0.06));
+      final off = (plane.x - r.bx) * -r.uy + (plane.y - r.by) * r.ux;
+      expect(off.abs(), lessThan(4));
+    });
+
+    test('pushback waits for the taxiway and arrivals yield on it', () {
+      final airport = Airport(_ground(), _city);
+      final r = airport.arrivals;
+      Offset at(double back, double side) => Offset(r.bx - r.ux * back - r.uy * side, r.by - r.uy * back + r.ux * side);
+      final outRoute = [at(600, 330), at(600, 250), at(200, 250), at(200, 120)];
+      final inRoute = [at(900, 0), at(900, 250), at(500, 250), at(500, 330)];
+
+      final out = nextDeparture(airport, Random(1), [outRoute], const [])!;
+      final onFinal = arrival(airport, Random(2), onFinal: true);
+      expect(taxiHeld(out, [out, onFinal]), isFalse);
+
+      final headOn = arrival(airport, Random(5), onFinal: true)
+        ..phase = PlanePhase.taxi
+        ..route = inRoute
+        ..leg = 2
+        ..x = inRoute[1].dx
+        ..y = inRoute[1].dy
+        ..heading = (inRoute[2] - inRoute[1]).direction
+        ..speed = 18;
+      expect(taxiHeld(out, [out, headOn]), isTrue);
+      final facing = nextDeparture(airport, Random(6), [outRoute], const [])!
+        ..leg = 2
+        ..x = headOn.x + cos(headOn.heading) * 60
+        ..y = headOn.y + sin(headOn.heading) * 60
+        ..heading = headOn.heading + pi
+        ..speed = 18;
+      expect(taxiHeld(headOn, [headOn, facing]), isTrue);
+
+      final rolling = nextDeparture(airport, Random(3), [outRoute], const [])!
+        ..leg = 2
+        ..x = outRoute[1].dx
+        ..y = outRoute[1].dy
+        ..heading = (outRoute[2] - outRoute[1]).direction
+        ..speed = 18;
+      final incoming = arrival(airport, Random(4), onFinal: true)
+        ..phase = PlanePhase.taxi
+        ..route = inRoute
+        ..leg = 1
+        ..x = inRoute[0].dx
+        ..y = inRoute[0].dy
+        ..heading = (inRoute[1] - inRoute[0]).direction
+        ..speed = 18;
+
+      var minGap = double.infinity;
+      var yielded = false;
+      for (var i = 0; i < 6000 && incoming.parked == 0; i++) {
+        final active = [if (rolling.route != null) rolling, incoming];
+        for (final p in active) {
+          p.held = taxiHeld(p, active);
+          stepPlane(p, 1 / 30, airport);
+        }
+        if (incoming.leg == 1 && incoming.speed == 0) yielded = true;
+        if (rolling.route != null) {
+          minGap = min(minGap, (Offset(rolling.x, rolling.y) - Offset(incoming.x, incoming.y)).distance);
+        }
+      }
+      expect(yielded, isTrue);
+      expect(minGap, greaterThan(rolling.size));
+      expect(rolling.route, isNull);
+      expect(incoming.parked, greaterThan(0));
+    });
+
+    test('three arrivals at the taxiway all get to park', () {
+      final airport = Airport(_ground(), _city);
+      final r = airport.arrivals;
+      Offset at(double back, double side) => Offset(r.bx - r.ux * back - r.uy * side, r.by - r.uy * back + r.ux * side);
+      List<Offset> way(double exit, double stand) => [at(exit, 0), at(exit, 250), at(stand, 250), at(stand, 330)];
+      Plane short(List<Offset> route, double by, int seed) => arrival(airport, Random(seed), onFinal: true)
+        ..phase = PlanePhase.taxi
+        ..route = route
+        ..leg = 1
+        ..x = route[1].dx + r.uy * by
+        ..y = route[1].dy - r.ux * by
+        ..z = 0
+        ..heading = (route[1] - route[0]).direction
+        ..speed = 18;
+      final planes = [short(way(900, 560), 70, 1), short(way(700, 620), 69.3, 2), short(way(500, 680), 68.6, 3)];
+
+      for (var i = 0; i < 6000 && planes.any((p) => p.parked == 0); i++) {
+        for (final p in planes) {
+          p.held = taxiHeld(p, planes);
+          stepPlane(p, 1 / 30, airport);
+        }
+      }
+      expect([for (final p in planes) p.parked > 0], everyElement(isTrue));
+    });
+
+    test('a busy airport keeps planes leaving and nobody waits long', () {
+      final airport = Airport(_ground(), _city);
+      final r = airport.arrivals;
+      Offset at(double back, double side) => Offset(r.bx - r.ux * back - r.uy * side, r.by - r.uy * back + r.ux * side);
+      final stands = [for (var back = 688.0; back <= 1000; back += 52) back];
+      final inbound = [
+        for (final stand in stands) [at(822, 0), at(822, 250), at(stand, 250), at(stand, 330)],
+      ];
+      final outbound = [
+        for (final stand in stands) [at(stand, 330), at(stand, 250), at(431, 250), at(431, 126)],
+      ];
+
+      const dt = 1 / 30;
+      final random = Random(7);
+      final planes = [arrival(airport, random, onFinal: true)];
+      final waited = <Plane, double>{};
+      var clock = 0.0, nextPlane = 0.0, turn = 0, tookOff = 0, closest = double.infinity;
+      while (clock < 600) {
+        clock += dt;
+        if (clock > nextPlane) {
+          nextPlane = clock + nextPlaneIn(LifeDensity.high, random);
+          if (planes.where((p) => p.route == null).length < planesAtOnce(LifeDensity.high)) {
+            final next = (turn++).isOdd ? nextDeparture(airport, random, outbound, planes) : arrival(airport, random);
+            if (next != null) planes.add(next);
+          }
+        }
+        for (final p in planes) {
+          if (p.phase == PlanePhase.taxi && p.alpha == 1) p.route ??= taxiRouteAhead(p, inbound, planes, random);
+          final taxiing = p.route != null;
+          p.held = taxiHeld(p, planes);
+          if (p.held) waited[p] = (waited[p] ?? 0) + dt;
+          stepPlane(p, dt, airport);
+          if (taxiing && p.route == null) tookOff++;
+        }
+        planes.removeWhere((p) => p.alpha <= 0);
+        final onTaxiway = [
+          for (final p in planes)
+            if (p.route != null && p.leg == 2) Offset(p.x, p.y),
+        ];
+        for (final a in onTaxiway) {
+          for (final b in onTaxiway) {
+            if (a != b) closest = min(closest, (a - b).distance);
+          }
+        }
+      }
+
+      expect(tookOff, greaterThan(5));
+      expect(waited.values.reduce(max), lessThan(90));
+      expect(closest, greaterThan(42));
     });
 
     test('in 3D a tap hits the plane where it is drawn, up in the air', () {

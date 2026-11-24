@@ -133,47 +133,28 @@ class _FirebaseFunctions {
     }
   }
 
-  Future<dynamic> getFactionFlights(String apiToken) async {
-    const String functionName = 'getFactionFlights';
-    final data = {'apiToken': apiToken};
-
+  Future<dynamic> _callCallable(String functionName, Map<String, dynamic> data, Duration timeout) async {
     if (Platform.isWindows) {
       return _callHttpFunctionForDesktop(functionName, data, wrapDataAsJsonString: false);
     }
     final HttpsCallable callable = FirebaseFunctions.instanceFor(
       region: region,
-    ).httpsCallable(functionName, options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
+    ).httpsCallable(functionName, options: HttpsCallableOptions(timeout: timeout));
     final HttpsCallableResult results = await callable.call(data);
     return results.data;
   }
 
-  Future<dynamic> getShareFlights(String? apiToken) async {
-    const String functionName = 'getShareFlights';
-    final data = {'apiToken': apiToken};
+  Future<dynamic> getFactionFlights(String apiToken) =>
+      _callCallable('getFactionFlights', {'apiToken': apiToken}, const Duration(seconds: 30));
 
-    if (Platform.isWindows) {
-      return _callHttpFunctionForDesktop(functionName, data, wrapDataAsJsonString: false);
-    }
-    final HttpsCallable callable = FirebaseFunctions.instanceFor(
-      region: region,
-    ).httpsCallable(functionName, options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-    final HttpsCallableResult results = await callable.call(data);
-    return results.data;
-  }
+  Future<dynamic> getShareFlights(String? apiToken) =>
+      _callCallable('getShareFlights', {'apiToken': apiToken}, const Duration(seconds: 20));
 
-  Future<dynamic> setShareFlights(bool share, String? apiToken) async {
-    const String functionName = 'setShareFlights';
-    final data = {'share': share, 'apiToken': apiToken};
+  Future<dynamic> setShareFlights(bool share, String? apiToken) =>
+      _callCallable('setShareFlights', {'share': share, 'apiToken': apiToken}, const Duration(seconds: 20));
 
-    if (Platform.isWindows) {
-      return _callHttpFunctionForDesktop(functionName, data, wrapDataAsJsonString: false);
-    }
-    final HttpsCallable callable = FirebaseFunctions.instanceFor(
-      region: region,
-    ).httpsCallable(functionName, options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-    final HttpsCallableResult results = await callable.call(data);
-    return results.data;
-  }
+  Future<dynamic> callFlightFunction(String functionName, [Map<String, dynamic> data = const {}]) =>
+      _callCallable(functionName, data, Duration(seconds: functionName == 'endSession' ? 45 : 20));
 
   Future<bool> sendAlertsTroubleshootingTest() async {
     final String functionName = 'troubleshooting-sendTroubleshootingAutoNotification';

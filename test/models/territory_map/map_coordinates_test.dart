@@ -45,6 +45,28 @@ void main() {
     expect(city.bottom * 4 + street.dy, closeTo(800 - 0.30 * 800, 1e-6));
   });
 
+  test('zoomed in, the airport past the city top stays reachable', () {
+    final near = city.inflate(1104);
+    const down = Offset(0, 100000);
+    final shut = clampTranslation(down, 4, city, phone);
+    final open = clampTranslation(down, 4, city, phone, room: near);
+    expect(city.top * 4 + shut.dy, closeTo(0.30 * 800, 1e-6));
+    expect(city.top * 4 + open.dy, closeTo(1104 * 4, 1e-6));
+  });
+
+  test('room changes nothing with the city on screen', () {
+    const landscape = Size(800, 400);
+    for (final view in [phone, landscape]) {
+      final fit = cameraToFit(city, view);
+      for (final at in [fit.translation, const Offset(-5000, 300), const Offset(9000, -9000)]) {
+        expect(
+          clampTranslation(at, fit.scale, city, view, room: city.inflate(1104)),
+          clampTranslation(at, fit.scale, city, view),
+        );
+      }
+    }
+  });
+
   test('the view stops at the horizon', () {
     final fit = cameraToFit(city, phone);
     const reach = Rect.fromLTRB(-3900, -7850, 10160, 11260);

@@ -6,26 +6,35 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:provider/provider.dart';
+import 'package:torn_flight/torn_flight.dart';
+import 'package:torn_pda/models/territory_map/city_buildings.dart';
 import 'package:torn_pda/models/territory_map/city_mesh.dart';
 import 'package:torn_pda/models/territory_map/city_planes.dart';
 import 'package:torn_pda/models/territory_map/city_scene.dart';
 import 'package:torn_pda/models/territory_map/map_labels.dart';
 import 'package:torn_pda/models/territory_map/map_views.dart';
+import 'package:torn_pda/models/territory_map/parked_aircraft.dart';
 import 'package:torn_pda/models/territory_map/surroundings.dart';
 import 'package:torn_pda/models/territory_map/surroundings_relief.dart';
 import 'package:torn_pda/models/territory_map/territory_file.dart';
 import 'package:torn_pda/providers/city_life_controller.dart';
+import 'package:torn_pda/providers/flight_host_controller.dart';
 import 'package:torn_pda/providers/territory_history_controller.dart';
 import 'package:torn_pda/providers/territory_map_3d_controller.dart';
 import 'package:torn_pda/providers/territory_map_controller.dart';
 import 'package:torn_pda/providers/territory_share_controller.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
+import 'package:torn_pda/widgets/territory_map/airport_3d_painter.dart';
+import 'package:torn_pda/widgets/territory_map/buildings_note.dart';
 import 'package:torn_pda/widgets/territory_map/city_3d_painter.dart';
 import 'package:torn_pda/widgets/territory_map/city_ground_painter.dart';
 import 'package:torn_pda/widgets/territory_map/city_life_3d_painter.dart';
-import 'package:torn_pda/widgets/territory_map/city_life_layer.dart';
 import 'package:torn_pda/widgets/territory_map/city_life_shapes.dart';
+import 'package:torn_pda/widgets/territory_map/flight_map_actions.dart';
+import 'package:torn_pda/widgets/territory_map/flight_view_link.dart';
 import 'package:torn_pda/widgets/territory_map/map_load_note.dart';
+import 'package:torn_pda/widgets/territory_map/parked_aircraft_3d_painter.dart';
+import 'package:torn_pda/widgets/territory_map/parked_aircraft_art.dart';
 import 'package:torn_pda/widgets/territory_map/short_animation.dart';
 import 'package:torn_pda/widgets/territory_map/surroundings_3d_painter.dart';
 import 'package:torn_pda/widgets/territory_map/surroundings_images.dart';
@@ -38,9 +47,11 @@ const _groundImageWidth = 3072;
 const _frameStats = bool.fromEnvironment('TERRITORY_MAP_FRAME_STATS');
 
 class TerritoryMap3dView extends StatefulWidget {
-  const TerritoryMap3dView({super.key, this.showLife = true});
+  const TerritoryMap3dView({super.key, this.showLife = true, this.flight});
 
   final bool showLife;
+
+  final FlightHostController? flight;
 
   @override
   State<TerritoryMap3dView> createState() => _TerritoryMap3dViewState();
@@ -76,6 +87,14 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
   bool _wasMoving = false;
 
   CityLifeController? _life;
+  ParkedAircraftArt? _art;
+  Airport3dPainter? _airport;
+  late final _link = FlightViewLink(
+    life: () => _life,
+    changed: () {
+      if (mounted) setState(() {});
+    },
+  );
   double _lookedZoom = 0;
   final _shapes = CityLifeShapes();
   late final AppLifecycleListener _lifecycle;
@@ -112,6 +131,40 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
     _stats
       ?..mode = '3d'
       ..start();
+    _bindFlight();
+  }
+
+  void _bindFlight() {
+    final flight = widget.flight;
+    _link.bind(flight);
+    if (flight == null) _art?.dispose();
+    _art = flight == null ? null : _art ?? ParkedAircraftArt();
+  }
+
+  FlightMapActions _flightActions(FlightHostController flight) {
+    final theme = context.read<ThemeProvider>();
+    return FlightMapActions(
+      context: context,
+      host: flight,
+      map: _map,
+      mapImage: () => _ground?.image.clone(),
+      mapBounds: () => _ground?.bounds ?? _map.territories!.bounds,
+      background: () => theme.canvas,
+      mapCamera: _mapCamera,
+      centreMap: (spot) {
+        final p = _scene.projection, at = p.project(spot.dx, spot.dy, 0);
+        if (at != null) _scene.pinch(at, _scene.size.center(Offset.zero), 1, 0);
+        return _mapCamera();
+      },
+    );
+  }
+
+  BoardsHangar? _boardsHangar() =>
+      widget.flight?.boardsShown ?? false ? boardsHangarOf(_map.surroundings?.shapes[StripShape.hangars]) : null;
+
+  CameraShot _mapCamera() {
+    final camera = _scene.camera;
+    return mapShot(Offset(camera.x, camera.y), _scene.size.height / camera.zoom);
   }
 
   @override
@@ -125,6 +178,7 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
   @override
   void didUpdateWidget(TerritoryMap3dView old) {
     super.didUpdateWidget(old);
+    if (old.flight != widget.flight) _bindFlight();
     _showLife();
   }
 
@@ -148,6 +202,7 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
     }
     if (_life == null) {
       _life = CityLifeController(ground, file, withWindows: false);
+      _link.watch(_life!);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _lookAt();
         _showLife();
@@ -158,6 +213,8 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
 
   @override
   void dispose() {
+    _link.unbind();
+    _art?.dispose();
     _lifecycle.dispose();
     _life?.dispose();
     _stats?.stop();
@@ -318,9 +375,14 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
 
   void _onTap(TapUpDetails details) {
     _life?.wake();
-    if (_life case final life? when widget.showLife) {
+    if (widget.flight case final flight?) {
+      final at = details.localPosition;
+      final hit = parkedAircraftHit3d(flight, _scene, at, _boardsHangar()) ?? airportHit3d(flight, _scene, at);
+      if (_flightActions(flight).tapped(hit)) return;
+    }
+    if (_life case final life? when widget.showLife && !_scene.cityShown) {
       if (life.tapPlane(planeOnScreen(life.planes, details.localPosition, _scene.projection)) case final joke?) {
-        return showPlaneJoke(joke);
+        return planePoked(widget.flight, joke);
       }
     }
     var code = _scene.territoryAt(details.localPosition);
@@ -369,9 +431,17 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
             : MapLoadNote(error: 'Could not load the map', onRetry: controller.retry),
       );
     }
+    final flight = widget.flight;
+    if (_airport?.host != flight) _airport = flight == null ? null : Airport3dPainter(flight, _boardsHangar, _art!);
+    _scene.buildingSource = flight == null
+        ? null
+        : () async => footprintsOf(await flight.loader.loadWorld(), ownAirport: true);
     unawaited(_scene.load());
+    unawaited(_scene.loadBuildings());
     _syncLife(controller, file);
-    final life = widget.showLife ? _life : null;
+    _life?.pause(_scene.cityShown);
+    final life = widget.showLife && !(flight?.riding ?? false) ? _life : null;
+    final traffic = _scene.cityShown ? null : life;
 
     final lightTheme = themeProvider.currentTheme == AppTheme.light;
     final background = themeProvider.canvas;
@@ -423,7 +493,7 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
         for (final war in controller.shownWars) ?mesh.indexOf[war.territory],
     ];
 
-    return LayoutBuilder(
+    final map = LayoutBuilder(
       builder: (context, constraints) {
         _scene.size = constraints.biggest;
         return GestureDetector(
@@ -450,11 +520,11 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
                   ),
                 ),
               ),
-              if (life != null)
+              if (traffic != null)
                 RepaintBoundary(
                   child: CustomPaint(
                     painter: CityLife3dGroundPainter(
-                      life: life,
+                      life: traffic,
                       scene: _scene,
                       shapes: _shapes,
                       lightTheme: lightTheme,
@@ -471,6 +541,7 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
                     lightTheme: lightTheme,
                     night: life?.night.level,
                     ownLines: _ownLines,
+                    airport: _airport,
                   ),
                 ),
               ),
@@ -498,10 +569,31 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
                     ),
                   ),
                 ),
-              if (life != null)
+              if (flight != null)
                 RepaintBoundary(
                   child: CustomPaint(
-                    painter: CityLife3dSkyPainter(life: life, scene: _scene, shapes: _shapes, lightTheme: lightTheme),
+                    painter: ParkedAircraft3dPainter(host: flight, scene: _scene, art: _art!),
+                  ),
+                ),
+              if (traffic != null)
+                RepaintBoundary(
+                  child: CustomPaint(
+                    painter: CityLife3dSkyPainter(
+                      life: traffic,
+                      scene: _scene,
+                      shapes: _shapes,
+                      lightTheme: lightTheme,
+                    ),
+                  ),
+                ),
+              if (_scene.cityShown)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 12,
+                  child: ListenableBuilder(
+                    listenable: _scene,
+                    builder: (context, _) => Center(child: BuildingsNote(_scene)),
                   ),
                 ),
               if (mesh == null)
@@ -518,5 +610,6 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
         );
       },
     );
+    return flight == null ? map : _flightActions(flight).withSheets(map);
   }
 }

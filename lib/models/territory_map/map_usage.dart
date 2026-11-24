@@ -68,6 +68,7 @@ const territoryMapFeatures = {
   'map_3d_slots',
   'map_3d_held',
   'map_3d_flat',
+  'map_3d_city',
   mapPlaneJokeFeature,
   mapFlightsOpenFeature,
   mapFlightsTapFeature,

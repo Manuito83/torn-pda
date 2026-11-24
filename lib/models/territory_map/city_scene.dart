@@ -30,7 +30,9 @@ class CityOrder {
   int count = 0;
 }
 
-void sortVisible(CityMesh mesh, CityProjection p, Float32List heights, CityOrder out) {
+typedef CityCut = ({Float32List side, double minPixels});
+
+void sortVisible(CityMesh mesh, CityProjection p, Float32List heights, CityOrder out, {CityCut? cut}) {
   final camera = p.camera;
   final foot = p.distance * p.sinPitch;
   final near = p.near;
@@ -46,6 +48,7 @@ void sortVisible(CityMesh mesh, CityProjection p, Float32List heights, CityOrder
     final depth = p.distance - ry * p.sinPitch;
     if (depth - mesh.radius[t] < near) continue;
     final k = camera.zoom * p.distance / depth, r = (mesh.radius[t] + 4) * k;
+    if (cut != null && cut.side[t] * k < cut.minPixels) continue;
     final sx = p.centerX + rx * k, sy = p.centerY + ry * p.cosPitch * k;
     final rise = heights[t] * p.sinPitch * k * 1.3;
     if (sx + r < 0 || sx - r > width || sy - r - rise > height || sy + r < 0) continue;
@@ -80,6 +83,13 @@ void sortVisible(CityMesh mesh, CityProjection p, Float32List heights, CityOrder
     final far = (key[t] - minKey) / span * p.sinPitch * 1.15;
     out.fog[t] = ((far - 0.2) * 0.62).clamp(0.0, 0.5);
   }
+}
+
+// Same keys as sortVisible
+double depthKey(CityProjection p, double x, double y) {
+  final dx = x - p.camera.x, dy = y - p.camera.y;
+  final rx = dx * p.cosYaw - dy * p.sinYaw, ry = dx * p.sinYaw + dy * p.cosYaw - p.distance * p.sinPitch;
+  return rx * rx + ry * ry;
 }
 
 int shadeColor(int color, double light, double fog, int background) {
@@ -147,9 +157,9 @@ Uint8List outlineEdges(CityMeshLevel level, Iterable<int> territories, Rect city
 }
 
 class CityFrame {
-  // Outline edges from outlineEdges, 6 each
-  CityFrame(this.level, {Uint8List? outline})
-    : colors = Int32List(level.maxDrawnVertices + (outline?.where((e) => e == 1).length ?? 0) * 6),
+  // Outline edges, 6 each
+  CityFrame(this.level, {Uint8List? outline, int? capacity})
+    : colors = Int32List(capacity ?? level.maxDrawnVertices + (outline?.where((e) => e == 1).length ?? 0) * 6),
       groundX = Float32List(level.vertexCount),
       groundY = Float32List(level.vertexCount),
       topX = Float32List(level.vertexCount),
@@ -162,6 +172,9 @@ class CityFrame {
   final wallColors = Int32List(_wallShades.length);
   int vertices = 0;
   int walls = 0;
+
+  // Vertex where each body cuts in
+  final splits = <int>[];
 }
 
 void projectTerritory(CityMeshLevel level, int t, double h, CityProjection p, CityFrame frame) {
@@ -202,6 +215,9 @@ void fillCityFrame(
   Uint8List? lines,
   int lineColor = 0,
   double lineWidth = 0,
+  int? maxVertices,
+  // Depths of other bodies, farthest first
+  List<double> bodies = const [],
 }) {
   final level = frame.level;
   final pos = frame.positions, col = frame.colors;
@@ -209,8 +225,28 @@ void fillCityFrame(
   final firstWalls = order.count * wallsFrom;
   var n = 0, walls = 0;
 
-  for (var i = 0; i < order.count; i++) {
+  var first = 0;
+  if (maxVertices != null) {
+    var room = maxVertices;
+    first = order.count;
+    while (first > 0) {
+      final t = order.order[first - 1];
+      final cost =
+          level.firstTriangle[t + 1] -
+          level.firstTriangle[t] +
+          (level.ringStart[level.firstRing[t + 1]] - level.ringStart[level.firstRing[t]]) * 6;
+      if (cost > room) break;
+      room -= cost;
+      first--;
+    }
+  }
+
+  final splits = frame.splits..clear();
+  for (var i = first; i < order.count; i++) {
     final t = order.order[i];
+    while (splits.length < bodies.length && order.key[t] < bodies[splits.length]) {
+      splits.add(n);
+    }
     final h = heights[t];
     final fog = order.fog[t];
     final base = colors[t];
@@ -265,6 +301,9 @@ void fillCityFrame(
       }
     }
   }
+  while (splits.length < bodies.length) {
+    splits.add(n);
+  }
   frame
     ..vertices = n
     ..walls = walls;
@@ -278,8 +317,9 @@ int cityTerritoryAt(
   Offset point, {
   required CityOrder order,
   required CityFrame frame,
+  CityCut? cut,
 }) {
-  sortVisible(mesh, p, heights, order);
+  sortVisible(mesh, p, heights, order, cut: cut);
   final level = frame.level;
   final ring = <double>[];
   for (var i = order.count - 1; i >= 0; i--) {

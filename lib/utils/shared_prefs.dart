@@ -387,6 +387,10 @@ class Prefs with ChatPrefsStorage {
   final String _kCityMapCleanView = "pda_cityMapCleanView";
   final String _kCityOpensPdaMap = "pda_cityOpensPdaMap";
   final String _kCityShowPdaMapButton = "pda_cityShowPdaMapButton";
+  final String _kFlightHangar = "pda_flightHangar";
+  final String _kFlightBook = "pda_flightBook";
+  final String _kFlightOutbox = "pda_flightOutbox";
+  final String _kFlightStage = "pda_flightStage";
   final String _kTerritoryMapDiaryStrip = "pda_territoryMapDiaryStrip";
   final String _kTerritoryMapFlightsButton = "pda_territoryMapFlightsButton";
   final String _kTerritoryMapFlatFlights = "pda_territoryMapFlatFlights";
@@ -3836,6 +3840,38 @@ class Prefs with ChatPrefsStorage {
 
   Future setTerritoryMapCount(String feature, int value) async {
     return await PrefsDatabase.setInt('$_kTerritoryMapCount$feature', value);
+  }
+
+  Future<String> getFlightHangar() async {
+    return await PrefsDatabase.getString(_kFlightHangar, "");
+  }
+
+  Future setFlightHangar(String value) async {
+    return await PrefsDatabase.setString(_kFlightHangar, value);
+  }
+
+  Future<String> getFlightBook() async {
+    return await PrefsDatabase.getString(_kFlightBook, "");
+  }
+
+  Future setFlightBook(String value) async {
+    return await PrefsDatabase.setString(_kFlightBook, value);
+  }
+
+  Future<String> getFlightOutbox() async {
+    return await PrefsDatabase.getString(_kFlightOutbox, "");
+  }
+
+  Future setFlightOutbox(String value) async {
+    return await PrefsDatabase.setString(_kFlightOutbox, value);
+  }
+
+  Future<String> getFlightStage() async {
+    return await PrefsDatabase.getString(_kFlightStage, "");
+  }
+
+  Future setFlightStage(String value) async {
+    return await PrefsDatabase.setString(_kFlightStage, value);
   }
 
   /// ----------------------------

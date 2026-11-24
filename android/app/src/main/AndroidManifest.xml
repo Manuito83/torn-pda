@@ -272,5 +272,7 @@
         <!-- Opt-in per process in HcppLaunchPolicy -->
         <meta-data android:name="io.flutter.embedding.android.EnableHcpp"
             android:value="false" />
+        <meta-data android:name="io.flutter.embedding.android.EnableFlutterGPU"
+            android:value="true" />
     </application>
 </manifest>

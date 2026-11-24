@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 import 'package:torn_pda/models/territory_map/city_ground.dart';
+import 'package:torn_pda/models/territory_map/flight_weather.dart';
 import 'package:torn_pda/models/territory_map/map_changes.dart';
 import 'package:torn_pda/models/territory_map/map_history.dart';
 import 'package:torn_pda/models/territory_map/map_state.dart';
@@ -141,6 +142,11 @@ class TerritoryMapFiles {
 
   Future<({Uint8List? bytes, String etag, bool immutable})?> fetchHistory(int year, String etag) =>
       _fetchPublished('history/$year.json.gz', etag, 'history');
+
+  Future<({Uint8List? bytes, String etag, bool immutable})?> fetchWeather(String etag) =>
+      _fetchPublished('weather.json.gz', etag, 'weather');
+
+  WeatherFile decodeWeather(Uint8List bytes) => parseWeatherFile(utf8.decode(gzip.decode(bytes)));
 
   Future<Uint8List> fetchTerritories(int version) async {
     final response = await _files.get(territoriesFileName(version));

@@ -271,16 +271,15 @@ List<List<double>> orientedRings(Territory territory) {
   final outer = rings.reduce((a, b) => ringArea(b).abs() > ringArea(a).abs() ? b : a);
   return [
     for (final r in rings)
-      if ((ringArea(r) > 0) == (!identical(r, outer) && insideRing(r[0], r[1], outer)))
-        [
-          for (var i = r.length ~/ 2 - 1; i >= 0; i--) ...[r[i * 2], r[i * 2 + 1]],
-        ]
-      else
-        r,
+      if ((ringArea(r) > 0) == (!identical(r, outer) && insideRing(r[0], r[1], outer))) reverseRing(r) else r,
   ];
 }
 
-CityMeshLevel _buildLevel(List<List<List<double>>> shapes, double tolerance) {
+List<double> reverseRing(List<double> r) => [
+  for (var i = r.length ~/ 2 - 1; i >= 0; i--) ...[r[i * 2], r[i * 2 + 1]],
+];
+
+CityMeshLevel buildCityLevel(List<List<List<double>>> shapes, double tolerance) {
   final xs = <double>[], ys = <double>[], light = <int>[], ringStart = <int>[], firstRing = <int>[];
   final triangles = <int>[], firstTriangle = <int>[];
   for (final rings in shapes) {
@@ -350,8 +349,8 @@ CityMesh buildCityMesh(TerritoryFile file) {
   return CityMesh(
     codes: codes,
     bounds: file.bounds,
-    full: _buildLevel(shapes, fullDetail),
-    moving: _buildLevel(shapes, movingDetail),
+    full: buildCityLevel(shapes, fullDetail),
+    moving: buildCityLevel(shapes, movingDetail),
     centerX: centerX,
     centerY: centerY,
     radius: radius,

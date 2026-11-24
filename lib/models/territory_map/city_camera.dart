@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui';
 
 const maxPitch = 1.28;
@@ -45,6 +46,27 @@ class CityProjection {
 
   // Null behind the camera
   Offset? project(double x, double y, double z) => place(x, y, z) ? Offset(sx, sy) : null;
+
+  static const _flatSpan = 10.0;
+
+  bool flatten(Offset around, Float64List matrix) {
+    if (!place(around.dx, around.dy, 0)) return false;
+    final x0 = sx, y0 = sy;
+    if (!place(around.dx + _flatSpan, around.dy, 0)) return false;
+    final ax = (sx - x0) / _flatSpan, ay = (sy - y0) / _flatSpan;
+    if (!place(around.dx, around.dy + _flatSpan, 0)) return false;
+    final bx = (sx - x0) / _flatSpan, by = (sy - y0) / _flatSpan;
+    matrix
+      ..[0] = ax
+      ..[1] = ay
+      ..[4] = bx
+      ..[5] = by
+      ..[10] = 1
+      ..[12] = x0 - ax * around.dx - bx * around.dy
+      ..[13] = y0 - ay * around.dx - by * around.dy
+      ..[15] = 1;
+    return true;
+  }
 
   Rect groundInView() {
     var area = Rect.fromPoints(groundAt(Offset.zero), groundAt(Offset(size.width, 0)));

@@ -59,6 +59,7 @@ import 'package:torn_pda/providers/stakeouts_controller.dart';
 import 'package:torn_pda/providers/targets_provider.dart';
 import 'package:torn_pda/providers/terminal_provider.dart';
 import 'package:torn_pda/providers/restock_widget_topics_controller.dart';
+import 'package:torn_pda/providers/flight_progress_controller.dart';
 import 'package:torn_pda/providers/territory_alerts_controller.dart';
 import 'package:torn_pda/providers/territory_history_controller.dart';
 import 'package:torn_pda/providers/territory_map_controller.dart';
@@ -300,6 +301,7 @@ Future<void> main() async {
         ChangeNotifierProvider<NativeAuthProvider>(create: (context) => NativeAuthProvider()),
         ChangeNotifierProvider<NativeUserProvider>(create: (context) => NativeUserProvider()),
         ChangeNotifierProvider<TerritoryMapController>(create: (context) => TerritoryMapController()),
+        ChangeNotifierProvider<FlightProgressController>(create: (context) => FlightProgressController()),
         ChangeNotifierProvider<TerritoryWarsController>(create: (context) => TerritoryWarsController()),
         ChangeNotifierProvider<TerritoryAlertsController>(create: (context) => TerritoryAlertsController()),
         Provider<RestockWidgetTopicsController>(create: (context) => RestockWidgetTopicsController()),
