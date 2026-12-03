@@ -146,12 +146,12 @@
     {
       "id": "torntools.profile-box",
       "greasyforkId": 582356,
-      "name": "Profile Box: Personal Stats",
-      "description": "Compare personal stats from the profile you are currently viewing.",
+      "name": "Profile Box: Stats & Spies",
+      "description": "Compare personal stats and spy results from the profile you are currently viewing.",
       "category": "profile",
       "usesApiKey": true,
-      "downloadUrl": "https://update.greasyfork.org/scripts/582356/TORN%3A%20TornTools%20-%20Profile%20Box%3A%20Personal%20Stats.user.js",
-      "pageUrl": "https://greasyfork.org/scripts/582356-torn-torntools-profile-box-personal-stats",
+      "downloadUrl": "https://update.greasyfork.org/scripts/582356/TORN%3A%20TornTools%20-%20Profile%20Box%3A%20Stats%20%20Spies.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/582356-torn-torntools-profile-box-stats-spies",
       "matches": [
         "https://*.torn.com/profiles.php*"
       ]
