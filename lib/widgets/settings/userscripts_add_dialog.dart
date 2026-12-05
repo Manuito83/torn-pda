@@ -336,6 +336,8 @@ class UserScriptsAddDialogState extends State<UserScriptsAddDialog> with TickerP
                   maxLines: null,
                   expands: true,
                   autocorrect: false,
+                  smartQuotesType: SmartQuotesType.disabled,
+                  smartDashesType: SmartDashesType.disabled,
                   style: const TextStyle(fontSize: 12),
                   controller: _addSourceController,
                   keyboardType: TextInputType.multiline,
