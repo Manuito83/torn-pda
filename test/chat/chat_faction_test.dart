@@ -42,6 +42,14 @@ class _SlowRetals extends RetalsController {
   }
 }
 
+// The prefs database does real file I/O
+Future<void> _until(bool Function() done) async {
+  final limit = DateTime.now().add(const Duration(seconds: 10));
+  while (!done() && DateTime.now().isBefore(limit)) {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+}
+
 final _now = DateTime.utc(2026, 10, 14, 12);
 
 int _ts(int minutesAgo) => _now.subtract(Duration(minutes: minutesAgo)).millisecondsSinceEpoch ~/ 1000;
@@ -725,6 +733,7 @@ void main() {
 
       ops.retalTab(true);
       ops.retalTab(true);
+      await _until(() => retals.asked > 0);
       await pumpEventQueue();
       expect(retals.asked, 1);
       expect(ops.retalTabFailed.value, isNull);
@@ -735,6 +744,7 @@ void main() {
       ops.retalTab(false);
       ops.retalTab(false);
       ops.retalTab(true);
+      await _until(() => retals.asked > 1);
       await pumpEventQueue();
       expect(retals.asked, 2);
       retals.answer('');
