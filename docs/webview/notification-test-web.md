@@ -438,6 +438,9 @@
             <label>URL callback (notification tapped):</label>
             <input type="text" id="notifUrlCallback" value="https://www.torn.com/gym.php">
 
+            <label>Tag (optional, 1-32 characters: A-Z a-z 0-9 _ . -):</label>
+            <input type="text" id="notifTag" value="notification-tester">
+
             <button onclick="scheduleNotification()">Schedule Notification</button>
         </div>
     </div>
@@ -537,6 +540,26 @@
             </div>
 
             <button onclick="setTimer()">Set Timer</button>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2 class="collapsible">6. Get Notifications</h2>
+        <div class="content">
+            <label>Tag (leave empty to list all JavaScript notifications):</label>
+            <input type="text" id="listTag" value="notification-tester">
+            <button onclick="getNotifications()">List Notifications</button>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2 class="collapsible">7. Cancel Notifications</h2>
+        <div class="content">
+            <label>
+                <span class="required-indicator">REQ</span>
+                Tag to Cancel:</label>
+            <input type="text" id="cancelTag" value="notification-tester">
+            <button onclick="cancelNotifications()">Cancel Notifications</button>
         </div>
     </div>
 
@@ -688,6 +711,9 @@
                 urlCallback: document.getElementById('notifUrlCallback').value,
             };
 
+            const tag = document.getElementById('notifTag').value;
+            if (tag) params.tag = tag;
+
             log(`Scheduling notification ID ${params.id} for ${new Date(params.timestamp).toLocaleString()}`);
             window.flutter_inappwebview.callHandler('scheduleNotification', params)
                 .then(response => {
@@ -746,6 +772,47 @@
                 })
                 .catch(e => {
                     log(`Error checking notification: ${e}`);
+                    showToast(`Error: ${e}`, 'error');
+                });
+        }
+
+        function getNotifications() {
+            const tag = document.getElementById('listTag').value;
+            const params = tag ? { tag: tag } : {};
+
+            log(`Listing notifications${tag ? ` with tag "${tag}"` : ''}`);
+            window.flutter_inappwebview.callHandler('getNotifications', params)
+                .then(response => {
+                    if (response.status === 'error') {
+                        log(`Error listing notifications: ${response.message}`);
+                        showToast(`Error: ${response.message}`, 'error');
+                    } else {
+                        log(`${response.message}: ${JSON.stringify(response.data)}`);
+                        showToast(response.message, 'success');
+                    }
+                })
+                .catch(e => {
+                    log(`Error listing notifications: ${e}`);
+                    showToast(`Error: ${e}`, 'error');
+                });
+        }
+
+        function cancelNotifications() {
+            const params = { tag: document.getElementById('cancelTag').value };
+
+            log(`Cancelling notifications with tag "${params.tag}"`);
+            window.flutter_inappwebview.callHandler('cancelNotifications', params)
+                .then(response => {
+                    if (response.status === 'error') {
+                        log(`Error cancelling notifications: ${response.message}`);
+                        showToast(`Error: ${response.message}`, 'error');
+                    } else {
+                        log(`Notifications cancelled: ${response.message}`);
+                        showToast(response.message, 'success');
+                    }
+                })
+                .catch(e => {
+                    log(`Error cancelling notifications: ${e}`);
                     showToast(`Error: ${e}`, 'error');
                 });
         }
@@ -840,6 +907,9 @@
             document.getElementById('notifToastDuration').value = "3";
             document.getElementById('notifUrlCallback').value = "https://www.torn.com/gym.php";
             document.getElementById('notifOverwrite').value = "true";
+            document.getElementById('notifTag').value = "notification-tester";
+            document.getElementById('listTag').value = "notification-tester";
+            document.getElementById('cancelTag').value = "notification-tester";
             document.getElementById('cancelId').value = "123";
             document.getElementById('checkId').value = "123";
 

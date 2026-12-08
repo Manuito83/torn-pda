@@ -21,12 +21,14 @@ window.flutter_inappwebview.callHandler('scheduleNotification', {
   launchNativeToast: true,                    // Shows a toast confirmation (default: true)
   toastMessage: 'Notification scheduled!',    // (default: if empty a custom message will show with date + time)
   toastColor: 'blue',                         // (default: 'blue', but also accepts 'red' and 'green')
-  toastDurationSeconds: 4                     // Duration of the toast on screen (default: 3). The user can click to close.
-  urlCallback: 'https://www.torn.com/gym.php' // (default: empty)
+  toastDurationSeconds: 4,                    // Duration of the toast on screen (default: 3). The user can click to close.
+  urlCallback: 'https://www.torn.com/gym.php', // (default: empty)
+  tag: 'my-script'                            // Identifies the owner of the notification, e.g. your script name (default: none). See handlers #7 and #8
 });
 ```
 📖 Note: 
 - If `launchNativeToast` is true but `toastMessage` is left empty, a default notification message will be show, containing date and local time, such as: *`Notification scheduled for 2025-01-01 12:00:00.000`*
+- `tag` is optional. It must be a string of 1 to 32 characters, using only letters, digits, `_`, `.` and `-`. Notifications without a tag behave exactly as before.
 
 --
 
@@ -35,6 +37,7 @@ window.flutter_inappwebview.callHandler('scheduleNotification', {
 - Invalid ID (not between 0-9999)
 - Timestamp in the past
 - Duplicate ID without overwrite
+- Invalid `tag` (not a string, empty, longer than 32 characters or containing other characters than `A-Z a-z 0-9 _ . -`)
 
 
 ---
@@ -133,6 +136,8 @@ window.flutter_inappwebview.callHandler('getNotification', {
     - **timestamp:** Scheduled time for the notification (Unix timestamp in milliseconds).
     - **title:** Notification title.
     - **body:** Notification body.
+    - **tag:** The `tag` it was scheduled with, or `null` if it has none.
+    - **urlCallback:** The `urlCallback` it was scheduled with, or `null` if it has none.
 
 - **Error Response:**
   - **status:** `"error"`
@@ -190,6 +195,78 @@ window.flutter_inappwebview.callHandler('getPlatform').then(response => {
 -	iOS
 -	Windows
 -	Unknown
+
+---
+<br/><br/>
+
+## Handler #7 - Get Notifications
+
+Lists the pending notifications that were scheduled from JavaScript, optionally only those with a given `tag`.
+
+🔹 Usage Example:
+
+```javascript
+window.flutter_inappwebview.callHandler('getNotifications', {
+  tag: 'my-script'   // Optional. Without it, all pending JavaScript notifications are returned
+}).then(response => {
+  // Process the response here
+});
+```
+
+### Response Details
+
+- **Success Response:**
+  - **status:** `"success"`
+  - **message:** A message with the number of notifications found.
+  - **data:** An array sorted by timestamp (oldest first), empty if there are none. Each item contains:
+    - **id:** Notification ID (the one used in `scheduleNotification`).
+    - **timestamp:** Scheduled time for the notification (Unix timestamp in milliseconds).
+    - **title:** Notification title.
+    - **body:** Notification body.
+    - **tag:** The notification tag, or `null` if it has none.
+    - **urlCallback:** The notification URL callback, or `null` if it has none.
+
+- **Error Response:**
+  - **status:** `"error"`
+  - **message:** A description of the error, such as an invalid `tag`.
+
+🔸 Error Cases:
+-	Invalid `tag` (see handler #1 for the allowed format)
+
+---
+<br/><br/>
+
+## Handler #8 - Cancel Notifications
+
+Cancels every pending notification scheduled from JavaScript with the given `tag`. There is no cancel-all: cancelling is always scoped to one tag, so use a tag that is unique to your script.
+
+🔹 Usage Example:
+
+```javascript
+window.flutter_inappwebview.callHandler('cancelNotifications', {
+  tag: 'my-script'   // [required]
+}).then(response => {
+  if (response.status === 'success') {
+    console.log(`Cancelled: ${response.data.cancelled}`);
+  }
+});
+```
+
+### Response Details
+
+- **Success Response:**
+  - **status:** `"success"`
+  - **message:** A message with the number of notifications cancelled.
+  - **data:** An object containing:
+    - **cancelled:** Number of notifications cancelled (`0` if none matched).
+
+- **Error Response:**
+  - **status:** `"error"`
+  - **message:** A description of the error.
+
+🔸 Error Cases:
+-	Missing `tag`
+-	Invalid `tag` (see handler #1 for the allowed format)
 
 ---
 ---

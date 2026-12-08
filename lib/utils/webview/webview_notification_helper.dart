@@ -8,6 +8,7 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:torn_pda/main.dart';
 import 'package:torn_pda/utils/alarm_kit_service_ios.dart';
 import 'package:torn_pda/utils/notification.dart';
+import 'package:torn_pda/utils/webview/webview_notification_payload.dart';
 
 class WebviewNotificationsHelper {
   static final FlutterLocalNotificationsPlugin _notificationsPlugin = FlutterLocalNotificationsPlugin();
@@ -24,6 +25,7 @@ class WebviewNotificationsHelper {
     String toastColor = 'blue',
     int toastDurationSeconds = 3,
     String payload = '',
+    String? tag,
     required Function assessNotificationPermissions,
   }) async {
     final int finalId = int.parse('$webviewNotificationIdPrefix$id');
@@ -40,9 +42,13 @@ class WebviewNotificationsHelper {
           return 'Error: Provided payload does not contain a valid URL';
         }
         final validatedUrl = (uri.scheme == 'http') ? uri.replace(scheme: 'https').toString() : urlPart;
-        finalPayload = "$timestampMillis##-88-##$validatedUrl";
+        finalPayload = WebviewNotificationPayload.encode(
+          timestampMillis: timestampMillis,
+          url: validatedUrl,
+          tag: tag,
+        );
       } else {
-        finalPayload = "$timestampMillis##-88-##";
+        finalPayload = WebviewNotificationPayload.encode(timestampMillis: timestampMillis, tag: tag);
       }
     } else {
       return 'Error: Payload error, no valid timestamp found!';
