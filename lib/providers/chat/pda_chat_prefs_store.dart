@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:provider/provider.dart';
+import 'package:torn_pda/main.dart' show navigatorKey;
 import 'package:torn_pda/providers/chat/chat_prefs.dart';
 import 'package:torn_pda/providers/chat/chat_prefs_store.dart';
+import 'package:torn_pda/torn-pda-native/auth/native_user_provider.dart';
 import 'package:torn_pda/utils/background_prefs.dart';
 import 'package:torn_pda/utils/sembast_db.dart';
 
@@ -14,8 +17,10 @@ class PdaChatPrefsStore extends ChatPrefsStore {
   @override
   Future<void> setBool(String key, bool value) async {
     await PrefsDatabase.setBool(key, value);
+    if (key != ChatPrefs.dmPushKey) return;
     // Background isolates read it from SharedPreferences
-    if (key == ChatPrefs.dmPushKey) await BackgroundPrefs().setTornChatDmPush(value);
+    await BackgroundPrefs().setTornChatDmPush(value);
+    navigatorKey.currentContext?.read<NativeUserProvider>().registerPushToken().ignore();
   }
 
   @override
