@@ -112,8 +112,8 @@ import 'package:workmanager/workmanager.dart';
 
 // TODO (App release)
 const String appVersion = '4.1.0';
-const String androidCompilation = '726';
-const String iosCompilation = '726';
+const String androidCompilation = '727';
+const String iosCompilation = '727';
 
 /// All Firestore fields related to alerts configuration
 /// Used for auth recovery and local backup restoration
