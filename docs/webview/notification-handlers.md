@@ -3,7 +3,7 @@
 ## Overview
 This document describes how to use Torn PDA's notification handlers from JavaScript.
 
-Note: refer to this [working example website](https://info.tornpda.com/notifications-test.html) (with Torn PDA) to test these features. Its [source code](https://github.com/Manuito83/torn-pda/blob/notification-handler/docs/webview/notification-test-web.md) is also available for easier reference. 
+Note: refer to this [working example website](https://tornpda.com/developers/notifications-test/) (with Torn PDA) to test these features. Its [source code](https://github.com/Manuito83/torn-pda/blob/master/docs/webview/notification-test-web.md) is also available for easier reference. 
 <br/><br/>
 
 ## Handler #1 - Schedule Notification
@@ -29,6 +29,7 @@ window.flutter_inappwebview.callHandler('scheduleNotification', {
 📖 Note: 
 - If `launchNativeToast` is true but `toastMessage` is left empty, a default notification message will be show, containing date and local time, such as: *`Notification scheduled for 2025-01-01 12:00:00.000`*
 - `tag` is optional. It must be a string of 1 to 32 characters, using only letters, digits, `_`, `.` and `-`. Notifications without a tag behave exactly as before.
+- `urlCallback` must be an `http` or `https` URL. `http` is upgraded to `https`.
 
 --
 
@@ -37,6 +38,7 @@ window.flutter_inappwebview.callHandler('scheduleNotification', {
 - Invalid ID (not between 0-9999)
 - Timestamp in the past
 - Duplicate ID without overwrite
+- Invalid `urlCallback` (not a string, or not an `http` or `https` URL)
 - Invalid `tag` (not a string, empty, longer than 32 characters or containing other characters than `A-Z a-z 0-9 _ . -`)
 
 

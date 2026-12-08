@@ -98,8 +98,8 @@ Using either of these approaches ensures that your code will not attempt to call
 
 ## Notification handlers
 
-- [User scripts notification handlers](./notification-handlers.md), in order to trigger notifications, alarms (Android) and timers (Android) directly from user scripts.
-- [HTML source code](./notification-handlers.md) of the [example website](https://info.tornpda.com/notifications-test.html), which serves as a sandbox for testing notifications, alarms, and timers for Torn PDA using JavaScript code.
+- [User scripts notification handlers](./notification-handlers.md), in order to trigger, list and cancel (by tag) notifications, alarms (Android) and timers (Android) directly from user scripts.
+- [HTML source code](./notification-test-web.md) of the [example website](https://tornpda.com/developers/notifications-test/), which serves as a sandbox for testing notifications, alarms, and timers for Torn PDA using JavaScript code.
 
 ## Live Update handlers
 

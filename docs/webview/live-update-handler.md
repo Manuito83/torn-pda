@@ -37,7 +37,7 @@ window.flutter_inappwebview.callHandler('startLiveUpdate', {
 | `targetTimestamp` | Integer | ✅ Yes   | UNIX timestamp in milliseconds. Must be in the future and at most 24 hours ahead                     |
 | `body`            | String  | ❌ No    | Secondary text (up to 80 characters)                                                                 |
 | `chipText`        | String  | ❌ No    | Text of the status bar chip (up to 7 characters). Default: local time of the target, as `HH:mm`      |
-| `urlCallback`     | String  | ❌ No    | `http` or `https` URL opened in Torn PDA when the card is tapped. `http` is upgraded to `https`      |
+| `urlCallback`     | String  | ❌ No    | `http` or `https` URL (up to 2048 characters) opened in Torn PDA when the card is tapped. `http` is upgraded to `https` |
 
 📖 Note:
 - The countdown runs to `targetTimestamp`, and the card **removes itself at that time**, even if Torn PDA has been closed in the meantime.
@@ -59,7 +59,7 @@ window.flutter_inappwebview.callHandler('startLiveUpdate', {
 - Missing parameters: `title` or `targetTimestamp`
 - `title`, `body` or `chipText` too long, or not a string
 - `targetTimestamp` not an integer, in the past, or more than 24 hours ahead
-- `urlCallback` not a valid `http` or `https` URL
+- `urlCallback` not a valid `http` or `https` URL: longer than 2048 characters, without a host that has a dot (such as `localhost`), or with credentials
 - The device or the user does not allow it. The message then contains the reason code, for example `Live Update not available: BATTERY_RESTRICTED`. Possible codes are `API_TOO_OLD`, `PERMISSION_DENIED` (notifications disabled), `BATTERY_RESTRICTED` (Torn PDA is subject to battery optimization, as for the travel and racing Live Updates) and `UNKNOWN`
 
 Scripts should treat any error as "no Live Update" and fall back to `scheduleNotification`.

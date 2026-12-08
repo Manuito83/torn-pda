@@ -157,6 +157,8 @@ List<_MVersion> _modernChangelog() => [
           _MItem('Chat: copy notes without title'),
           _MItem('Feedback: suggest ideas and report bugs'),
           _MItem('Alerts: events filter for received items', feedbackNumber: 139),
+          _MItem('Scripts: list and cancel notifications by tag'),
+          _MItem('Scripts: show a Live Update with a countdown', androidOnly: true),
         ],
       ),
       _MSection(
@@ -165,6 +167,7 @@ List<_MVersion> _modernChangelog() => [
         color: Color(0xFF2E7D32),
         items: [
           _MItem('Chat: fixed swapped names in lost attack summaries'),
+          _MItem('Chat: fixed DM alerts arriving with DM notifications off'),
           _MItem('Login: fixed captcha reopening in a loop'),
           _MItem('Chat: fixed market price check errors'),
           _MItem('Scripts: fixed freeze with very large scripts'),
