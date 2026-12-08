@@ -1,10 +1,8 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:torn_pda/models/travel/foreign_stock_in.dart';
 import 'package:torn_pda/models/travel/stock_file.dart';
 
@@ -56,11 +54,11 @@ ForeignStockInModel? stockSourceModel(
   return model;
 }
 
-bool stockSourceUnreachable(Object? error) =>
-    error is TimeoutException ||
-    error is SocketException ||
-    error is HandshakeException ||
-    error is http.ClientException;
+const stockConnectTimeout = Duration(seconds: 3);
+const stockResponseTimeout = Duration(seconds: 6);
+
+// Silent origins are not unreachable
+bool stockSourceUnreachable(Object? error) => error is SocketException || error is TlsException;
 
 enum StockFreshness { fresh, aging, old }
 

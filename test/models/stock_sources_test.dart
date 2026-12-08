@@ -110,12 +110,12 @@ void main() {
     ]);
   });
 
-  test('a source is unreachable on timeout, socket, TLS or client errors', () {
+  test('a source is unreachable only on socket or TLS errors', () {
     final cases = <(Object?, bool)>[
-      (TimeoutException('slow'), true),
       (const SocketException('reset'), true),
       (const HandshakeException('tls'), true),
-      (http.ClientException('closed'), true),
+      (TimeoutException('slow'), false),
+      (http.ClientException('closed'), false),
       (const HttpStatusException(503), false),
       (const FormatException('broken file'), false),
       (null, false),
@@ -123,6 +123,68 @@ void main() {
     for (final (error, unreachable) in cases) {
       expect(stockSourceUnreachable(error), unreachable);
     }
+  });
+
+  group('real connections', () {
+    late ServerSocket silent;
+    final held = <Socket>[];
+    final client = stockHttpClient(const Duration(milliseconds: 500));
+
+    setUp(() async {
+      silent = await ServerSocket.bind('127.0.0.1', 0);
+      silent.listen(held.add);
+    });
+
+    tearDown(() async {
+      for (final socket in held) {
+        socket.destroy();
+      }
+      held.clear();
+      await silent.close();
+    });
+
+    tearDownAll(client.close);
+
+    Future<Object?> failure(String url) async {
+      try {
+        await client.get(Uri.parse(url)).timeout(const Duration(seconds: 2));
+        return null;
+      } catch (e) {
+        return e;
+      }
+    }
+
+    test('a server that accepts and never answers is not unreachable', () async {
+      final error = await failure('http://127.0.0.1:${silent.port}/');
+      expect(error, isA<TimeoutException>());
+      expect(stockSourceUnreachable(error), false);
+    });
+
+    test('a TLS handshake that never finishes is unreachable', () async {
+      final error = await failure('https://127.0.0.1:${silent.port}/');
+      expect(error, isA<SocketException>());
+      expect(stockSourceUnreachable(error), true);
+    });
+
+    test('a refused connection is unreachable', () async {
+      final closed = await ServerSocket.bind('127.0.0.1', 0);
+      final port = closed.port;
+      await closed.close();
+      final error = await failure('http://127.0.0.1:$port/');
+      expect(stockSourceUnreachable(error), true);
+    });
+
+    test('a server that drops the request after connecting is not unreachable', () async {
+      final dropper = await ServerSocket.bind('127.0.0.1', 0);
+      dropper.listen((socket) async {
+        await socket.first;
+        socket.destroy();
+      });
+      final error = await failure('http://127.0.0.1:${dropper.port}/');
+      await dropper.close();
+      expect(error, isA<http.ClientException>());
+      expect(stockSourceUnreachable(error), false);
+    });
   });
 
   test('freshness changes at 30 minutes and 2 hours', () {

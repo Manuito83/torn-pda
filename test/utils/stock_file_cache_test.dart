@@ -15,6 +15,8 @@ class _Files extends RemoteFiles {
     required bool viaWorker,
     String etag = '',
     Duration timeout = const Duration(seconds: 10),
+    Duration workerTimeout = const Duration(seconds: 3),
+    bool r2WhenUnreachable = true,
   }) async {
     etagsAsked.add(etag);
     return answers.removeAt(0);

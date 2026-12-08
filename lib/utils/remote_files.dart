@@ -3,8 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:torn_pda/config/territory_map_config.dart';
 import 'package:torn_pda/models/travel/stock_file.dart';
+import 'package:torn_pda/models/travel/stock_sources.dart';
 
 const _devBaseUrl = String.fromEnvironment('TERRITORY_MAP_BASE_URL');
 const _timeout = Duration(seconds: 10);
@@ -15,6 +17,10 @@ const _stocksWorkerDevUrl = String.fromEnvironment('STOCKS_WORKER_URL');
 const stocksWorkerDevMode = kDebugMode && _stocksWorkerDevUrl != '';
 const stocksWorkerUrl = stocksWorkerDevMode ? _stocksWorkerDevUrl : 'https://stocks.tornpda.com';
 
+// Connect timeout covers TCP and TLS
+http.Client stockHttpClient([Duration connect = stockConnectTimeout]) =>
+    IOClient(HttpClient()..connectionTimeout = connect);
+
 class HttpStatusException extends HttpException {
   const HttpStatusException(this.status) : super('download failed ($status)');
 
@@ -24,23 +30,29 @@ class HttpStatusException extends HttpException {
 // Map, stock and flight files we publish
 class RemoteFiles {
   // No header: sample folder only
-  RemoteFiles()
-    : baseUrl = _devBaseUrl.isNotEmpty
+  RemoteFiles({http.Client? client, bool? workerAllowed})
+    : _client = client,
+      _workerAllowedOverride = workerAllowed,
+      baseUrl = _devBaseUrl.isNotEmpty
           ? _devBaseUrl
           : territoryMapHeader.isEmpty
           ? '$territoryMapUrl/sample'
           : territoryMapUrl,
       sample = _devBaseUrl.isEmpty && territoryMapHeader.isEmpty;
 
+  final http.Client? _client;
+  final bool? _workerAllowedOverride;
   final String baseUrl;
   final bool sample;
+  bool get _workerAllowed => _workerAllowedOverride ?? (!sample && (stocksWorkerDevMode || !kDebugMode));
   late final headers = {
     if (territoryMapHeader.isNotEmpty && '$baseUrl/'.startsWith('$territoryMapUrl/')) 'x-pda-map': territoryMapHeader,
   };
 
-  Future<http.Response> get(String path, {String etag = '', Duration timeout = _timeout}) => http
-      .get(Uri.parse('$baseUrl/$path'), headers: {...headers, if (etag.isNotEmpty) 'If-None-Match': etag})
-      .timeout(timeout);
+  Future<http.Response> get(String path, {String etag = '', Duration timeout = _timeout}) => (_client?.get ?? http.get)(
+    Uri.parse('$baseUrl/$path'),
+    headers: {...headers, if (etag.isNotEmpty) 'If-None-Match': etag},
+  ).timeout(timeout);
 
   // Null bytes means 304
   Future<({Uint8List? bytes, String etag})> download(
@@ -55,17 +67,23 @@ class RemoteFiles {
     required bool viaWorker,
     String etag = '',
     Duration timeout = _timeout,
+    Duration workerTimeout = _workerTimeout,
+    bool r2WhenUnreachable = true,
   }) async {
-    if (viaWorker && !sample && (stocksWorkerDevMode || !kDebugMode)) {
+    if (viaWorker && _workerAllowed) {
       try {
         final headers = {
           if (territoryMapHeader.isNotEmpty) 'x-pda-map': territoryMapHeader,
           if (etag.isNotEmpty) 'If-None-Match': etag,
         };
-        final response = await http.get(Uri.parse('$stocksWorkerUrl/$path'), headers: headers).timeout(_workerTimeout);
+        final response = await (_client?.get ?? http.get)(
+          Uri.parse('$stocksWorkerUrl/$path'),
+          headers: headers,
+        ).timeout(workerTimeout);
         return _downloaded(response, etag);
       } catch (e) {
         log('stocks worker: $path failed: $e');
+        if (!r2WhenUnreachable && stockSourceUnreachable(e)) rethrow;
       }
     }
     return download(path, etag: etag, timeout: timeout);
@@ -90,6 +108,8 @@ class StockFileCache {
     required bool viaWorker,
     required bool workerFile,
     Duration timeout = _timeout,
+    Duration workerTimeout = _workerTimeout,
+    bool r2WhenUnreachable = true,
   }) async {
     final paths = [stockFilePath, if (workerFile) workerStockFilePath];
     _held.removeWhere((path, _) => !paths.contains(path));
@@ -102,6 +122,8 @@ class StockFileCache {
             viaWorker: viaWorker,
             etag: _held[path]?.etag ?? '',
             timeout: timeout,
+            workerTimeout: workerTimeout,
+            r2WhenUnreachable: r2WhenUnreachable,
           );
           reached = true;
           final held = heldAfter(

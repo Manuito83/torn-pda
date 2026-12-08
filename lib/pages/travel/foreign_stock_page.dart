@@ -8,7 +8,6 @@ import 'package:bot_toast/bot_toast.dart';
 // Flutter imports:
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:http/http.dart' as http;
 import 'package:flutter_material_design_icons/flutter_material_design_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_pda/drawer.dart';
@@ -158,7 +157,8 @@ class ForeignStockPageState extends State<ForeignStockPage> {
   int _loadId = 0;
   int _finishedLoad = 0;
   StockSource? _source;
-  final _files = RemoteFiles();
+  final _client = stockHttpClient();
+  late final _files = RemoteFiles(client: _client);
   late final _stockFiles = StockFileCache(_files);
   bool _isDataFromCache = false;
 
@@ -298,6 +298,8 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     _stockForecast.dispose();
     _clocks.dispose();
     _sheetController.dispose();
+    _loadId++;
+    _client.close();
     super.dispose();
   }
 
@@ -1064,6 +1066,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
   Future<({ForeignStockInModel? model, String message, bool unreachable})> _getFromSource(
     StockSource source, {
     required bool first,
+    required int load,
   }) async {
     if (kDebugMode && kForceStockSourceFailures.contains(source)) {
       log("🚨 DEBUG MODE: Forcing timeout for ${source.label} to test fallback");
@@ -1082,13 +1085,15 @@ class ForeignStockPageState extends State<ForeignStockPage> {
           final files = await _stockFiles.read(
             viaWorker: _settingsProvider!.foreignStocksWorkerReadRemoteConfig,
             workerFile: _settingsProvider!.foreignStocksWorkerFileRemoteConfig,
-            timeout: const Duration(seconds: 6),
+            timeout: stockResponseTimeout,
+            workerTimeout: stockResponseTimeout,
+            r2WhenUnreachable: false,
           );
           if (files.error case final error? when files.firebase == null && files.worker == null) throw error;
           body = files.firebase;
           workerFile = files.worker;
         } else {
-          final response = await http.get(Uri.parse(source.url!)).timeout(const Duration(seconds: 6));
+          final response = await _client.get(Uri.parse(source.url!)).timeout(stockResponseTimeout);
           if (response.statusCode != 200) throw HttpStatusException(response.statusCode);
           body = response.bodyBytes;
         }
@@ -1110,9 +1115,11 @@ class ForeignStockPageState extends State<ForeignStockPage> {
         failure = e;
         if (first && stockSourceUnreachable(e)) break;
       }
+      if (load != _loadId) break;
       if (attempt == 0) await Future.delayed(const Duration(seconds: 2));
     }
 
+    if (load != _loadId) return (model: null, message: "Superseded by a newer load", unreachable: false);
     unawaited(UsageCounters.apiError(provider, failure, status: failure == null ? status : null));
     logToUser("Provider: $provider, Error: $lastError");
     return (model: null, message: lastError, unreachable: stockSourceUnreachable(failure));
@@ -1172,7 +1179,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     final errors = <String>[];
     for (final source in sources) {
       final first = source == sources.first;
-      final result = await _getFromSource(source, first: first);
+      final result = await _getFromSource(source, first: first, load: load);
       if (load != _loadId) return superseded;
       if (result.model case final model?) {
         _stocksModel = model;
