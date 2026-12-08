@@ -1554,6 +1554,8 @@ class WebViewFullState extends State<WebViewFull>
               assessNotificationPermissions: _assessNotificationPermissions,
             );
 
+            WebviewHandlers.addLiveUpdateHandlers(webview: webViewController!);
+
             WebviewHandlers.addLoadoutChangeHandler(webview: webViewController!);
 
             WebviewHandlers.addScriptApiHandlers(webview: webViewController!);

@@ -29,12 +29,24 @@ class LiveUpdateTapIntentFactory(private val context: Context) {
         )
     }
 
+    fun buildScriptTapIntent(sessionId: String, stateIdentifier: String?, urlCallback: String?): PendingIntent {
+        return buildTapIntent(
+            sessionId = sessionId,
+            action = LiveUpdateIntentExtras.ACTION_SCRIPT_LIVE_UPDATE,
+            route = LiveUpdateIntentExtras.ROUTE_SCRIPT,
+            entryPoint = LiveUpdateIntentExtras.ENTRY_POINT_SCRIPT,
+            contentIdentifier = stateIdentifier,
+            urlCallback = urlCallback,
+        )
+    }
+
     private fun buildTapIntent(
         sessionId: String,
         action: String,
         route: String,
         entryPoint: String,
         contentIdentifier: String?,
+        urlCallback: String? = null,
     ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             this.action = action
@@ -42,6 +54,7 @@ class LiveUpdateTapIntentFactory(private val context: Context) {
                 when (route) {
                     LiveUpdateIntentExtras.ROUTE_TRAVEL -> "tornpda://travel/live"
                     LiveUpdateIntentExtras.ROUTE_RACING -> "tornpda://www.torn.com/page.php?sid=racing"
+                    LiveUpdateIntentExtras.ROUTE_SCRIPT -> scriptDeepLink(urlCallback)
                     else -> "tornpda://www.torn.com"
                 }
             )
@@ -66,4 +79,19 @@ class LiveUpdateTapIntentFactory(private val context: Context) {
             0
         }
     }
+}
+
+private const val DEFAULT_SCRIPT_DEEP_LINK = "tornpda://www.torn.com"
+
+/** Turns a script's http(s) link into the `tornpda://` deep link the app already routes */
+internal fun scriptDeepLink(urlCallback: String?): String {
+    val url = urlCallback?.trim().orEmpty()
+    val rest = when {
+        url.startsWith("https://", ignoreCase = true) -> url.substring("https://".length)
+        url.startsWith("http://", ignoreCase = true) -> url.substring("http://".length)
+        else -> return DEFAULT_SCRIPT_DEEP_LINK
+    }
+    // Dotless hosts (travel, settings, map) are in-app routes, not web pages
+    val host = rest.substringBefore('/').substringBefore('?').substringBefore('#')
+    return if (!host.contains('.') || host.contains('@')) DEFAULT_SCRIPT_DEEP_LINK else "tornpda://$rest"
 }

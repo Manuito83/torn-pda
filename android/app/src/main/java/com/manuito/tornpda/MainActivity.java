@@ -549,7 +549,8 @@ public class MainActivity extends FlutterActivity {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     String channelId = notification.getNotification().getChannelId();
                     if (LiveUpdateNotificationChannel.TRAVEL_CHANNEL_ID.equals(channelId)
-                            || LiveUpdateNotificationChannel.RACING_CHANNEL_ID.equals(channelId)) {
+                            || LiveUpdateNotificationChannel.RACING_CHANNEL_ID.equals(channelId)
+                            || LiveUpdateNotificationChannel.SCRIPT_CHANNEL_ID.equals(channelId)) {
                         continue;
                     }
                 }
