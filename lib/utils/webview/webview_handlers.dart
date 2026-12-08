@@ -26,6 +26,7 @@ import 'package:torn_pda/providers/userscripts_provider.dart';
 import 'package:torn_pda/utils/notification.dart';
 import 'package:torn_pda/utils/script_storage.dart';
 import 'package:torn_pda/utils/webview/webview_notification_helper.dart';
+import 'package:torn_pda/utils/webview/webview_notification_payload.dart';
 import 'package:torn_pda/utils/js_snippets/js_chain_web.dart';
 import 'package:torn_pda/utils/js_snippets/js_chat_profile_icon.dart';
 import 'package:torn_pda/utils/js_snippets/js_quick_items.dart';
@@ -201,6 +202,13 @@ class WebviewHandlers {
         }
         final urlCallback = urlCallbackParam ?? '';
 
+        final tagParam = params['tag'];
+        if (tagParam != null && !WebviewNotificationPayload.isValidTag(tagParam)) {
+          const errorMsg = 'Parameter "tag" ${WebviewNotificationPayload.tagFormatDescription}';
+          log('[PDA Handler Error] $errorMsg');
+          return {'status': 'error', 'message': errorMsg};
+        }
+
         // Combine timestamp and urlCallback in the payload using "##-88-##" as delimiter
         final combinedPayload = "$timestamp##-88-##$urlCallback";
 
@@ -216,6 +224,7 @@ class WebviewHandlers {
           toastDurationSeconds: params['toastDurationSeconds'] ?? 3,
           assessNotificationPermissions: assessNotificationPermissions,
           payload: combinedPayload,
+          tag: tagParam,
         );
 
         if (result.startsWith('Error')) {
@@ -290,16 +299,85 @@ class WebviewHandlers {
           return {'status': 'error', 'message': errorMsg};
         }
 
-        // Split the payload using the "##-88-##" delimiter to extract the timestamp and URL
-        final payloadParts = (notif.payload ?? '').split('##-88-##');
-        final timestampMillis = int.tryParse(payloadParts.first) ?? 0;
+        // Split the payload using the "##-88-##" delimiter to extract the timestamp, URL and tag
+        final payload = WebviewNotificationPayload.parse(notif.payload);
+        final timestampMillis = payload?.timestampMillis ?? 0;
+        final urlCallback = payload?.url ?? '';
 
         final successMsg = 'Notification with ID $id found';
         log('[Notification Query] $successMsg');
         return {
           'status': 'success',
           'message': successMsg,
-          'data': {'id': id, 'timestamp': timestampMillis, 'title': notif.title, 'body': notif.body},
+          'data': {
+            'id': id,
+            'timestamp': timestampMillis,
+            'title': notif.title,
+            'body': notif.body,
+            'tag': payload?.tag,
+            'urlCallback': urlCallback.isEmpty ? null : urlCallback,
+          },
+        };
+      },
+    );
+
+    webview.addJavaScriptHandler(
+      handlerName: 'getNotifications',
+      callback: (JavaScriptHandlerFunctionData data) async {
+        final params = data.args.isNotEmpty ? data.args[0] : null;
+        if (params != null && params is! Map) {
+          const errorMsg = 'Parameters must be passed as an object';
+          log('[PDA Handler Error] $errorMsg');
+          return {'status': 'error', 'message': errorMsg};
+        }
+        final tagParam = params is Map ? params['tag'] : null;
+        if (tagParam != null && !WebviewNotificationPayload.isValidTag(tagParam)) {
+          const errorMsg = 'Parameter "tag" ${WebviewNotificationPayload.tagFormatDescription}';
+          log('[PDA Handler Error] $errorMsg');
+          return {'status': 'error', 'message': errorMsg};
+        }
+
+        final pending = await notificationsPlugin.pendingNotificationRequests();
+        final notifications = WebviewNotificationPayload.filterPending(
+          pending.map((n) => (pluginId: n.id, title: n.title, body: n.body, payload: n.payload)),
+          prefix: webviewNotificationIdPrefix,
+          tag: tagParam,
+        );
+
+        final successMsg = '${notifications.length} notification(s) found';
+        log('[Notification Query] $successMsg');
+        return {'status': 'success', 'message': successMsg, 'data': notifications.map((n) => n.toJson()).toList()};
+      },
+    );
+
+    webview.addJavaScriptHandler(
+      handlerName: 'cancelNotifications',
+      callback: (JavaScriptHandlerFunctionData data) async {
+        final params = data.args.isNotEmpty ? data.args[0] : null;
+        final tagParam = params is Map ? params['tag'] : null;
+        if (!WebviewNotificationPayload.isValidTag(tagParam)) {
+          const errorMsg = 'Missing or invalid parameter "tag": it ${WebviewNotificationPayload.tagFormatDescription}';
+          log('[PDA Handler Error] $errorMsg');
+          return {'status': 'error', 'message': errorMsg};
+        }
+
+        final pending = await notificationsPlugin.pendingNotificationRequests();
+        final matching = WebviewNotificationPayload.filterPending(
+          pending.map((n) => (pluginId: n.id, title: n.title, body: n.body, payload: n.payload)),
+          prefix: webviewNotificationIdPrefix,
+          tag: tagParam,
+        );
+
+        for (final notif in matching) {
+          await notificationsPlugin.cancel(notif.pluginId);
+        }
+
+        final successMsg = '${matching.length} notification(s) with tag "$tagParam" cancelled';
+        log('[Notification Cancel Success] $successMsg');
+        return {
+          'status': 'success',
+          'message': successMsg,
+          'data': {'cancelled': matching.length},
         };
       },
     );
