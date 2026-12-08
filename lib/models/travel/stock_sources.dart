@@ -26,6 +26,12 @@ List<StockSource> stockSources({required bool fileFirst, required bool filePicke
   return filePicked ? [StockSource.tornPda, ...external] : [external.first, StockSource.tornPda, external.last];
 }
 
+// Comma separated, non numbers ignored
+bool isForeignStockTester(String testerIds, int playerId) {
+  if (playerId <= 0) return false;
+  return testerIds.split(',').any((id) => int.tryParse(id.trim()) == playerId);
+}
+
 // Null if old or empty
 ForeignStockInModel? stockSourceModel(
   StockSource source,

@@ -24,6 +24,8 @@ import 'package:torn_pda/widgets/chat/native_chat.dart';
 const remoteConfigDefaults = <String, dynamic>{
   // Foreign Stock and travel
   "foreign_stocks_file_first": false,
+  // Torn ids with both file switches on
+  "foreign_stocks_tester_ids": "",
   // Worker file competes per country
   "foreign_stocks_worker_file": false,
   // Stock files through the worker, else R2
@@ -133,6 +135,7 @@ void applyRemoteConfig(
   required void Function(bool enabled) authRecovery,
 }) {
   // Foreign Stock and travel
+  settings.foreignStocksTesterIdsRemoteConfig = remoteConfig.getString("foreign_stocks_tester_ids");
   settings.foreignStocksFileFirstRemoteConfig = remoteConfig.getBool("foreign_stocks_file_first");
   settings.foreignStocksWorkerFileRemoteConfig = remoteConfig.getBool("foreign_stocks_worker_file");
   settings.foreignStocksWorkerReadRemoteConfig = remoteConfig.getBool("foreign_stocks_worker_read");

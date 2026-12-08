@@ -200,6 +200,24 @@ void main() {
     }
   });
 
+  test('tester list matches the player id', () {
+    const cases = [
+      (ids: '', player: 123, tester: false),
+      (ids: '123', player: 123, tester: true),
+      (ids: '1, 123 ,5', player: 123, tester: true),
+      (ids: ' 123 ', player: 123, tester: true),
+      (ids: '1,2,3', player: 123, tester: false),
+      (ids: '1234,12', player: 123, tester: false),
+      (ids: 'abc,,12x,123', player: 123, tester: true),
+      (ids: 'abc,;,-', player: 123, tester: false),
+      (ids: '0', player: 0, tester: false),
+      (ids: '123', player: 0, tester: false),
+    ];
+    for (final c in cases) {
+      expect(isForeignStockTester(c.ids, c.player), c.tester);
+    }
+  });
+
   test('age reads in the biggest unit', () {
     final cases = [
       (const Duration(seconds: 59), 'now'),

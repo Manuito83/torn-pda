@@ -28,6 +28,7 @@ import 'package:torn_pda/models/travel/stock_sources.dart';
 import 'package:torn_pda/models/webview/hcpp_decision.dart';
 import 'package:torn_pda/providers/api/api_v2_calls.dart';
 import 'package:torn_pda/providers/flights_sharing.dart';
+import 'package:torn_pda/providers/user_controller.dart';
 import 'package:torn_pda/utils/appwidget/installed_widgets_info.dart';
 import 'package:torn_pda/utils/firebase_firestore.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_bridge.dart';
@@ -988,20 +989,40 @@ class SettingsProvider extends ChangeNotifier {
   }
 
   bool _foreignStocksFileFirstRemoteConfig = false;
-  bool get foreignStocksFileFirstRemoteConfig => _foreignStocksFileFirstRemoteConfig;
+  bool get foreignStocksFileFirstRemoteConfig {
+    final on = _foreignStocksFileFirstRemoteConfig || _isForeignStockTester;
+    if (on) _pickFileFirstOnce();
+    return on;
+  }
+
   set foreignStocksFileFirstRemoteConfig(bool value) {
     _foreignStocksFileFirstRemoteConfig = value;
-    if (value && !_foreignStocksFileDefaultDone) {
-      _foreignStocksFileDefaultDone = true;
-      _foreignStocksFilePicked = true;
-      Prefs().setForeignStocksFileDefaultDone(true);
-      Prefs().setForeignStocksFilePicked(true);
-    }
+    if (value) _pickFileFirstOnce();
     notifyListeners();
   }
 
+  void _pickFileFirstOnce() {
+    if (_foreignStocksFileDefaultDone) return;
+    _foreignStocksFileDefaultDone = true;
+    _foreignStocksFilePicked = true;
+    Prefs().setForeignStocksFileDefaultDone(true);
+    Prefs().setForeignStocksFilePicked(true);
+  }
+
+  // Checked against the current player
+  String _foreignStocksTesterIdsRemoteConfig = "";
+  set foreignStocksTesterIdsRemoteConfig(String value) {
+    _foreignStocksTesterIdsRemoteConfig = value;
+    notifyListeners();
+  }
+
+  bool get _isForeignStockTester {
+    if (_foreignStocksTesterIdsRemoteConfig.isEmpty || !Get.isRegistered<UserController>()) return false;
+    return isForeignStockTester(_foreignStocksTesterIdsRemoteConfig, Get.find<UserController>().playerId);
+  }
+
   bool _foreignStocksWorkerFileRemoteConfig = false;
-  bool get foreignStocksWorkerFileRemoteConfig => _foreignStocksWorkerFileRemoteConfig;
+  bool get foreignStocksWorkerFileRemoteConfig => _foreignStocksWorkerFileRemoteConfig || _isForeignStockTester;
   set foreignStocksWorkerFileRemoteConfig(bool value) {
     _foreignStocksWorkerFileRemoteConfig = value;
     notifyListeners();
