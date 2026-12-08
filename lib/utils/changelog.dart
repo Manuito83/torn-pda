@@ -157,8 +157,8 @@ List<_MVersion> _modernChangelog() => [
           _MItem('Chat: copy notes without title'),
           _MItem('Feedback: suggest ideas and report bugs'),
           _MItem('Alerts: events filter for received items', feedbackNumber: 139),
-          _MItem('Scripts: list and cancel notifications by tag'),
-          _MItem('Scripts: show a Live Update with a countdown', androidOnly: true),
+          _MItem('Scripts: list and cancel notifications by tag [bombel]'),
+          _MItem('Scripts: show a Live Update with a countdown [bombel]', androidOnly: true),
         ],
       ),
       _MSection(
