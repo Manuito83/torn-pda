@@ -2,7 +2,8 @@ package com.manuito.tornpda.liveupdates
 
 enum class LiveUpdateActivityType(val wireName: String) {
     TRAVEL("travel"),
-    RACING("racing");
+    RACING("racing"),
+    SCRIPT("script");
 
     companion object {
         fun fromWireName(value: String?): LiveUpdateActivityType {
@@ -139,8 +140,11 @@ object LiveUpdateIntentExtras {
     const val EXTRA_CONTENT_IDENTIFIER = "live_update_content_identifier"
     const val ROUTE_TRAVEL = "travel"
     const val ROUTE_RACING = "racing"
+    const val ROUTE_SCRIPT = "script"
     const val ENTRY_POINT_TRAVEL = "live_update_travel"
     const val ENTRY_POINT_RACING = "live_update_racing"
+    const val ENTRY_POINT_SCRIPT = "live_update_script"
     const val ACTION_TRAVEL_LIVE_UPDATE = "com.manuito.tornpda.action.TRAVEL_LIVE_UPDATE"
     const val ACTION_RACING_LIVE_UPDATE = "com.manuito.tornpda.action.RACING_LIVE_UPDATE"
+    const val ACTION_SCRIPT_LIVE_UPDATE = "com.manuito.tornpda.action.SCRIPT_LIVE_UPDATE"
 }

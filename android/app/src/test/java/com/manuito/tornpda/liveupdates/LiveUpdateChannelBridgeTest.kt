@@ -4,6 +4,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,7 +14,7 @@ class LiveUpdateChannelBridgeTest {
     fun startCallReturnsStructuredResult() {
         val manager = FakeManager()
         val emitter = RecordingEmitter()
-        val bridge = LiveUpdateChannelBridge(manager, manager, emitter)
+        val bridge = LiveUpdateChannelBridge(manager, manager, manager, emitter)
 
         val call = MethodCall("startTravelActivity", mapOf("foo" to "bar"))
         val result = RecordingResult()
@@ -34,7 +35,7 @@ class LiveUpdateChannelBridgeTest {
     fun endCallPassesSessionId() {
         val manager = FakeManager()
         val emitter = RecordingEmitter()
-        val bridge = LiveUpdateChannelBridge(manager, manager, emitter)
+        val bridge = LiveUpdateChannelBridge(manager, manager, manager, emitter)
 
         val call = MethodCall("endTravelActivity", mapOf("sessionId" to "session-123"))
         val result = RecordingResult()
@@ -47,10 +48,35 @@ class LiveUpdateChannelBridgeTest {
     }
 
     @Test
+    fun scriptCallsRouteToScriptManagerOnly() {
+        val travel = FakeManager()
+        val racing = FakeManager()
+        val script = FakeManager()
+        val bridge = LiveUpdateChannelBridge(travel, racing, script, RecordingEmitter())
+
+        val startResult = RecordingResult()
+        bridge.onMethodCall(MethodCall("startScriptActivity", mapOf("titleText" to "Chain")), startResult)
+
+        assertEquals("Chain", script.lastStartPayload?.get("titleText"))
+        assertNull(travel.lastStartPayload)
+        assertNull(racing.lastStartPayload)
+        assertEquals("started", (startResult.successValue as Map<*, *>)["status"])
+
+        val endResult = RecordingResult()
+        bridge.onMethodCall(MethodCall("endScriptActivity", null), endResult)
+
+        assertTrue(script.endCalled)
+        assertNull(script.lastEndSessionId)
+        assertFalse(travel.endCalled)
+        assertFalse(racing.endCalled)
+        assertTrue((endResult.successValue as Map<*, *>)["success"] as Boolean)
+    }
+
+    @Test
     fun capabilityRequestsReturnCachedSnapshot() {
         val manager = FakeManager()
         val emitter = RecordingEmitter()
-        val bridge = LiveUpdateChannelBridge(manager, manager, emitter)
+        val bridge = LiveUpdateChannelBridge(manager, manager, manager, emitter)
 
         val result = RecordingResult()
         bridge.onMethodCall(MethodCall("getLiveUpdateCapabilities", null), result)
@@ -63,7 +89,7 @@ class LiveUpdateChannelBridgeTest {
     fun managerEventsEmitThroughEmitter() {
         val manager = FakeManager()
         val emitter = RecordingEmitter()
-        val bridge = LiveUpdateChannelBridge(manager, manager, emitter)
+        val bridge = LiveUpdateChannelBridge(manager, manager, manager, emitter)
 
         manager.emitStatus()
         manager.emitCapability()
@@ -81,10 +107,24 @@ class LiveUpdateChannelBridgeTest {
     }
 
     @Test
+    fun scriptStatusEventsAreNotForwardedToDart() {
+        // They carry no activity type, so the travel and racing controllers would act on them
+        val travel = FakeManager()
+        val racing = FakeManager()
+        val script = FakeManager()
+        val emitter = RecordingEmitter()
+        LiveUpdateChannelBridge(travel, racing, script, emitter)
+
+        assertTrue(travel.listener != null)
+        assertTrue(racing.listener != null)
+        assertTrue(script.listener == null)
+    }
+
+    @Test
     fun unknownMethodReturnsNotImplemented() {
         val manager = FakeManager()
         val emitter = RecordingEmitter()
-        val bridge = LiveUpdateChannelBridge(manager, manager, emitter)
+        val bridge = LiveUpdateChannelBridge(manager, manager, manager, emitter)
 
         val result = RecordingResult()
         bridge.onMethodCall(MethodCall("unknown", null), result)
@@ -96,6 +136,7 @@ class LiveUpdateChannelBridgeTest {
     private class FakeManager : LiveUpdateManager {
         var lastStartPayload: Map<String, Any?>? = null
         var lastEndSessionId: String? = null
+        var endCalled: Boolean = false
         var listener: LiveUpdateManagerListener? = null
         var isAnyActiveValue: Boolean = false
 
@@ -117,6 +158,7 @@ class LiveUpdateChannelBridgeTest {
 
         override fun end(sessionId: String?): LiveUpdateEndResult {
             lastEndSessionId = sessionId
+            endCalled = true
             return LiveUpdateEndResult(success = true)
         }
 

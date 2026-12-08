@@ -8,6 +8,8 @@
     <string name="travel_live_update_channel_description">Shows real-time travel countdowns on the lock screen and notification shade.</string>
     <string name="racing_live_update_channel_name">Racing updates</string>
     <string name="racing_live_update_channel_description">Shows real-time racing countdowns on the lock screen and notification shade.</string>
+    <string name="script_live_update_channel_name">Script updates</string>
+    <string name="script_live_update_channel_description">Shows countdowns started by user scripts on the lock screen and notification shade.</string>
     <string name="live_update_eta_pattern">ETA %1$s</string>
     <string name="live_update_arrived_label">Arrived</string>
     <string name="live_update_unknown_eta">ETA unavailable</string>

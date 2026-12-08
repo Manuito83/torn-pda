@@ -9,6 +9,7 @@ Index:
   - [Utility handlers](#utility-handlers)
   - [HTTP handlers](#http-handlers)
   - [Notification handlers](#notification-handlers)
+  - [Live Update handlers](#live-update-handlers)
 
 ## Platform readiness before calling a handler
 
@@ -99,3 +100,7 @@ Using either of these approaches ensures that your code will not attempt to call
 
 - [User scripts notification handlers](./notification-handlers.md), in order to trigger notifications, alarms (Android) and timers (Android) directly from user scripts.
 - [HTML source code](./notification-handlers.md) of the [example website](https://info.tornpda.com/notifications-test.html), which serves as a sandbox for testing notifications, alarms, and timers for Torn PDA using JavaScript code.
+
+## Live Update handlers
+
+- [Live Update handlers](./live-update-handler.md), in order to show a Live Update (a countdown card on the lock screen and status bar) from user scripts. Android only.
