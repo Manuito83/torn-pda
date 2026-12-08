@@ -1086,7 +1086,6 @@ class ForeignStockPageState extends State<ForeignStockPage> {
             viaWorker: _settingsProvider!.foreignStocksWorkerReadRemoteConfig,
             workerFile: _settingsProvider!.foreignStocksWorkerFileRemoteConfig,
             timeout: stockResponseTimeout,
-            workerTimeout: stockResponseTimeout,
             r2WhenUnreachable: false,
           );
           if (files.error case final error? when files.firebase == null && files.worker == null) throw error;
