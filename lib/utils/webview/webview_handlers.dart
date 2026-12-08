@@ -23,6 +23,7 @@ import 'package:torn_pda/providers/quick_items_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_pda/main.dart';
 import 'package:torn_pda/providers/userscripts_provider.dart';
+import 'package:torn_pda/models/webview/webview_notification_payload.dart';
 import 'package:torn_pda/utils/notification.dart';
 import 'package:torn_pda/utils/script_storage.dart';
 import 'package:torn_pda/utils/webview/webview_notification_helper.dart';
@@ -201,6 +202,13 @@ class WebviewHandlers {
         }
         final urlCallback = urlCallbackParam ?? '';
 
+        final tagParam = params['tag'];
+        if (tagParam != null && !isValidWebviewNotificationTag(tagParam)) {
+          const errorMsg = 'Parameter "tag" $webviewNotificationTagFormat';
+          log('[PDA Handler Error] $errorMsg');
+          return {'status': 'error', 'message': errorMsg};
+        }
+
         // Combine timestamp and urlCallback in the payload using "##-88-##" as delimiter
         final combinedPayload = "$timestamp##-88-##$urlCallback";
 
@@ -216,6 +224,7 @@ class WebviewHandlers {
           toastDurationSeconds: params['toastDurationSeconds'] ?? 3,
           assessNotificationPermissions: assessNotificationPermissions,
           payload: combinedPayload,
+          tag: tagParam,
         );
 
         if (result.startsWith('Error')) {
@@ -290,16 +299,23 @@ class WebviewHandlers {
           return {'status': 'error', 'message': errorMsg};
         }
 
-        // Split the payload using the "##-88-##" delimiter to extract the timestamp and URL
-        final payloadParts = (notif.payload ?? '').split('##-88-##');
-        final timestampMillis = int.tryParse(payloadParts.first) ?? 0;
+        final payload = parseWebviewNotificationPayload(notif.payload);
+        final timestampMillis = payload?.timestampMillis ?? 0;
+        final urlCallback = payload?.url ?? '';
 
         final successMsg = 'Notification with ID $id found';
         log('[Notification Query] $successMsg');
         return {
           'status': 'success',
           'message': successMsg,
-          'data': {'id': id, 'timestamp': timestampMillis, 'title': notif.title, 'body': notif.body},
+          'data': {
+            'id': id,
+            'timestamp': timestampMillis,
+            'title': notif.title,
+            'body': notif.body,
+            'tag': payload?.tag,
+            'urlCallback': urlCallback.isEmpty ? null : urlCallback,
+          },
         };
       },
     );

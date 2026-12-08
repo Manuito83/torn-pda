@@ -11,6 +11,7 @@ import io.flutter.plugin.common.MethodChannel
 class LiveUpdateChannelBridge(
     private val travelManager: LiveUpdateManager,
     private val racingManager: LiveUpdateManager,
+    private val scriptManager: LiveUpdateManager,
     private val eventEmitter: LiveUpdateEventEmitter,
     private val context: Context? = null,
 ) : MethodChannel.MethodCallHandler, LiveUpdateManagerListener {
@@ -18,6 +19,7 @@ class LiveUpdateChannelBridge(
     init {
         travelManager.addListener(this)
         racingManager.addListener(this)
+        // No script listener: events carry no type
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -35,6 +37,12 @@ class LiveUpdateChannelBridge(
                     result.success(startResult.toMap())
                 }
 
+                START_SCRIPT_ACTIVITY -> {
+                    val payload = (call.arguments as? Map<*, *>)?.mapKeys { it.key.toString() }.orEmpty()
+                    val startResult = scriptManager.startOrUpdate(payload)
+                    result.success(startResult.toMap())
+                }
+
                 END_TRAVEL_ACTIVITY -> {
                     val sessionId = (call.arguments as? Map<*, *>)?.get("sessionId") as? String
                     val endResult = travelManager.end(sessionId)
@@ -44,6 +52,11 @@ class LiveUpdateChannelBridge(
                 END_RACING_ACTIVITY -> {
                     val sessionId = (call.arguments as? Map<*, *>)?.get("sessionId") as? String
                     val endResult = racingManager.end(sessionId)
+                    result.success(endResult.toMap())
+                }
+
+                END_SCRIPT_ACTIVITY -> {
+                    val endResult = scriptManager.end(null)
                     result.success(endResult.toMap())
                 }
 
@@ -144,8 +157,10 @@ class LiveUpdateChannelBridge(
         const val CHANNEL_NAME = "com.tornpda.liveactivity"
         private const val START_TRAVEL_ACTIVITY = "startTravelActivity"
         private const val START_RACING_ACTIVITY = "startRacingActivity"
+        private const val START_SCRIPT_ACTIVITY = "startScriptActivity"
         private const val END_TRAVEL_ACTIVITY = "endTravelActivity"
         private const val END_RACING_ACTIVITY = "endRacingActivity"
+        private const val END_SCRIPT_ACTIVITY = "endScriptActivity"
         private const val IS_ANY_TRAVEL_ACTIVITY_ACTIVE = "isAnyTravelActivityActive"
         private const val IS_ANY_RACING_ACTIVITY_ACTIVE = "isAnyRacingActivityActive"
         private const val GET_PUSH_TO_START_TOKEN = "getPushToStartToken"

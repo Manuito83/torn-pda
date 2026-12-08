@@ -111,6 +111,41 @@ class LiveActivityBridgeController extends GetxController {
     }
   }
 
+  /// Android only
+  Future<LiveUpdateStartResult> startScriptActivity({required Map<String, dynamic> arguments}) async {
+    if (!_isInitialized) {
+      initializeHandler();
+    }
+    try {
+      final dynamic response = await _channel.invokeMethod('startScriptActivity', arguments);
+      final result = LiveUpdateStartResult.fromDynamic(response);
+      if (result.capabilitySnapshot != null) {
+        _emitCapabilitySnapshot(result.capabilitySnapshot!);
+      }
+      return result;
+    } on PlatformException catch (e) {
+      log("LiveActivityBridgeService: PlatformException during script start/update: ${e.message}");
+      return LiveUpdateStartResult(status: LiveUpdateRequestStatus.error, errorMessage: e.message);
+    } catch (e) {
+      log("LiveActivityBridgeService: Generic error during script start/update: $e");
+      return const LiveUpdateStartResult(status: LiveUpdateRequestStatus.error);
+    }
+  }
+
+  Future<LiveUpdateEndResult> endScriptActivity() async {
+    if (!_isInitialized) initializeHandler();
+    try {
+      final dynamic response = await _channel.invokeMethod('endScriptActivity');
+      return LiveUpdateEndResult.fromDynamic(response);
+    } on PlatformException catch (e) {
+      log("LiveActivityBridgeService: PlatformException ending script activity: ${e.message}");
+      return LiveUpdateEndResult(success: false, errorMessage: e.message);
+    } catch (e) {
+      log("LiveActivityBridgeService: Generic error ending script activity: $e");
+      return const LiveUpdateEndResult(success: false);
+    }
+  }
+
   Future<LiveUpdateEndResult> endActivity({String? sessionId}) async {
     if (!_isInitialized) initializeHandler();
     try {

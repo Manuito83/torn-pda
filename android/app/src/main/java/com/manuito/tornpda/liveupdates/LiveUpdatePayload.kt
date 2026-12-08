@@ -35,16 +35,25 @@ data class LiveUpdatePayload(
     val routeCountry: String?
         get() = extras["routeCountry"] as? String
 
+    val chipText: String?
+        get() = extras["chipText"] as? String
+
+    val urlCallback: String?
+        get() = extras["urlCallback"] as? String
+
     val contentIdentifier: String?
         get() = when (activityType) {
             LiveUpdateActivityType.TRAVEL -> travelIdentifier
             LiveUpdateActivityType.RACING -> stateIdentifier
+            LiveUpdateActivityType.SCRIPT -> stateIdentifier
         }
 
     fun isValidFor(activityType: LiveUpdateActivityType = this.activityType): Boolean {
         return when (activityType) {
             LiveUpdateActivityType.TRAVEL -> arrivalTimeTimestamp != null && departureTimeTimestamp != null
             LiveUpdateActivityType.RACING -> !stateIdentifier.isNullOrBlank() && !titleText.isNullOrBlank()
+            LiveUpdateActivityType.SCRIPT ->
+                !stateIdentifier.isNullOrBlank() && !titleText.isNullOrBlank() && (targetTimeTimestamp ?: 0L) > 0L
         }
     }
 
