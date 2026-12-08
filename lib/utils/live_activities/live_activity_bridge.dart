@@ -111,7 +111,7 @@ class LiveActivityBridgeController extends GetxController {
     }
   }
 
-  /// Android only: starts or updates the single Live Update that user scripts share
+  /// Android only
   Future<LiveUpdateStartResult> startScriptActivity({required Map<String, dynamic> arguments}) async {
     if (!_isInitialized) {
       initializeHandler();

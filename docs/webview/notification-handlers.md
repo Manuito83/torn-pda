@@ -231,6 +231,7 @@ window.flutter_inappwebview.callHandler('getNotifications', {
   - **message:** A description of the error, such as an invalid `tag`.
 
 🔸 Error Cases:
+-	Parameters must be passed as an object
 -	Invalid `tag` (see handler #1 for the allowed format)
 
 ---
@@ -265,6 +266,7 @@ window.flutter_inappwebview.callHandler('cancelNotifications', {
   - **message:** A description of the error.
 
 🔸 Error Cases:
+-	Parameters must be passed as an object
 -	Missing `tag`
 -	Invalid `tag` (see handler #1 for the allowed format)
 

@@ -83,7 +83,6 @@ class LiveUpdateTapIntentFactory(private val context: Context) {
 
 private const val DEFAULT_SCRIPT_DEEP_LINK = "tornpda://www.torn.com"
 
-/** Turns a script's http(s) link into the `tornpda://` deep link the app already routes */
 internal fun scriptDeepLink(urlCallback: String?): String {
     val url = urlCallback?.trim().orEmpty()
     val rest = when {
@@ -91,7 +90,7 @@ internal fun scriptDeepLink(urlCallback: String?): String {
         url.startsWith("http://", ignoreCase = true) -> url.substring("http://".length)
         else -> return DEFAULT_SCRIPT_DEEP_LINK
     }
-    // Dotless hosts (travel, settings, map) are in-app routes, not web pages
+    // Dotless hosts are in-app routes
     val host = rest.substringBefore('/').substringBefore('?').substringBefore('#')
     return if (!host.contains('.') || host.contains('@')) DEFAULT_SCRIPT_DEEP_LINK else "tornpda://$rest"
 }

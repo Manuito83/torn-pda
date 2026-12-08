@@ -11,11 +11,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/**
- * Builds the Live Update a user script requests: a promoted-ongoing chip with a
- * countdown to the target time. The system removes it at the target time through
- * the notification timeout, so it goes away even if the app has been killed.
- */
 class ScriptLiveUpdateNotificationFactory(
     private val context: Context,
 ) {
@@ -37,7 +32,7 @@ class ScriptLiveUpdateNotificationFactory(
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-            // Ongoing only where the user can still swipe it away (Android 14+)
+            // Still swipeable on Android 14+
             .setOngoing(Build.VERSION.SDK_INT >= 34)
             .setShowWhen(true)
             .setUsesChronometer(true)
@@ -56,7 +51,7 @@ class ScriptLiveUpdateNotificationFactory(
     }
 }
 
-/** The script's own chip text, or the local clock time of the target (HH:mm) */
+/** Script chip text, or target time HH:mm */
 internal fun scriptChipText(
     chipText: String?,
     targetMillis: Long,

@@ -23,13 +23,10 @@ import 'package:torn_pda/providers/quick_items_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_pda/main.dart';
 import 'package:torn_pda/providers/userscripts_provider.dart';
-import 'package:torn_pda/utils/live_activities/live_activity_bridge.dart';
-import 'package:torn_pda/utils/live_activities/live_update_models.dart';
+import 'package:torn_pda/models/webview/webview_notification_payload.dart';
 import 'package:torn_pda/utils/notification.dart';
 import 'package:torn_pda/utils/script_storage.dart';
-import 'package:torn_pda/utils/webview/webview_live_update_request.dart';
 import 'package:torn_pda/utils/webview/webview_notification_helper.dart';
-import 'package:torn_pda/utils/webview/webview_notification_payload.dart';
 import 'package:torn_pda/utils/js_snippets/js_chain_web.dart';
 import 'package:torn_pda/utils/js_snippets/js_chat_profile_icon.dart';
 import 'package:torn_pda/utils/js_snippets/js_quick_items.dart';
@@ -206,8 +203,8 @@ class WebviewHandlers {
         final urlCallback = urlCallbackParam ?? '';
 
         final tagParam = params['tag'];
-        if (tagParam != null && !WebviewNotificationPayload.isValidTag(tagParam)) {
-          const errorMsg = 'Parameter "tag" ${WebviewNotificationPayload.tagFormatDescription}';
+        if (tagParam != null && !isValidWebviewNotificationTag(tagParam)) {
+          const errorMsg = 'Parameter "tag" $webviewNotificationTagFormat';
           log('[PDA Handler Error] $errorMsg');
           return {'status': 'error', 'message': errorMsg};
         }
@@ -302,8 +299,7 @@ class WebviewHandlers {
           return {'status': 'error', 'message': errorMsg};
         }
 
-        // Split the payload using the "##-88-##" delimiter to extract the timestamp, URL and tag
-        final payload = WebviewNotificationPayload.parse(notif.payload);
+        final payload = parseWebviewNotificationPayload(notif.payload);
         final timestampMillis = payload?.timestampMillis ?? 0;
         final urlCallback = payload?.url ?? '';
 
@@ -320,67 +316,6 @@ class WebviewHandlers {
             'tag': payload?.tag,
             'urlCallback': urlCallback.isEmpty ? null : urlCallback,
           },
-        };
-      },
-    );
-
-    webview.addJavaScriptHandler(
-      handlerName: 'getNotifications',
-      callback: (JavaScriptHandlerFunctionData data) async {
-        final params = data.args.isNotEmpty ? data.args[0] : null;
-        if (params != null && params is! Map) {
-          const errorMsg = 'Parameters must be passed as an object';
-          log('[PDA Handler Error] $errorMsg');
-          return {'status': 'error', 'message': errorMsg};
-        }
-        final tagParam = params is Map ? params['tag'] : null;
-        if (tagParam != null && !WebviewNotificationPayload.isValidTag(tagParam)) {
-          const errorMsg = 'Parameter "tag" ${WebviewNotificationPayload.tagFormatDescription}';
-          log('[PDA Handler Error] $errorMsg');
-          return {'status': 'error', 'message': errorMsg};
-        }
-
-        final pending = await notificationsPlugin.pendingNotificationRequests();
-        final notifications = WebviewNotificationPayload.filterPending(
-          pending.map((n) => (pluginId: n.id, title: n.title, body: n.body, payload: n.payload)),
-          prefix: webviewNotificationIdPrefix,
-          tag: tagParam,
-        );
-
-        final successMsg = '${notifications.length} notification(s) found';
-        log('[Notification Query] $successMsg');
-        return {'status': 'success', 'message': successMsg, 'data': notifications.map((n) => n.toJson()).toList()};
-      },
-    );
-
-    webview.addJavaScriptHandler(
-      handlerName: 'cancelNotifications',
-      callback: (JavaScriptHandlerFunctionData data) async {
-        final params = data.args.isNotEmpty ? data.args[0] : null;
-        final tagParam = params is Map ? params['tag'] : null;
-        if (!WebviewNotificationPayload.isValidTag(tagParam)) {
-          const errorMsg = 'Missing or invalid parameter "tag": it ${WebviewNotificationPayload.tagFormatDescription}';
-          log('[PDA Handler Error] $errorMsg');
-          return {'status': 'error', 'message': errorMsg};
-        }
-
-        final pending = await notificationsPlugin.pendingNotificationRequests();
-        final matching = WebviewNotificationPayload.filterPending(
-          pending.map((n) => (pluginId: n.id, title: n.title, body: n.body, payload: n.payload)),
-          prefix: webviewNotificationIdPrefix,
-          tag: tagParam,
-        );
-
-        for (final notif in matching) {
-          await notificationsPlugin.cancel(notif.pluginId);
-        }
-
-        final successMsg = '${matching.length} notification(s) with tag "$tagParam" cancelled';
-        log('[Notification Cancel Success] $successMsg');
-        return {
-          'status': 'success',
-          'message': successMsg,
-          'data': {'cancelled': matching.length},
         };
       },
     );
@@ -459,74 +394,6 @@ class WebviewHandlers {
         }
         log('[JS Handler] Platform queried: $platform');
         return {'status': 'success', 'platform': platform};
-      },
-    );
-  }
-
-  /// Registers the Live Update handlers (Android only)
-  static void addLiveUpdateHandlers({required InAppWebViewController webview}) {
-    webview.addJavaScriptHandler(
-      handlerName: 'startLiveUpdate',
-      callback: (JavaScriptHandlerFunctionData data) async {
-        if (!Platform.isAndroid) {
-          const errorMsg = 'Error: Live Updates from scripts are only supported on Android';
-          log('[Live Update Handler] $errorMsg');
-          return {'status': 'error', 'message': errorMsg};
-        }
-
-        final WebviewLiveUpdateRequest request;
-        try {
-          request = WebviewLiveUpdateRequest.parse(
-            data.args.isEmpty ? null : data.args[0],
-            nowMillis: DateTime.now().millisecondsSinceEpoch,
-          );
-        } on FormatException catch (e) {
-          log('[Live Update Handler Error] ${e.message}');
-          return {'status': 'error', 'message': e.message};
-        }
-
-        final result = await Get.find<LiveActivityBridgeController>().startScriptActivity(
-          arguments: request.toNativeArguments(),
-        );
-
-        if (result.isSuccess) {
-          final state = result.status.name;
-          log('[Live Update Handler] Live Update $state');
-          return {
-            'status': 'success',
-            'message': 'Live Update $state',
-            'data': {'state': state},
-          };
-        }
-
-        final reasonCode = result.reason?.name
-            .replaceAllMapped(RegExp('[A-Z]'), (match) => '_${match[0]}')
-            .toUpperCase();
-        final errorMsg = result.status == LiveUpdateRequestStatus.unsupported
-            ? 'Live Update not available: ${reasonCode ?? 'UNKNOWN'}'
-            : 'Error: ${result.errorMessage ?? 'Live Update could not be shown'}';
-        log('[Live Update Handler Error] $errorMsg');
-        return {'status': 'error', 'message': errorMsg};
-      },
-    );
-
-    webview.addJavaScriptHandler(
-      handlerName: 'endLiveUpdate',
-      callback: (JavaScriptHandlerFunctionData data) async {
-        if (!Platform.isAndroid) {
-          const errorMsg = 'Error: Live Updates from scripts are only supported on Android';
-          log('[Live Update Handler] $errorMsg');
-          return {'status': 'error', 'message': errorMsg};
-        }
-
-        final result = await Get.find<LiveActivityBridgeController>().endScriptActivity();
-        if (!result.success) {
-          final errorMsg = 'Error: ${result.errorMessage ?? 'Live Update could not be ended'}';
-          log('[Live Update Handler Error] $errorMsg');
-          return {'status': 'error', 'message': errorMsg};
-        }
-
-        return {'status': 'success', 'message': 'Live Update ended'};
       },
     );
   }

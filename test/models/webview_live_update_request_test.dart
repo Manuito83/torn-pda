@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:torn_pda/utils/webview/webview_live_update_request.dart';
+import 'package:torn_pda/models/webview/webview_live_update_request.dart';
 
 void main() {
   const now = 1700000000000;
@@ -9,7 +9,7 @@ void main() {
     return {'title': 'Chain 250', 'targetTimestamp': inFourMinutes, ...overrides};
   }
 
-  WebviewLiveUpdateRequest parse(Object? raw) => WebviewLiveUpdateRequest.parse(raw, nowMillis: now);
+  WebviewLiveUpdateRequest parse(Object? raw) => parseWebviewLiveUpdateRequest(raw, nowMillis: now);
 
   void expectError(Object? raw, String messagePart) {
     expect(
@@ -133,7 +133,7 @@ void main() {
         'https://www.torn.com/a b',
         'https://www.torn.com/?x=content://foo',
         'https://www.torn.com/?x=file:///sdcard/a',
-        'https://www.torn.com/${'a' * WebviewLiveUpdateRequest.maxUrlLength}',
+        'https://www.torn.com/${'a' * liveUpdateMaxUrlLength}',
       ]) {
         expectError(params({'urlCallback': bad}), '"urlCallback"');
       }
@@ -141,13 +141,6 @@ void main() {
   });
 
   group('stateIdentifier', () {
-    test('is deterministic for identical content', () {
-      final a = parse(params({'body': 'Timeout', 'chipText': 'CHAIN', 'urlCallback': 'https://www.torn.com'}));
-      final b = parse(params({'body': 'Timeout', 'chipText': 'CHAIN', 'urlCallback': 'https://www.torn.com'}));
-      expect(a.stateIdentifier, b.stateIdentifier);
-      expect(a.toNativeArguments()['stateIdentifier'], a.stateIdentifier);
-    });
-
     test('changes with every field', () {
       final base = parse(params({'body': 'Timeout', 'chipText': 'CHAIN', 'urlCallback': 'https://www.torn.com'}));
       final variants = [

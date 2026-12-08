@@ -6,9 +6,9 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:torn_pda/main.dart';
+import 'package:torn_pda/models/webview/webview_notification_payload.dart';
 import 'package:torn_pda/utils/alarm_kit_service_ios.dart';
 import 'package:torn_pda/utils/notification.dart';
-import 'package:torn_pda/utils/webview/webview_notification_payload.dart';
 
 class WebviewNotificationsHelper {
   static final FlutterLocalNotificationsPlugin _notificationsPlugin = FlutterLocalNotificationsPlugin();
@@ -32,23 +32,18 @@ class WebviewNotificationsHelper {
     final notificationTimestamp = DateTime.fromMillisecondsSinceEpoch(timestampMillis);
 
     String finalPayload = "";
-    if (payload.isNotEmpty && payload.contains("##-88-##")) {
-      final parts = payload.split("##-88-##");
-
-      if (parts[1].isNotEmpty) {
-        final String urlPart = parts[1];
+    final incoming = parseWebviewNotificationPayload(payload);
+    if (incoming != null) {
+      if (incoming.url.isNotEmpty) {
+        final String urlPart = incoming.url;
         final uri = Uri.tryParse(urlPart);
         if (uri == null || !uri.hasScheme || !(uri.scheme == 'http' || uri.scheme == 'https')) {
           return 'Error: Provided payload does not contain a valid URL';
         }
         final validatedUrl = (uri.scheme == 'http') ? uri.replace(scheme: 'https').toString() : urlPart;
-        finalPayload = WebviewNotificationPayload.encode(
-          timestampMillis: timestampMillis,
-          url: validatedUrl,
-          tag: tag,
-        );
+        finalPayload = encodeWebviewNotificationPayload(timestampMillis: timestampMillis, url: validatedUrl, tag: tag);
       } else {
-        finalPayload = WebviewNotificationPayload.encode(timestampMillis: timestampMillis, tag: tag);
+        finalPayload = encodeWebviewNotificationPayload(timestampMillis: timestampMillis, tag: tag);
       }
     } else {
       return 'Error: Payload error, no valid timestamp found!';

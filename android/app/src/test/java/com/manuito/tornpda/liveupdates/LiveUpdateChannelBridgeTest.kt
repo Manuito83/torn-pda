@@ -108,7 +108,6 @@ class LiveUpdateChannelBridgeTest {
 
     @Test
     fun scriptStatusEventsAreNotForwardedToDart() {
-        // They carry no activity type, so the travel and racing controllers would act on them
         val travel = FakeManager()
         val racing = FakeManager()
         val script = FakeManager()

@@ -45,6 +45,7 @@ import 'package:torn_pda/models/territory_map/map_share.dart';
 import 'package:torn_pda/models/travel/travel_model.dart';
 import 'package:torn_pda/models/userscript_model.dart';
 import 'package:torn_pda/models/remote_announcement.dart';
+import 'package:torn_pda/models/webview/webview_notification_payload.dart';
 import 'package:torn_pda/pages/about.dart';
 import 'package:torn_pda/pages/alerts.dart';
 import 'package:torn_pda/pages/alerts/stockmarket_alerts_page.dart';
@@ -1750,10 +1751,10 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
 
       // ##-88-## comes in the payload for browser notifications (triggered from user scripts)
       // We put them first to ensure they are not overridden by other conditions
-      if (payload.contains("##-88-##")) {
-        final parts = payload.split("##-88-##");
-        if (parts[1].isNotEmpty) {
-          final String urlPart = parts[1];
+      final scriptPayload = parseWebviewNotificationPayload(payload);
+      if (scriptPayload != null) {
+        if (scriptPayload.url.isNotEmpty) {
+          final String urlPart = scriptPayload.url;
           final uri = Uri.tryParse(urlPart);
           if (uri == null || !uri.hasScheme || !(uri.scheme == 'http' || uri.scheme == 'https')) {
             launchBrowserWithUrl = false;

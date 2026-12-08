@@ -19,8 +19,7 @@ class LiveUpdateChannelBridge(
     init {
         travelManager.addListener(this)
         racingManager.addListener(this)
-        // No listener on scriptManager: status events carry no activity type, and the
-        // travel and racing controllers in Dart would take a script event for their own
+        // No script listener: events carry no type
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {

@@ -35,11 +35,9 @@ data class LiveUpdatePayload(
     val routeCountry: String?
         get() = extras["routeCountry"] as? String
 
-    /** Optional chip text of a script Live Update */
     val chipText: String?
         get() = extras["chipText"] as? String
 
-    /** Optional http(s) link a script Live Update opens when tapped */
     val urlCallback: String?
         get() = extras["urlCallback"] as? String
 

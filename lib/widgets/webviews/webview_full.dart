@@ -98,6 +98,8 @@ import 'package:torn_pda/utils/firebase_firestore.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/utils/user_helper.dart';
 import 'package:torn_pda/utils/webview/webview_handlers.dart';
+import 'package:torn_pda/utils/webview/webview_live_update_handlers.dart';
+import 'package:torn_pda/utils/webview/webview_notification_handlers.dart';
 import 'package:torn_pda/utils/webview/webview_utils.dart';
 import 'package:torn_pda/utils/webview_dialog_helper.dart';
 import 'package:torn_pda/widgets/bounties/bounties_widget.dart';
@@ -1554,7 +1556,12 @@ class WebViewFullState extends State<WebViewFull>
               assessNotificationPermissions: _assessNotificationPermissions,
             );
 
-            WebviewHandlers.addLiveUpdateHandlers(webview: webViewController!);
+            addNotificationListHandlers(
+              webview: webViewController!,
+              notificationsPlugin: FlutterLocalNotificationsPlugin(),
+            );
+
+            addLiveUpdateHandlers(webview: webViewController!);
 
             WebviewHandlers.addLoadoutChangeHandler(webview: webViewController!);
 
