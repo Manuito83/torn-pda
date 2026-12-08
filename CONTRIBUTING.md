@@ -11,9 +11,8 @@ Join us on [Discord](https://discord.gg/vyP23kJ), it's the fastest way to get an
 Follow the **Building from Source** guide in [docs/README.md](docs/README.md). The short version:
 
 1. Clone the repo and switch to the `develop` branch
-2. Copy config stubs: `cd lib/config && for f in *.dart.example; do cp "$f" "${f%.example}"; done`, plus `cp lib/utils/env/env.g.dart.example lib/utils/env/env.g.dart`
-3. Set up native stubs (see [docs/README.md](docs/README.md) for details)
-4. `flutter pub get`
+2. Copy config and native stubs: `bash .github/ci_stubs.sh` (never overwrites existing files; see [docs/README.md](docs/README.md) for details)
+3. `flutter pub get`
 
 Alternatively, use **Docker** to skip the Flutter/Java/Android SDK install entirely: see [docker/README.md](docker/README.md).
 

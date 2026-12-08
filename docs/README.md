@@ -53,36 +53,17 @@ MAIN INDEX
 
   If you want to build the app from a fork, you need to set up some private config files that are excluded from version control.
 
-  ### 1. Copy the config templates
+  ### 1. Copy the config templates and native stubs
 
-  The `lib/config/` directory contains `.dart.example` templates. Copy them removing the `.example` extension:
-
-  ```bash
-  cd lib/config
-  cp yata_config.dart.example yata_config.dart
-  cp webview_config.dart.example webview_config.dart
-  cp tac_config.dart.example tac_config.dart
-  cp territory_map_config.dart.example territory_map_config.dart
-  ```
-
-  ### 2. Copy the native stubs
-
-  Some native modules are not included in the public repo. Stub implementations are provided in `lib/config/` — copy them to the expected locations:
+  The `lib/config/` directory contains `.dart.example` templates: config files (YATA, TAC, webview, territory map, Firebase options) and stand-ins for the native modules that are not included in the public repo (auth, login widget, stats, 2FA cookie). One script copies all of them to the expected locations, and never overwrites a file that already exists:
 
   ```bash
-  cd lib/config
-  cp native_auth_models.dart.example ../torn-pda-native/auth/native_auth_models.dart
-  cp native_auth_provider.dart.example ../torn-pda-native/auth/native_auth_provider.dart
-  cp native_user_provider.dart.example ../torn-pda-native/auth/native_user_provider.dart
-  cp native_login_widget.dart.example ../torn-pda-native/auth/native_login_widget.dart
-  mkdir -p ../torn-pda-native/stats
-  cp stats_controller.dart.example ../torn-pda-native/stats/stats_controller.dart
-  cp usage_counters.dart.example ../torn-pda-native/stats/usage_counters.dart
-  cp app_settings_daily.dart.example ../torn-pda-native/stats/app_settings_daily.dart
-  cp ../utils/env/env.g.dart.example ../utils/env/env.g.dart
+  bash .github/ci_stubs.sh
   ```
 
-  ### 3. Set up Android signing (for release builds)
+  Add `--android` to also copy `android/app/google-services.json.example`.
+
+  ### 2. Set up Android signing (for release builds)
 
   Create `android/key.properties` with your keystore details:
 
@@ -95,7 +76,7 @@ MAIN INDEX
 
   See `android/local.properties.example` for an example. Copy it to `android/local.properties` and adjust paths for your system.
 
-  ### 4. Build
+  ### 3. Build
 
   ```bash
   flutter build apk --release

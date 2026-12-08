@@ -1,0 +1,17 @@
+enum DeviceTokenReply {
+  accepted,
+  alreadyRegistered,
+  twoFARequired,
+  failed,
+  networkError,
+  noLogin,
+  noFcmToken,
+  checking,
+  disabled,
+}
+
+typedef PushRegister = ({DeviceTokenReply reply, int? code});
+
+bool pushRegistered(PushRegister register) => false;
+
+String pushRegisterText(PushRegister register) => "";

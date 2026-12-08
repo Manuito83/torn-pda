@@ -17,6 +17,7 @@ import 'package:torn_pda/models/chat/chat_tap_payload.dart';
 import 'package:torn_pda/models/chat/chat_tone.dart';
 import 'package:torn_pda/providers/chat/chat_prefs.dart';
 import 'package:torn_pda/providers/chat/chat_push_rules.dart';
+import 'package:torn_pda/torn-pda-native/auth/native_auth_models.dart';
 import 'package:torn_pda/utils/background_prefs.dart';
 import 'package:torn_pda/utils/chat_notifications.dart';
 import 'package:torn_pda/widgets/chat/chat_reminder_widgets.dart';
@@ -115,11 +116,13 @@ void main() {
     const plugin = MethodChannel('dexterous.com/flutter/local_notifications');
     final shown = <Map>[];
     final push = {'event': 'tchat', 'kind': 'dm', 'userId': '7', 'sender': 'Bravo', 'message': 'hello'};
-    final skip = ChatEngine.enabled ? false : 'Native chat not configured';
 
     Future<void> own({int id = 5, String key = ''}) =>
         SharedPreferencesAsync().setString('pda_ownDetails', jsonEncode({'player_id': id, 'userApiKey': key}));
     String loginToken(int id) => 'h.${base64Url.encode(utf8.encode(jsonEncode({'userID': id})))}.s';
+    final skip = !ChatEngine.enabled || playerIdFromApiToken(loginToken(5)) == null
+        ? 'Needs the private native login'
+        : false;
     void loggedIn(int? id) =>
         FlutterSecureStorage.setMockInitialValues({if (id != null) 'pda_nativeApiToken': loginToken(id)});
 

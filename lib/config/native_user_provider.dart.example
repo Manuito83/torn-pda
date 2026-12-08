@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:torn_pda/torn-pda-native/auth/native_auth_models.dart';
+import 'package:torn_pda/torn-pda-native/auth/native_two_fa_cookie.dart';
 
 class NativeUserProvider extends ChangeNotifier {
   NativeLoginType get playerLastLoginMethod => NativeLoginType.none;
@@ -7,6 +8,7 @@ class NativeUserProvider extends ChangeNotifier {
   String? get playerRefreshToken => null;
   bool get keychainAccessDenied => false;
   int? get playerId => null;
+  PushRegister? get pushRegister => null;
 
   Future<void> loadPreferences() async {}
   void eraseUserPreferences() {}
