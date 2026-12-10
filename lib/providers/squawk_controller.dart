@@ -78,6 +78,8 @@ class SquawkController extends ChangeNotifier {
   bool get sessionFailed => desk.failed;
   List<String> get sessionMissing => desk.missing;
   bool get sessionSyncing => desk.syncing;
+  bool get sessionWaiting => desk.waiting;
+  String? sessionRefused([String? task]) => desk.refusedNote(task);
 
   bool get shown => !off && squawkOpen(level);
 
@@ -123,9 +125,10 @@ class SquawkController extends ChangeNotifier {
     _syncOnce();
   }
 
-  Future<void> mapOpened() {
+  Future<void> mapOpened() async {
     _mapsOpen++;
-    return load();
+    await load();
+    retrySession();
   }
 
   void mapClosed() => _mapsOpen--;
@@ -180,6 +183,10 @@ class SquawkController extends ChangeNotifier {
     if (_synced || !loaded || !_online) return;
     _synced = true;
     unawaited(syncSession());
+  }
+
+  void retrySession() {
+    if (!off && desk.waiting) unawaited(syncSession());
   }
 
   Future<void> syncSession() async {

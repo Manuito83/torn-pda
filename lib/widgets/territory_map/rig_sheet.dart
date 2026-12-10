@@ -120,16 +120,14 @@ class _RigSheetState extends State<RigSheet> {
                           host.progress.usage.count(squawkBoardFeature);
                           widget.onBoard(kind);
                         },
-                  icon: Icon(portrait ? Icons.screen_rotation : Icons.flight_takeoff),
+                  icon: asking ? const _Wheel() : Icon(portrait ? Icons.screen_rotation : Icons.flight_takeoff),
                   label: const Text('Board'),
                 )
               : const _BoardingWait(),
         if (host.courseShown) ...[
           TextButton.icon(
             onPressed: host.sceneReady ? () => _openCourse(context) : null,
-            icon: asking
-                ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.school_outlined),
+            icon: asking ? const _Wheel() : const Icon(Icons.school_outlined),
             label: const Text('School'),
           ),
           TextButton.icon(
@@ -164,6 +162,14 @@ class _RigSheetState extends State<RigSheet> {
   }
 }
 
+class _Wheel extends StatelessWidget {
+  const _Wheel();
+
+  @override
+  Widget build(BuildContext context) =>
+      const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2));
+}
+
 class _BoardingWait extends StatefulWidget {
   const _BoardingWait();
 
@@ -191,7 +197,7 @@ class _BoardingWaitState extends State<_BoardingWait> {
   @override
   Widget build(BuildContext context) => FilledButton.icon(
     onPressed: null,
-    icon: const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+    icon: const _Wheel(),
     label: Text(boardingLine(boardingLineEvery * _step, _seed), maxLines: 1, overflow: TextOverflow.ellipsis),
   );
 }

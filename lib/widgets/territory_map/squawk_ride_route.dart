@@ -6,6 +6,7 @@ import 'package:squawk/squawk.dart';
 import 'package:torn_pda/models/territory_map/squawk_usage.dart';
 import 'package:torn_pda/providers/squawk_host_controller.dart';
 import 'package:torn_pda/providers/squawk_ride_tally.dart';
+import 'package:torn_pda/widgets/territory_map/closes_with_squawk.dart';
 import 'package:torn_pda/widgets/territory_map/rig_badge.dart';
 import 'package:torn_pda/widgets/territory_map/squawk_board_parts.dart';
 import 'package:torn_pda/widgets/territory_map/locker_dialog.dart';
@@ -44,6 +45,67 @@ class _MapCover extends StatelessWidget {
   );
 }
 
+// Null when the player backs out
+Future<SessionTicket?> askTicket(
+  BuildContext context,
+  SquawkHostController host,
+  String task, {
+  BoardSpot? spot,
+}) async {
+  Future<SessionTicket> ask() => host.progress.sessionTicket(task, board: spot);
+  final ticket = await ask();
+  if (!ticket.missed || !context.mounted) return ticket;
+  // The scene drops after 30 s
+  host.loader.keep();
+  final chosen = await showDialog<SessionTicket>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => ClosesWithSquawk(
+      host: host,
+      child: _NoServerDialog(host: host, ticket: ticket, ask: ask),
+    ),
+  );
+  if (chosen == null) host.boardsClosed();
+  return chosen;
+}
+
+class _NoServerDialog extends StatelessWidget {
+  const _NoServerDialog({required this.host, required this.ticket, required this.ask});
+
+  final SquawkHostController host;
+  final SessionTicket ticket;
+  final Future<SessionTicket> Function() ask;
+
+  Future<void> _retry(BuildContext context) async {
+    final again = await ask();
+    if (again.missed || !context.mounted) return;
+    // Already closing, the map is next
+    if (ModalRoute.isCurrentOf(context) ?? false) Navigator.of(context).pop(again);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: host.progress,
+    builder: (_, _) {
+      final asking = host.progress.desk.asking;
+      return AlertDialog(
+        title: const Text("Can't reach the server"),
+        content: const Text("This flight won't count."),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(context).pop(ticket), child: const Text('Fly anyway')),
+          TextButton(
+            onPressed: asking ? null : () => _retry(context),
+            child: asking
+                ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Text('Retry'),
+          ),
+        ],
+      );
+    },
+  );
+}
+
 Future<void> rideFromMap(
   BuildContext context,
   SquawkHostController host, {
@@ -76,10 +138,11 @@ Future<void> rideFromMap(
   final counted = lesson != null ? null : task ?? (daily ? squawkDailyTask : null);
   final usage = host.progress.usage;
   final ticket = switch (task) {
-    final task? => await host.progress.sessionTicket(task, board: board?.spot),
+    final task? => await askTicket(context, host, task, spot: board?.spot),
     _ when free => await host.progress.freeTicket(),
     _ => null,
   };
+  if (task != null && ticket == null) return;
   final scene = loader.scene, world = loader.world;
   if (!context.mounted || scene == null || world == null) return;
   final flown =
@@ -159,6 +222,8 @@ Future<void> rideFromMap(
               today: today,
               rig: rig,
               ticket: ticket,
+              waiting: () => host.progress.sessionWaiting,
+              refused: ticket == null ? null : () => host.progress.sessionRefused(ticket.task),
               replayBytes: replayBytes,
               replayName: replayName,
               lessonSeed: ticket?.seed ?? 0,

@@ -213,6 +213,9 @@ class SessionDesk extends ChangeNotifier {
   bool failed = false;
   List<String> missing = const [];
   bool get syncing => false;
+  bool get waiting => false;
+
+  String? refusedNote([String? task]) => null;
 
   Future<void> load() async {}
 

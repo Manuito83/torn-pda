@@ -122,6 +122,8 @@ class SquawkRide extends StatelessWidget {
     this.today = const TornToday(),
     this.rig = RigKind.sparrow,
     this.ticket,
+    this.waiting,
+    this.refused,
     this.replayBytes,
     this.replayName,
     this.lessonSeed = 0,
@@ -162,6 +164,8 @@ class SquawkRide extends StatelessWidget {
   final TornToday today;
   final RigKind rig;
   final SessionTicket? ticket;
+  final ValueGetter<bool>? waiting;
+  final ValueGetter<String?>? refused;
   final Uint8List? replayBytes;
   final String? replayName;
   final int lessonSeed;

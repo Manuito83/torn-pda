@@ -344,6 +344,44 @@ void main() {
       squawk.dispose();
     });
 
+    test('a kept flight goes out when a map opens again', skip: needsGame, () async {
+      final calls = <String>[];
+      var down = true;
+      final squawk = SquawkController(
+        readOff: () => false,
+        readLevel: () => coursesLevel,
+        fetchListed: () async => null,
+        readPlayerId: () => 7,
+        usage: TerritoryMapUsage.withSender((_, _) async {}, (_, _) async {}),
+        desk: SessionDesk(
+          call: (name, _) async {
+            calls.add(name);
+            return down ? throw const SessionCallFailed('unavailable') : const {'status': 'ok'};
+          },
+          hasBasicBadge: () async => false,
+          readOutbox: () async => '[{"token":"tok","task":"white_arc","recording":"CQk="}]',
+          writeOutbox: (_) async {},
+        ),
+      );
+      addTearDown(squawk.dispose);
+
+      Future<void> openMap() async {
+        await squawk.mapOpened();
+        await pumpEventQueue();
+        squawk.mapClosed();
+      }
+
+      await openMap();
+      expect(calls, ['endSession']);
+      expect(squawk.sessionWaiting, isTrue);
+      down = false;
+      await openMap();
+      expect(calls, hasLength(2));
+      expect((squawk.sessionWaiting, squawk.sessionFailed), (false, false));
+      await openMap();
+      expect(calls, hasLength(2));
+    });
+
     Future<void> countBoards({required bool off, required int remote}) async {
       final usage = TerritoryMapUsage.withSender((feature, _) async => counted.add(feature));
       final squawk = SquawkController(
