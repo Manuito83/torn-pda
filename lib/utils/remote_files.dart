@@ -2,14 +2,17 @@ import 'dart:developer';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:torn_pda/config/territory_map_config.dart';
 import 'package:torn_pda/models/travel/stock_file.dart';
 import 'package:torn_pda/models/travel/stock_sources.dart';
+import 'package:torn_pda/providers/map_hosts_controller.dart';
 
 const _devBaseUrl = String.fromEnvironment('TERRITORY_MAP_BASE_URL');
 const _timeout = Duration(seconds: 10);
+const _connectTimeout = Duration(seconds: 5);
 const _workerTimeout = Duration(seconds: 3);
 
 // Debug only, e.g. http://10.0.2.2:8787
@@ -30,29 +33,56 @@ class HttpStatusException extends HttpException {
 // Map, stock and flight files we publish
 class RemoteFiles {
   // No header: sample folder only
-  RemoteFiles({http.Client? client, bool? workerAllowed})
+  RemoteFiles({http.Client? client, bool? workerAllowed, MapHostsController? hosts})
     : _client = client,
       _workerAllowedOverride = workerAllowed,
-      baseUrl = _devBaseUrl.isNotEmpty
+      hosts = hosts ?? (Get.isRegistered<MapHostsController>() ? Get.find() : MapHostsController()),
+      _fixedUrl = hosts != null
+          ? null
+          : _devBaseUrl.isNotEmpty
           ? _devBaseUrl
           : territoryMapHeader.isEmpty
           ? '$territoryMapUrl/sample'
-          : territoryMapUrl,
-      sample = _devBaseUrl.isEmpty && territoryMapHeader.isEmpty;
+          : null,
+      sample = hosts == null && _devBaseUrl.isEmpty && territoryMapHeader.isEmpty;
 
   final http.Client? _client;
   final bool? _workerAllowedOverride;
-  final String baseUrl;
+  final MapHostsController hosts;
+  // Sample or dev, no fallback
+  final String? _fixedUrl;
   final bool sample;
+  String get baseUrl => _fixedUrl ?? 'https://${hosts.order.first}';
   bool get _workerAllowed => _workerAllowedOverride ?? (!sample && (stocksWorkerDevMode || !kDebugMode));
   late final headers = {
-    if (territoryMapHeader.isNotEmpty && '$baseUrl/'.startsWith('$territoryMapUrl/')) 'x-pda-map': territoryMapHeader,
+    if (territoryMapHeader.isNotEmpty && (_fixedUrl == null || '$_fixedUrl/'.startsWith('$territoryMapUrl/')))
+      'x-pda-map': territoryMapHeader,
   };
 
-  Future<http.Response> get(String path, {String etag = '', Duration timeout = _timeout}) => (_client?.get ?? http.get)(
-    Uri.parse('$baseUrl/$path'),
-    headers: {...headers, if (etag.isNotEmpty) 'If-None-Match': etag},
-  ).timeout(timeout);
+  // Next host only if unreachable
+  Future<http.Response> get(String path, {String etag = '', Duration timeout = _timeout}) async {
+    final sent = {...headers, if (etag.isNotEmpty) 'If-None-Match': etag};
+    if (_fixedUrl != null) {
+      return (_client?.get ?? http.get)(Uri.parse('$_fixedUrl/$path'), headers: sent).timeout(timeout);
+    }
+
+    (Object, StackTrace)? failure;
+    for (final host in hosts.order) {
+      final client = _client ?? stockHttpClient(_connectTimeout);
+      try {
+        final response = await client.get(Uri.parse('https://$host/$path'), headers: sent).timeout(timeout);
+        hosts.answered(host);
+        return response;
+      } catch (e, s) {
+        if (!stockSourceUnreachable(e)) rethrow;
+        log('$host: $path unreachable: $e');
+        failure ??= (e, s);
+      } finally {
+        if (_client == null) client.close();
+      }
+    }
+    Error.throwWithStackTrace(failure!.$1, failure.$2);
+  }
 
   // Null bytes means 304
   Future<({Uint8List? bytes, String etag})> download(

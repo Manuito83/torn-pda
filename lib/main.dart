@@ -78,6 +78,7 @@ import 'package:torn_pda/providers/ffscouter_flights_controller.dart';
 import 'package:torn_pda/providers/ffscouter_hit_calling_controller.dart';
 import 'package:torn_pda/providers/ffscouter_notes_controller.dart';
 import 'package:torn_pda/providers/ffscouter_premium_controller.dart';
+import 'package:torn_pda/providers/map_hosts_controller.dart';
 import 'package:torn_pda/providers/war_controller.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
 import 'package:torn_pda/torn-pda-native/auth/native_auth_provider.dart';
@@ -873,6 +874,7 @@ Future<void> _initializeHomeWidget() async {
 Future<void> _initializeGetXControllers() async {
   try {
     Get.put(StatsController(), permanent: true);
+    Get.put(MapHostsController(), permanent: true);
     Get.put(AppIconMenuController(), permanent: true);
     Get.put(UserController(), permanent: true);
     Get.put(AudioController(), permanent: true);

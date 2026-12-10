@@ -11,6 +11,7 @@ import 'package:torn_pda/providers/chain_status_controller.dart';
 import 'package:torn_pda/providers/ffscouter_cache_controller.dart';
 import 'package:torn_pda/providers/ffscouter_hit_calling_controller.dart';
 import 'package:torn_pda/providers/ffscouter_notes_controller.dart';
+import 'package:torn_pda/providers/map_hosts_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/userscripts_provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
@@ -22,6 +23,9 @@ import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/widgets/chat/native_chat.dart';
 
 const remoteConfigDefaults = <String, dynamic>{
+  // Published files, tried in order
+  "map_hosts": "map.tornpda.com,map.manuito.com",
+
   // Foreign Stock and travel
   "foreign_stocks_file_first": false,
   // Torn ids with both file switches on
@@ -134,6 +138,15 @@ void applyRemoteConfig(
   required UserScriptsProvider userScripts,
   required void Function(bool enabled) authRecovery,
 }) {
+  // Published files, tried in order
+  final String mapHosts = remoteConfig.getString("map_hosts");
+  if (Get.isRegistered<MapHostsController>()) {
+    Get.find<MapHostsController>().setList(mapHosts);
+  }
+  if (Platform.isAndroid || Platform.isIOS) {
+    unawaited(shareMapHosts(mapHosts));
+  }
+
   // Foreign Stock and travel
   settings.foreignStocksTesterIdsRemoteConfig = remoteConfig.getString("foreign_stocks_tester_ids");
   settings.foreignStocksFileFirstRemoteConfig = remoteConfig.getBool("foreign_stocks_file_first");

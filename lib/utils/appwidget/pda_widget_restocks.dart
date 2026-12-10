@@ -64,7 +64,7 @@ Future<bool> refreshWidgetRestocks({RestockNotice? notice}) async {
   try {
     final watched = await watchedRestocks();
     final watchedJson = jsonEncode(watched);
-    final files = RemoteFiles();
+    final files = await _widgetFiles();
     if (watched.isEmpty || files.sample) {
       await HomeWidget.saveWidgetData<String>('restocks_list', '[]');
       await HomeWidget.saveWidgetData<String>('restocks_watched', watchedJson);
@@ -206,9 +206,25 @@ Future<void> shareRestockHistorySwitch(bool on) async {
   }
 }
 
+Future<void> shareMapHosts(String hosts) async {
+  try {
+    await HomeWidget.saveWidgetData<String>('map_hosts', hosts);
+  } catch (e) {
+    log("Widget restocks: hosts not shared: $e");
+  }
+}
+
+// Background isolates have no Remote Config
+Future<RemoteFiles> _widgetFiles() async {
+  final files = RemoteFiles();
+  final hosts = await HomeWidget.getWidgetData<String>('map_hosts');
+  if (hosts != null) files.hosts.setList(hosts);
+  return files;
+}
+
 // The iOS extension downloads the files itself
 Future<void> shareRestocksWithIosWidget() async {
-  final files = RemoteFiles();
+  final files = await _widgetFiles();
   await HomeWidget.saveWidgetData<String>('restocks_watched', jsonEncode(await watchedRestocks()));
   await HomeWidget.saveWidgetData<String>('stock_file_url', files.sample ? '' : '${files.baseUrl}/$stockFilePath');
   await HomeWidget.saveWidgetData<String>(
