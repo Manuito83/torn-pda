@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:torn_pda/models/travel/foreign_stock_in.dart';
 import 'package:torn_pda/models/travel/stock_file.dart';
 import 'package:torn_pda/models/travel/stock_sources.dart';
 import 'package:torn_pda/utils/remote_files.dart';
@@ -91,6 +92,42 @@ void main() {
 
     expect(model.timestamp, 1795854050);
     expect(model.countries!['jap']!.stocks!.single.timestamp, 1795854000);
+  });
+
+  test('each country shows the source of its newest record', () {
+    final file = stockFileFromGzip(
+      gzipped(
+        stockFile({
+          'jap-Xanax': xanax,
+          'jap-Sake': {...xanax, 'id': 294, 'name': 'Sake', 'updated': 1795854400, 'source': 'worker'},
+          'swi-Cannabis': {...xanax, 'id': 196, 'country': 'swi', 'name': 'Cannabis', 'source': 'yata'},
+          'can-Lily': {...xanax, 'id': 260, 'country': 'can', 'name': 'Lily', 'source': 'other'},
+          'mex-Plushie': {...xanax, 'id': 261, 'country': 'mex', 'name': 'Plushie', 'source': null},
+        }),
+      ),
+    );
+    for (final stock in file.stocks.values) {
+      stock.country = CountryHelper.fromCode(stock.countryCode);
+    }
+
+    expect(countryOrigins(file.stocks.values).map((o) => (o.country, o.source, o.updated)), [
+      (CountryName.JAPAN, StockSource.tornPda, 1795854400),
+      (CountryName.SWITZERLAND, StockSource.yata, 1795854363),
+      (CountryName.CANADA, null, 1795854363),
+      (CountryName.MEXICO, null, 1795854363),
+    ]);
+  });
+
+  test('sources sorted by countries given, ties in enum order', () {
+    const y = StockSource.yata;
+    const p = StockSource.prometheus;
+    const w = StockSource.tornPda;
+
+    expect(sourcesByCountries([p, p, y, w, p, y, null]), [p, y, w]);
+    expect(sourcesByCountries([p, y, w]), [w, y, p]);
+    expect(sourcesByCountries([y, p, p, y]), [y, p]);
+    expect(sourcesByCountries([y]), [y]);
+    expect(sourcesByCountries([null, null]), isEmpty);
   });
 
   test('database stocks need a date', () {

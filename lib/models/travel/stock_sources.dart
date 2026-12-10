@@ -26,6 +26,42 @@ List<StockSource> stockSources({required bool fileFirst, required bool filePicke
   return filePicked ? [StockSource.tornPda, ...external] : [external.first, StockSource.tornPda, external.last];
 }
 
+// Unknown names have no icon
+StockSource? stockSourceOf(String? name) => switch (name) {
+  'worker' => StockSource.tornPda,
+  'yata' => StockSource.yata,
+  'prometheus' => StockSource.prometheus,
+  _ => null,
+};
+
+typedef CountryOrigin = ({CountryName country, StockSource? source, int updated});
+
+// Newest record per country
+List<CountryOrigin> countryOrigins(Iterable<ForeignStock> stocks) {
+  final newest = <CountryName, ForeignStock>{};
+  for (final stock in stocks) {
+    final country = stock.country;
+    final updated = stock.timestamp;
+    if (country == null || updated == null) continue;
+    final held = newest[country];
+    if (held == null || updated > held.timestamp!) newest[country] = stock;
+  }
+  return [
+    for (final MapEntry(:key, :value) in newest.entries)
+      (country: key, source: stockSourceOf(value.source), updated: value.timestamp!),
+  ];
+}
+
+// Most countries first
+List<StockSource> sourcesByCountries(Iterable<StockSource?> countrySources) {
+  final counts = <StockSource, int>{};
+  for (final source in countrySources.nonNulls) {
+    counts[source] = (counts[source] ?? 0) + 1;
+  }
+  return counts.keys.toList()
+    ..sort((a, b) => counts[a] != counts[b] ? counts[b]!.compareTo(counts[a]!) : a.index.compareTo(b.index));
+}
+
 // Comma separated, non numbers ignored
 bool isForeignStockTester(String testerIds, int playerId) {
   if (playerId <= 0) return false;

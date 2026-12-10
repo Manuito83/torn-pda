@@ -77,6 +77,7 @@ class ForeignStock {
   String? countryFullName;
   late DateTime arrivalTime;
   int? timestamp;
+  String? source;
   ItemType? itemType;
   int value = 0;
   int profit = 0;

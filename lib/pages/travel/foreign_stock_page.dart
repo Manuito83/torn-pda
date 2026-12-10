@@ -590,7 +590,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
         if (_sortsByInventory(choice.type)) _requestInventory();
         _sortStocks(choice);
       },
-      lastUpdate: _stocksModel.timestamp == null ? 'unknown' : _timeStampToString(_stocksModel.timestamp!),
+      lastUpdate: _shownTimestamp == null ? 'unknown' : _timeStampToString(_shownTimestamp!),
       provider: _providerName,
       displaySwitches: [
         (
@@ -730,8 +730,11 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     return _filteredFlags[flagIndex];
   }
 
-  List<ForeignStock> get _visibleStocks {
-    Iterable<ForeignStock> visibleStocks = _filteredStocksCards;
+  List<ForeignStock> get _visibleStocks =>
+      _inShownCountries(_filteredStocksCards).where((stock) => !_isHidden(stock)).toList();
+
+  Iterable<ForeignStock> _inShownCountries(Iterable<ForeignStock> stocks) {
+    Iterable<ForeignStock> visibleStocks = stocks;
 
     // The destination filter replaces the saved country filter, it does not add to it,
     // otherwise a narrow country selection would hide the place we are traveling to
@@ -753,7 +756,21 @@ class ForeignStockPageState extends State<ForeignStockPage> {
       visibleStocks = visibleStocks.where((stock) => fits.contains(stock.country));
     }
 
-    return visibleStocks.where((stock) => !_isHidden(stock)).toList();
+    return visibleStocks;
+  }
+
+  List<CountryOrigin> get _shownOrigins => _source != StockSource.tornPda
+      ? const []
+      : countryOrigins(
+          _inShownCountries([
+            for (final details in _stocksModel.countries?.values ?? <CountryDetails>[]) ...?details.stocks,
+          ]),
+        );
+
+  // Newest record in view
+  int? get _shownTimestamp {
+    final updated = [for (final origin in _shownOrigins) origin.updated];
+    return updated.isEmpty ? _stocksModel.timestamp : updated.reduce((a, b) => a > b ? a : b);
   }
 
   TravelLimit? get _travelLimit => _clocks.limit(DateTime.now());
@@ -826,9 +843,27 @@ class ForeignStockPageState extends State<ForeignStockPage> {
       flightTicket: _askedFlightTicket,
       onFlightTicketAnswer: _answerFlightTicket,
       source: _source,
-      lastUpdate: _timeStampToString(_stocksModel.timestamp!),
+      origins: [
+        for (final origin in _shownOrigins)
+          (
+            source: origin.source,
+            country: CountryHelper.getFullName(origin.country),
+            sourceName: origin.source?.label ?? 'Unknown',
+            age: stockAgeText(
+              DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(origin.updated * 1000)),
+            ),
+          ),
+      ],
+      lastUpdate: _timeStampToString(_shownTimestamp!),
+      background: _themeProvider!.canvas,
+      cardColor: _themeProvider!.cardColor,
+      textColor: _themeProvider!.mainText,
     );
   }
+
+  // Each record names its writer
+  String? _providerNameOf(ForeignStock stock) =>
+      _source == StockSource.tornPda ? stockSourceOf(stock.source)?.label ?? _providerName : _providerName;
 
   bool _isHidden(ForeignStock stock) =>
       _blacklistedItemIds.contains(stock.id) ||
@@ -875,7 +910,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
       travelingCountryFullName: _profile!.travel!.destination,
       displayShowcase: displayShowcase,
       isDataFromCache: _isDataFromCache,
-      providerName: _providerName,
+      providerName: _providerNameOf(stock),
       stockForecast: _stockForecast,
       countryStocks: [...?_stocksModel.countries?[stock.countryCode]?.stocks?.where((other) => !_isHidden(other))],
       key: ValueKey('${stock.id}-${stock.countryCode}'),

@@ -94,7 +94,8 @@ Map<String, ForeignStock> _items(Map<dynamic, dynamic> items) => {
       'updated': final int updated,
     } when name.isNotEmpty && CountryHelper.fromCode(country) != null)
       '$key': ForeignStock(id: id, name: name, quantity: quantity, cost: cost, countryCode: country)
-        ..timestamp = updated,
+        ..timestamp = updated
+        ..source = value['source'] is String ? value['source'] as String : null,
 };
 
 ForeignStockInModel stockModel(Iterable<ForeignStock> stocks) {

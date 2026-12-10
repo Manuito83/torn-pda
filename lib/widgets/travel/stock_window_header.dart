@@ -7,6 +7,8 @@ import 'package:torn_pda/providers/travel_clocks_controller.dart';
 import 'package:torn_pda/utils/travel/travel_times.dart';
 import 'package:torn_pda/widgets/travel/leave_before_line.dart';
 
+typedef StockOriginRow = ({StockSource? source, String country, String sourceName, String age});
+
 class StockWindowHeader extends StatelessWidget {
   final String countries;
   final String types;
@@ -20,7 +22,11 @@ class StockWindowHeader extends StatelessWidget {
   final TravelTicket? flightTicket;
   final ValueChanged<bool> onFlightTicketAnswer;
   final StockSource? source;
+  final List<StockOriginRow> origins;
   final String lastUpdate;
+  final Color background;
+  final Color cardColor;
+  final Color textColor;
 
   const StockWindowHeader({
     required this.countries,
@@ -35,7 +41,11 @@ class StockWindowHeader extends StatelessWidget {
     required this.flightTicket,
     required this.onFlightTicketAnswer,
     required this.source,
+    required this.origins,
     required this.lastUpdate,
+    required this.background,
+    required this.cardColor,
+    required this.textColor,
     super.key,
   });
 
@@ -98,11 +108,47 @@ class StockWindowHeader extends StatelessWidget {
           Column(
             spacing: 2,
             children: [
-              if (source != null) _providerLogo(source!),
+              if (source != null) _providerLogos(),
               Text(lastUpdate, style: const TextStyle(fontSize: 10)),
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _providerLogos() {
+    final List<StockSource> logos = source == StockSource.tornPda
+        ? sourcesByCountries(origins.map((origin) => origin.source))
+        : const [];
+    if (logos.isEmpty) return _providerLogo(source!);
+
+    return Builder(
+      builder: (context) => GestureDetector(
+        onTap: () => _showOrigins(context),
+        child: Column(
+          children: [
+            const Text("PROVIDER", style: TextStyle(fontSize: 10)),
+            const SizedBox(height: 4),
+            SizedBox(
+              width: 40 + 20.0 * (logos.length - 1),
+              height: 40,
+              child: Stack(
+                children: [
+                  for (final (i, logo) in logos.indexed.toList().reversed)
+                    Positioned(
+                      left: 20.0 * i,
+                      child: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(color: background, shape: BoxShape.circle),
+                        child: SourceAvatar(source: logo, size: 36),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -139,6 +185,115 @@ class StockWindowHeader extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+
+  void _showOrigins(BuildContext target) {
+    BotToast.showAttachedWidget(
+      targetContext: target,
+      preferDirection: PreferDirection.bottomRight,
+      backgroundColor: Colors.transparent,
+      duration: const Duration(seconds: 8),
+      onlyOne: true,
+      attachedBuilder: (cancel) => GestureDetector(
+        onTap: cancel,
+        child: StockOriginsCard(origins: origins, cardColor: cardColor, textColor: textColor),
+      ),
+    );
+  }
+}
+
+class StockOriginsCard extends StatelessWidget {
+  final List<StockOriginRow> origins;
+  final Color cardColor;
+  final Color textColor;
+
+  const StockOriginsCard({required this.origins, required this.cardColor, required this.textColor, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = textColor.withValues(alpha: 0.6);
+    return Material(
+      color: cardColor,
+      elevation: 6,
+      borderRadius: BorderRadius.circular(10),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: 290, maxWidth: 290, maxHeight: MediaQuery.sizeOf(context).height * 2 / 3),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (i, row) in origins.indexed) ...[
+                if (i > 0) Divider(height: 1, thickness: 0.5, color: textColor.withValues(alpha: 0.2)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  child: Row(
+                    children: [
+                      SourceAvatar(source: row.source, size: 22),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          row.country,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: textColor),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 76,
+                        child: Text(row.sourceName, maxLines: 1, style: TextStyle(fontSize: 12, color: muted)),
+                      ),
+                      SizedBox(
+                        width: 48,
+                        child: Text(
+                          row.age,
+                          softWrap: false,
+                          textAlign: TextAlign.right,
+                          style: TextStyle(fontSize: 12, color: muted),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class SourceAvatar extends StatelessWidget {
+  final StockSource? source;
+  final double size;
+
+  const SourceAvatar({required this.source, required this.size, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final asset = switch (source) {
+      StockSource.tornPda => 'images/icons/torn_pda.png',
+      StockSource.yata => 'images/icons/yata_logo.png',
+      StockSource.prometheus => 'images/icons/prometheus_logo.png',
+      null => null,
+    };
+    final isTornPda = source == StockSource.tornPda;
+    return Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isTornPda ? Colors.grey[200] : Colors.grey[800],
+        border: isTornPda ? Border.all(color: Colors.grey[500]!) : null,
+      ),
+      padding: EdgeInsets.all(isTornPda ? size * 0.16 : 0),
+      child: asset == null
+          ? Icon(Icons.help_outline, size: size * 0.7, color: Colors.grey[400])
+          : Image.asset(asset, fit: BoxFit.cover),
     );
   }
 }
