@@ -109,7 +109,7 @@ class _MVersion {
 List<_MVersion> _modernChangelog() => [
   const _MVersion(
     version: 'v4.1.0',
-    date: '15 December 2026',
+    date: '18 December 2026',
     hotfixes: [],
     sections: [
       _MSection(
