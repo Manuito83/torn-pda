@@ -65,7 +65,7 @@ beforeEach(async () => {
 const emptyPointsTable = () => Promise.all(Array.from({ length: 10 }, (_, i) => db().doc(`badges/${i + 1}`).delete()));
 
 test("claims off the top ten skip the judge", { skip }, async () => {
-  await db().doc(`race_tops/${TASK}_p3`).set({
+  await db().doc(`race_tops/${TASK}_p4`).set({
     entries: Array.from({ length: 10 }, (_, i) => ({ playerId: i + 1, net: 100 + i })),
   });
   const claim = { score: 90, net: 1200, extra: 0, mark: "00000000000000aa" };
@@ -73,7 +73,7 @@ test("claims off the top ten skip the judge", { skip }, async () => {
   const race = (await badge())?.races?.[TASK];
   assert.equal(race.net, 1200);
   assert.equal(race.mark, "00000000000000aa");
-  assert.equal((await db().doc(`race_tops/${TASK}_p3`).get()).get("entries")[0].playerId, 1);
+  assert.equal((await db().doc(`race_tops/${TASK}_p4`).get()).get("entries")[0].playerId, 1);
 });
 
 const honest = (run: any) => ({
@@ -84,7 +84,7 @@ test("a top ten claim is judged", { skip }, async () => {
   const run = lap("rings_river_clean");
   assert.equal((await hand(run.recording, honest(run))).status, "ok");
   assert.equal((await badge())?.races?.[TASK].net, run.expected.net);
-  assert.deepEqual((await db().doc(`race_tops/${TASK}_p3`).get()).get("entries"), [
+  assert.deepEqual((await db().doc(`race_tops/${TASK}_p4`).get()).get("entries"), [
     { playerId: 42, net: run.expected.net },
   ]);
 });
@@ -95,7 +95,7 @@ test("a false claim voids the lap and flags", { skip }, async () => {
   const saved = await badge();
   assert.equal(saved?.flagged, true);
   assert.equal(saved?.races, undefined);
-  assert.equal((await db().doc(`race_tops/${TASK}_p3`).get()).exists, false);
+  assert.equal((await db().doc(`race_tops/${TASK}_p4`).get()).exists, false);
 });
 
 test("an unreadable recording is refused, not flagged", { skip }, async () => {

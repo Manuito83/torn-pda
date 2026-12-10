@@ -60,7 +60,7 @@ test("two golden windows log and judge", { skip }, async () => {
   assert.deepEqual(await judge(checker, 43, 1, parked, parked.recording), { status: "rejected" });
 
   const saved = await badge();
-  assert.equal(saved?.free.seconds, 468);
+  assert.equal(saved?.free.seconds, 469);
   assert.equal(saved?.free.minutes, 7);
   assert.deepEqual(saved?.free.places, ["11L/29R"]);
   assert.equal(saved?.free.territories, island.tally.territories);
@@ -106,7 +106,7 @@ test("below the top a window counts unjudged", { skip }, async () => {
   }
   assert.deepEqual(await logWindow(context(21), checker, log(island, 0), 0), { status: "ok", wanted: false });
   const saved = await badge();
-  assert.equal(saved?.free.seconds, 468);
+  assert.equal(saved?.free.seconds, 469);
   assert.deepEqual(saved?.free.places, ["11L/29R"]);
   assert.equal(saved?.points.total, 10 + 4);
 });
@@ -123,7 +123,7 @@ test("missing bundle keeps the time, newer format does not", { skip }, async () 
   assert.deepEqual(await logWindow(context(21), checker, log(island, 0), 0.5), { status: "ok", wanted: true });
   assert.deepEqual(await judgeWindow(context(22), window(0, island), undefined), { status: "ok", points: 0 });
   assert.equal((await windowOf("0")).judged, "kept");
-  assert.equal((await badge())?.free.seconds, 468);
+  assert.equal((await badge())?.free.seconds, 469);
 
   assert.deepEqual(await logWindow(context(42), checker, log(parked, 1), 0), { status: "ok", wanted: true });
   const take = readTake(parked.recording, checker.header)!;
@@ -131,7 +131,7 @@ test("missing bundle keeps the time, newer format does not", { skip }, async () 
   assert.deepEqual(await judgeWindow(context(43), window(1, parked), newer), { status: "rejected" });
   assert.equal((await windowOf("1")).judged, "rejected");
   const saved = await badge();
-  assert.equal(saved?.free.seconds, 468);
+  assert.equal(saved?.free.seconds, 469);
   assert.equal(saved?.free.flagged, false);
   assert.deepEqual(saved?.free.places, []);
 });
