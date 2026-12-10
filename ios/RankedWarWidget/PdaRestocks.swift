@@ -121,13 +121,28 @@ func gunzip(_ data: Data) -> Data? {
   return try? (Data(bytes[offset..<(bytes.count - 8)]) as NSData).decompressed(using: .zlib) as Data
 }
 
+private let restockOutsideSources: Set<String> = ["yata", "prometheus"]
+
+// Mirrors stockMixExcluded in Dart
+func restockMixExcluded(_ value: String) -> Set<String> {
+  restockOutsideSources.intersection(
+    value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+}
+
+// Mirrors stockInMix in Dart
+func restockInMix(_ source: String?, excluded: Set<String>) -> Bool {
+  let name = source?.lowercased() ?? ""
+  return excluded.isSuperset(of: restockOutsideSources) ? name == "worker" : !excluded.contains(name)
+}
+
 // Mirrors newestStockFile in Dart
-func newestRestockFile(_ files: [[String: Any]?], now: Date) -> [String: Any]? {
+func newestRestockFile(_ files: [[String: Any]?], now: Date, excluded: Set<String>) -> [String: Any]? {
   // Broken items left out, as in Dart
   func complete(_ item: [String: Any]?) -> [String: Any]? {
     guard let item, item["id"] is Int, item["cost"] is Int, item["quantity"] is Int, item["updated"] is Int,
       let name = item["name"] as? String, !name.isEmpty,
-      let country = item["country"] as? String, restockCountries[country.lowercased()] != nil
+      let country = item["country"] as? String, restockCountries[country.lowercased()] != nil,
+      restockInMix(item["source"] as? String, excluded: excluded)
     else { return nil }
     return item
   }
@@ -147,7 +162,8 @@ func newestRestockFile(_ files: [[String: Any]?], now: Date) -> [String: Any]? {
     }
     return dates
   }
-  let found = files.compactMap(valid)
+  // Emptied files count as no data
+  let found = files.compactMap(valid).filter { !$0.items.isEmpty }
   guard let base = found.first else { return nil }
   guard found.count == 2 else { return ["format": 1, "items": base.items] }
   let own = found[1]
@@ -196,7 +212,8 @@ extension PdaWidgetStore {
     async let second: (status: Int?, json: [String: Any]?)? = workerUrl == nil ? nil : fetchRestockFile(workerUrl!)
     var answers = [await first]
     if let worker = await second { answers.append(worker) }
-    let merged = newestRestockFile(answers.map(\.json), now: Date())
+    let excluded = restockMixExcluded(prefs?.string(forKey: "restocks_blocked_sources") ?? "")
+    let merged = newestRestockFile(answers.map(\.json), now: Date(), excluded: excluded)
     // Down or old, not refused
     let down = answers.allSatisfy { $0.status == nil || $0.status! >= 500 }
     let readable = answers.contains { $0.status == 200 }

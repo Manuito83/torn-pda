@@ -8,6 +8,7 @@ import 'package:torn_pda/models/travel/basket_ready.dart';
 import 'package:torn_pda/models/travel/foreign_stock_in.dart';
 import 'package:torn_pda/models/travel/shop_capacity.dart';
 import 'package:torn_pda/models/travel/stock_file.dart';
+import 'package:torn_pda/models/travel/stock_sources.dart';
 import 'package:torn_pda/providers/api/api_v1_calls.dart';
 import 'package:torn_pda/providers/foreign_stock_basket_controller.dart';
 import 'package:torn_pda/providers/foreign_stock_forecast_controller.dart';
@@ -122,16 +123,25 @@ class BasketReadyController extends ChangeNotifier {
   Future<bool> _readFile(DateTime now) async {
     if (_files.sample) return false;
     final files = await _stockFiles.read(
-      viaWorker: _settings.foreignStocksWorkerReadRemoteConfig,
-      workerFile: _settings.foreignStocksWorkerFileRemoteConfig,
+      viaWorker: _settings.foreignStocksPdaServerRemoteConfig,
+      workerFile: _settings.foreignStocksPlayerDataRemoteConfig,
     );
     if (!files.reached) return false;
-    final file = newestStockFile(firebase: files.firebase, worker: files.worker, now: now);
+    final excluded = _settings.foreignStocksRemoteExcluded;
+    final file = newestStockFile(
+      firebase: files.firebase,
+      worker: files.worker,
+      now: now,
+      keep: (stock) => stockInMix(stock.source, excluded),
+    );
     if (file == null) {
       _forgetFile();
       return false;
     }
-    _stocks.addAll(file.stocks);
+    _stocks
+      ..addAll(file.stocks)
+      // Held stocks obey the mix too
+      ..removeWhere((_, stock) => !stockInMix(stock.source, excluded));
     return true;
   }
 

@@ -54,7 +54,7 @@ class WorldFlightsController extends ChangeNotifier {
   Future<void> _read<T>(String path, T Function(Uint8List bytes) parse, void Function(T file) keep) async {
     final download = await _files.downloadStockFile(
       path,
-      viaWorker: _settings.foreignStocksWorkerReadRemoteConfig,
+      viaWorker: _settings.foreignStocksPdaServerRemoteConfig,
       etag: _etags[path] ?? '',
     );
     final bytes = download.bytes;

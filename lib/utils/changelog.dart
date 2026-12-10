@@ -147,6 +147,7 @@ List<_MVersion> _modernChangelog() => [
                 'highlighted in the shop when you land.',
             diagrams: [FeatureDiagramScene.foreignBasket],
           ),
+          _MItem('Foreign stocks: added Torn PDA as provider, with mixed sources'),
           _MItem('Menu: added animated header'),
           _MItem('Browser: added option to hide the hospital timer in attacks'),
           _MItem("Chat: seller's bazaar status on offers"),

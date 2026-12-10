@@ -243,6 +243,7 @@ class Prefs with ChatPrefsStorage {
   final String _kForeignStocksDataProvider = "pda_foreignStocksDataProvider";
   final String _kForeignStocksFilePicked = "pda_foreignStocksFilePicked";
   final String _kForeignStocksFileDefaultDone = "pda_foreignStocksFileDefaultDone";
+  final String _kForeignStocksMix = "pda_foreignStocksMix";
   final String _kActiveRestocks = "pda_activeRestocks";
   final String _kRestockWidgetTopics = "pda_restockWidgetTopics";
   final String _kRestockWidgetUploaded = "pda_restockWidgetUploaded";
@@ -2411,6 +2412,14 @@ class Prefs with ChatPrefsStorage {
 
   Future setForeignStocksFileDefaultDone(bool value) async {
     return await PrefsDatabase.setBool(_kForeignStocksFileDefaultDone, value);
+  }
+
+  Future<bool> getForeignStocksMix() async {
+    return await PrefsDatabase.getBool(_kForeignStocksMix, true);
+  }
+
+  Future setForeignStocksMix(bool value) async {
+    return await PrefsDatabase.setBool(_kForeignStocksMix, value);
   }
 
   Future<bool> getRestocksNotificationEnabled() async {

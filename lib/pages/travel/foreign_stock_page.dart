@@ -427,13 +427,19 @@ class ForeignStockPageState extends State<ForeignStockPage> {
   }
 
   void _onSourceChanged(StockSource source) {
+    final changed = source != _sources.first;
     _settingsProvider!.foreignStocksSource = source;
     final loading = _finishedLoad != _loadId;
-    if (loading || !_apiSuccess || _isDataFromCache) {
+    if (changed || loading || !_apiSuccess || _isDataFromCache) {
       _reload();
     } else {
       setState(() {});
     }
+  }
+
+  void _onMixChanged(bool mix) {
+    _settingsProvider!.foreignStocksMix = mix;
+    _reload();
   }
 
   void _goBack(bool flag, bool shortTap) {
@@ -590,7 +596,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
         if (_sortsByInventory(choice.type)) _requestInventory();
         _sortStocks(choice);
       },
-      lastUpdate: _shownTimestamp == null ? 'unknown' : _timeStampToString(_shownTimestamp!),
+      lastUpdate: _finishedLoad != _loadId ? null : _shownUpdate,
       provider: _providerName,
       displaySwitches: [
         (
@@ -632,6 +638,9 @@ class ForeignStockPageState extends State<ForeignStockPage> {
       ],
       sources: _sources,
       onSourceChanged: _onSourceChanged,
+      mix: _settingsProvider!.foreignStocksPlayerDataRemoteConfig ? _settingsProvider!.foreignStocksMix : null,
+      excluded: _settingsProvider!.foreignStocksExcluded,
+      onMixChanged: _onMixChanged,
       hiddenStocks: _hiddenStocks,
       blacklistedItems: {
         for (final id in _blacklistedItemIds) id: _allTornItems?.items?[id.toString()]?.name ?? 'Item #$id',
@@ -773,6 +782,8 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     return updated.isEmpty ? _stocksModel.timestamp : updated.reduce((a, b) => a > b ? a : b);
   }
 
+  String get _shownUpdate => _shownTimestamp == null ? 'unknown' : _timeStampToString(_shownTimestamp!);
+
   TravelLimit? get _travelLimit => _clocks.limit(DateTime.now());
 
   void _onControllerChanged() {
@@ -854,7 +865,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
             ),
           ),
       ],
-      lastUpdate: _timeStampToString(_shownTimestamp!),
+      lastUpdate: _shownUpdate,
       background: _themeProvider!.canvas,
       cardColor: _themeProvider!.cardColor,
       textColor: _themeProvider!.mainText,
@@ -876,6 +887,10 @@ class ForeignStockPageState extends State<ForeignStockPage> {
           if (_tourismDay()) _tourismBanner(),
           if (_temporaryDestinationFilterActive) _temporaryDestinationBanner(),
           _buildHeader(),
+          if (_source == StockSource.tornPda &&
+              stockPlayersOnly(_settingsProvider!.foreignStocksExcluded) &&
+              _stocksModel.countries!.isEmpty)
+            const Padding(padding: EdgeInsets.all(30), child: Text('No data from Torn PDA players yet')),
         ],
       );
     }
@@ -1100,7 +1115,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
   /// Get data from external API providers (YATA/Prometheus)
   Future<({ForeignStockInModel? model, String message, bool unreachable})> _getFromSource(
     StockSource source, {
-    required bool first,
+    required bool quick,
     required int load,
   }) async {
     if (kDebugMode && kForceStockSourceFailures.contains(source)) {
@@ -1109,6 +1124,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     }
 
     final provider = source.name;
+    final excluded = _settingsProvider!.foreignStocksExcluded;
     String lastError = "";
     Object? failure;
     int? status;
@@ -1118,12 +1134,16 @@ class ForeignStockPageState extends State<ForeignStockPage> {
         Uint8List? workerFile;
         if (source == StockSource.tornPda) {
           final files = await _stockFiles.read(
-            viaWorker: _settingsProvider!.foreignStocksWorkerReadRemoteConfig,
-            workerFile: _settingsProvider!.foreignStocksWorkerFileRemoteConfig,
+            viaWorker: _settingsProvider!.foreignStocksPdaServerRemoteConfig,
+            workerFile: _settingsProvider!.foreignStocksPlayerDataRemoteConfig,
             timeout: stockResponseTimeout,
             r2WhenUnreachable: false,
           );
-          if (files.error case final error? when files.firebase == null && files.worker == null) throw error;
+          // Player data only comes from the worker
+          final playersOnly = stockPlayersOnly(excluded);
+          if (files.error case final error? when files.worker == null && (playersOnly || files.firebase == null)) {
+            throw error;
+          }
           body = files.firebase;
           workerFile = files.worker;
         } else {
@@ -1131,7 +1151,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
           if (response.statusCode != 200) throw HttpStatusException(response.statusCode);
           body = response.bodyBytes;
         }
-        final model = stockSourceModel(source, body, workerFile: workerFile, now: DateTime.now());
+        final model = stockSourceModel(source, body, workerFile: workerFile, now: DateTime.now(), excluded: excluded);
         if (model == null) return (model: null, message: "Outdated or empty", unreachable: false);
         return (model: model, message: "", unreachable: false);
       } on HttpStatusException catch (e) {
@@ -1147,7 +1167,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
       } catch (e) {
         lastError = e.toString();
         failure = e;
-        if (first && stockSourceUnreachable(e)) break;
+        if (quick && stockSourceUnreachable(e)) break;
       }
       if (load != _loadId) break;
       if (attempt == 0) await Future.delayed(const Duration(seconds: 2));
@@ -1160,14 +1180,14 @@ class ForeignStockPageState extends State<ForeignStockPage> {
   }
 
   /// Get data from Torn PDA backup (Firebase fallback)
-  Future<({ForeignStockInModel? model, String message})> _getFromTornPDADatabase() async {
+  Future<({ForeignStockInModel? model, String message})> _getFromTornPDADatabase(Set<StockSource> excluded) async {
     try {
       final tornPDAData = await FirebaseRtdbHelper().getTornPDAStocksData();
       if (tornPDAData == null || tornPDAData.isEmpty) {
         return (model: null, message: "No data available in Torn PDA backup");
       }
 
-      final model = stockDatabaseModel(tornPDAData);
+      final model = stockDatabaseModel(tornPDAData, excluded: excluded);
       if (model.countries!.isEmpty) return (model: null, message: "Torn PDA backup contains no valid stock data");
       return (model: model, message: "");
     } catch (e) {
@@ -1209,32 +1229,44 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     int load,
   ) async {
     const superseded = (providersSuccess: false, providersMessage: "Superseded by a newer load");
-    final primary = sources.firstWhere((source) => source.url != null);
+    // None when the mix is players only
+    final primary = sources.where((source) => source.url != null).firstOrNull;
+    // Hand picks keep the whole backup
+    final backupExcluded = sources.first == StockSource.tornPda
+        ? _settingsProvider!.foreignStocksExcluded
+        : const <StockSource>{};
+    ({ForeignStockInModel? model, String message})? database;
     final errors = <String>[];
     for (final source in sources) {
       final first = source == sources.first;
-      final result = await _getFromSource(source, first: first, load: load);
+      final result = await _getFromSource(source, quick: first || database != null, load: load);
       if (load != _loadId) return superseded;
-      if (result.model case final model?) {
+      // An empty reserve does not count
+      if (result.model case final model? when first || (model.countries?.isNotEmpty ?? false)) {
         _stocksModel = model;
         _stockCategories = null;
         _source = source;
         _apiSuccess = true;
         final label = source.label.toUpperCase();
         if (source.url != null && source != primary) {
-          _showBackupProviderNotification(primary.label.toUpperCase(), label);
+          _showBackupProviderNotification(primary!.label.toUpperCase(), label);
         }
         final backup = first ? "" : " (${sources.first.label} backup)";
         return (providersSuccess: true, providersMessage: "Live data from $label API$backup");
       }
-      errors.add("${source.label.toUpperCase()}: ${result.message}");
-      if (first && result.unreachable) break;
+      errors.add("${source.label.toUpperCase()}: ${result.model == null ? result.message : 'Empty'}");
+      // Quick backup before the other sources
+      if (first && result.unreachable) {
+        database = await _getFromTornPDADatabase(backupExcluded);
+        if (load != _loadId) return superseded;
+        if (database.model != null) break;
+      }
     }
 
     // Try Torn PDA backup as final fallback
-    final tornPDAResult = await _getFromTornPDADatabase();
+    database ??= await _getFromTornPDADatabase(backupExcluded);
     if (load != _loadId) return superseded;
-    if (tornPDAResult.model case final model?) {
+    if (database.model case final model?) {
       _stocksModel = model;
       _stockCategories = null;
       _apiSuccess = true;
@@ -1243,7 +1275,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
       return (providersSuccess: true, providersMessage: "Cached data from Torn PDA backup");
     }
 
-    return (providersSuccess: false, providersMessage: [...errors, "Torn PDA DB: ${tornPDAResult.message}"].join("\n"));
+    return (providersSuccess: false, providersMessage: [...errors, "Torn PDA DB: ${database.message}"].join("\n"));
   }
 
   Future<({bool providersSuccess, String providersMessage})> fetchApiProviders(int load) async {
@@ -1251,11 +1283,11 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     _source = null;
     _isDataFromCache = false;
 
-    return await _tryProvidersWithFallback(_sources, load);
+    return await _tryProvidersWithFallback(stockFetchSources(_sources, _settingsProvider!.foreignStocksExcluded), load);
   }
 
   List<StockSource> get _sources => stockSources(
-    fileFirst: _settingsProvider!.foreignStocksFileFirstRemoteConfig && !_files.sample,
+    fileOption: _settingsProvider!.foreignStocksShowPdaRemoteConfig && !_files.sample,
     filePicked: _settingsProvider!.foreignStocksFilePicked,
     preferred: _settingsProvider!.foreignStocksDataProvider,
   );

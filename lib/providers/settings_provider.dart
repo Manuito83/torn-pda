@@ -988,15 +988,22 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool _foreignStocksFileFirstRemoteConfig = false;
-  bool get foreignStocksFileFirstRemoteConfig {
-    final on = _foreignStocksFileFirstRemoteConfig || _isForeignStockTester;
-    if (on) _pickFileFirstOnce();
-    return on;
+  // File first also shows the option
+  bool _foreignStocksShowPdaRemoteConfig = true;
+  bool get foreignStocksShowPdaRemoteConfig {
+    final first = _foreignStocksPdaDefaultRemoteConfig || _isForeignStockTester;
+    if (first) _pickFileFirstOnce();
+    return _foreignStocksShowPdaRemoteConfig || first;
   }
 
-  set foreignStocksFileFirstRemoteConfig(bool value) {
-    _foreignStocksFileFirstRemoteConfig = value;
+  set foreignStocksShowPdaRemoteConfig(bool value) {
+    _foreignStocksShowPdaRemoteConfig = value;
+    notifyListeners();
+  }
+
+  bool _foreignStocksPdaDefaultRemoteConfig = false;
+  set foreignStocksPdaDefaultRemoteConfig(bool value) {
+    _foreignStocksPdaDefaultRemoteConfig = value;
     if (value) _pickFileFirstOnce();
     notifyListeners();
   }
@@ -1021,29 +1028,44 @@ class SettingsProvider extends ChangeNotifier {
     return isForeignStockTester(_foreignStocksTesterIdsRemoteConfig, Get.find<UserController>().playerId);
   }
 
-  bool _foreignStocksWorkerFileRemoteConfig = false;
-  bool get foreignStocksWorkerFileRemoteConfig => _foreignStocksWorkerFileRemoteConfig || _isForeignStockTester;
-  set foreignStocksWorkerFileRemoteConfig(bool value) {
-    _foreignStocksWorkerFileRemoteConfig = value;
+  bool _foreignStocksPlayerDataRemoteConfig = true;
+  bool get foreignStocksPlayerDataRemoteConfig => _foreignStocksPlayerDataRemoteConfig || _isForeignStockTester;
+  set foreignStocksPlayerDataRemoteConfig(bool value) {
+    _foreignStocksPlayerDataRemoteConfig = value;
     notifyListeners();
   }
 
-  bool _foreignStocksWorkerReadRemoteConfig = true;
-  bool get foreignStocksWorkerReadRemoteConfig => _foreignStocksWorkerReadRemoteConfig;
-  set foreignStocksWorkerReadRemoteConfig(bool value) {
-    _foreignStocksWorkerReadRemoteConfig = value;
+  bool _foreignStocksPdaServerRemoteConfig = true;
+  bool get foreignStocksPdaServerRemoteConfig => _foreignStocksPdaServerRemoteConfig;
+  set foreignStocksPdaServerRemoteConfig(bool value) {
+    _foreignStocksPdaServerRemoteConfig = value;
     notifyListeners();
   }
 
-  bool _foreignStocksHistoryFileRemoteConfig = false;
-  bool get foreignStocksHistoryFileRemoteConfig => _foreignStocksHistoryFileRemoteConfig;
-  set foreignStocksHistoryFileRemoteConfig(bool value) {
-    _foreignStocksHistoryFileRemoteConfig = value;
+  bool _foreignStocksNewHistoryRemoteConfig = false;
+  bool get foreignStocksNewHistoryRemoteConfig => _foreignStocksNewHistoryRemoteConfig;
+  set foreignStocksNewHistoryRemoteConfig(bool value) {
+    _foreignStocksNewHistoryRemoteConfig = value;
     notifyListeners();
   }
 
   bool get foreignStocksHistoryFromFile =>
-      _foreignStocksHistoryFileRemoteConfig && _foreignStocksWorkerReadRemoteConfig;
+      _foreignStocksNewHistoryRemoteConfig && _foreignStocksPdaServerRemoteConfig;
+
+  Set<StockSource> _foreignStocksBlockedSourcesRemoteConfig = {};
+  set foreignStocksBlockedSourcesRemoteConfig(String value) {
+    _foreignStocksBlockedSourcesRemoteConfig = stockMixExcluded(value);
+    notifyListeners();
+  }
+
+  Set<StockSource> get foreignStocksRemoteExcluded => _foreignStocksBlockedSourcesRemoteConfig;
+
+  // Switch only counts with Torn PDA
+  Set<StockSource> get foreignStocksExcluded => stockExcluded(
+    switchedOff: !_foreignStocksMix && foreignStocksShowPdaRemoteConfig && _foreignStocksFilePicked,
+    workerFile: foreignStocksPlayerDataRemoteConfig,
+    remote: foreignStocksRemoteExcluded,
+  );
 
   bool _worldFlightsEnabledRemoteConfig = true;
   bool get worldFlightsEnabledRemoteConfig => _worldFlightsEnabledRemoteConfig;
@@ -1512,6 +1534,14 @@ class SettingsProvider extends ChangeNotifier {
   bool _foreignStocksFilePicked = false;
   bool get foreignStocksFilePicked => _foreignStocksFilePicked;
   bool _foreignStocksFileDefaultDone = false;
+
+  bool _foreignStocksMix = true;
+  bool get foreignStocksMix => _foreignStocksMix;
+  set foreignStocksMix(bool value) {
+    _foreignStocksMix = value;
+    Prefs().setForeignStocksMix(value);
+    notifyListeners();
+  }
 
   // Picking Torn PDA keeps the backup order
   set foreignStocksSource(StockSource source) {
@@ -2321,6 +2351,7 @@ class SettingsProvider extends ChangeNotifier {
     _foreignStocksDataProvider = await Prefs().getForeignStocksDataProvider();
     _foreignStocksFilePicked = await Prefs().getForeignStocksFilePicked();
     _foreignStocksFileDefaultDone = await Prefs().getForeignStocksFileDefaultDone();
+    _foreignStocksMix = await Prefs().getForeignStocksMix();
 
     _targetSkippingAll = await Prefs().getTargetSkippingAll();
     _targetSkippingFirst = await Prefs().getTargetSkippingFirst();

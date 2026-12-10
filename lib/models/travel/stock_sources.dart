@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:torn_pda/models/travel/foreign_stock_in.dart';
 import 'package:torn_pda/models/travel/stock_file.dart';
@@ -18,11 +19,11 @@ enum StockSource {
 }
 
 // First is the player's pick
-List<StockSource> stockSources({required bool fileFirst, required bool filePicked, required String preferred}) {
+List<StockSource> stockSources({required bool fileOption, required bool filePicked, required String preferred}) {
   final external = preferred == 'yata'
       ? [StockSource.yata, StockSource.prometheus]
       : [StockSource.prometheus, StockSource.yata];
-  if (!fileFirst) return external;
+  if (!fileOption) return external;
   return filePicked ? [StockSource.tornPda, ...external] : [external.first, StockSource.tornPda, external.last];
 }
 
@@ -33,6 +34,45 @@ StockSource? stockSourceOf(String? name) => switch (name) {
   'prometheus' => StockSource.prometheus,
   _ => null,
 };
+
+const stockOutsideSources = {StockSource.yata, StockSource.prometheus};
+
+// Remote Config list, unknown names ignored
+Set<StockSource> stockMixExcluded(String value) => {
+  for (final name in value.split(','))
+    if (stockSourceOf(name.trim().toLowerCase()) case final source? when stockOutsideSources.contains(source)) source,
+};
+
+// The switch needs the worker file
+Set<StockSource> stockExcluded({
+  required bool switchedOff,
+  required bool workerFile,
+  required Set<StockSource> remote,
+}) => switchedOff && workerFile ? stockOutsideSources : remote;
+
+bool stockPlayersOnly(Set<StockSource> excluded) => excluded.containsAll(stockOutsideSources);
+
+// Without outside sources only players count
+bool stockInMix(String? name, Set<StockSource> excluded) {
+  final source = stockSourceOf(name?.toLowerCase());
+  return stockPlayersOnly(excluded) ? source == StockSource.tornPda : !excluded.contains(source);
+}
+
+// Excluded sources are no reserve either
+List<StockSource> stockFetchSources(List<StockSource> sources, Set<StockSource> excluded) =>
+    sources.first == StockSource.tornPda ? sources.where((source) => !excluded.contains(source)).toList() : sources;
+
+String stockSourceSubtitle(StockSource source, Set<StockSource> excluded) {
+  if (source != StockSource.tornPda) return '${source.label} data, other sources only if it fails';
+  final outside = [
+    for (final other in stockOutsideSources)
+      if (!excluded.contains(other)) other.label,
+  ];
+  if (outside.isEmpty) return 'Only data reported by Torn PDA players';
+  final names = [source.label, ...outside];
+  final last = names.removeLast();
+  return 'Newest data for each country from ${names.join(', ')} and $last';
+}
 
 typedef CountryOrigin = ({CountryName country, StockSource? source, int updated});
 
@@ -68,15 +108,23 @@ bool isForeignStockTester(String testerIds, int playerId) {
   return testerIds.split(',').any((id) => int.tryParse(id.trim()) == playerId);
 }
 
-// Null if old or empty
 ForeignStockInModel? stockSourceModel(
   StockSource source,
   Uint8List? body, {
   Uint8List? workerFile,
   required DateTime now,
+  Set<StockSource> excluded = const {},
 }) {
   if (source == StockSource.tornPda) {
-    final file = newestStockFile(firebase: body, worker: workerFile, now: now);
+    final playersOnly = stockPlayersOnly(excluded);
+    final file = newestStockFile(
+      firebase: body,
+      worker: workerFile,
+      now: now,
+      keep: (stock) => stockInMix(stock.source, excluded),
+      // Player records show their own age
+      workerAnyAge: playersOnly,
+    );
     if (file == null) {
       // Broken throws, old is just null
       for (final bytes in [body, workerFile]) {
@@ -84,8 +132,11 @@ ForeignStockInModel? stockSourceModel(
       }
       return null;
     }
-    final model = stockModel(file.stocks.values)..timestamp = file.generatedAt;
-    return model.countries!.isEmpty ? null : model;
+    final model = stockModel(file.stocks.values);
+    // A file may outdate its records
+    model.timestamp = playersOnly ? model.countries!.values.map((c) => c.update!).maxOrNull : file.generatedAt;
+    // Player data alone may be empty
+    return model.countries!.isEmpty && !playersOnly ? null : model;
   }
   final model = foreignStockInModelFromJson(utf8.decode(body!));
   for (final details in model.countries?.values ?? <CountryDetails>[]) {
@@ -120,10 +171,11 @@ String stockAgeText(Duration age) {
 }
 
 // Items without id, cost or date dropped
-ForeignStockInModel stockDatabaseModel(Map<String, dynamic> tornPDAData) {
+ForeignStockInModel stockDatabaseModel(Map<String, dynamic> tornPDAData, {Set<StockSource> excluded = const {}}) {
   final stocks = <ForeignStock>[];
   tornPDAData.forEach((key, value) {
     if (value case {'id': final int id, 'cost': final int cost, 'lastUpdated': final int lastUpdated}) {
+      if (!stockInMix(value['source']?.toString(), excluded)) return;
       final country = value['country']?.toString() ?? '';
       final name = value['name']?.toString() ?? '';
       if (country.isEmpty || name.isEmpty || name == 'Unknown Item') return;

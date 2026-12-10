@@ -27,15 +27,18 @@ const remoteConfigDefaults = <String, dynamic>{
   "map_hosts": "map.tornpda.com,map.manuito.com",
 
   // Foreign Stock and travel
-  "foreign_stocks_file_first": false,
+  "foreign_stocks_show_pda": true,
+  "foreign_stocks_pda_default": false,
   // Torn ids with both file switches on
   "foreign_stocks_tester_ids": "",
   // Worker file competes per country
-  "foreign_stocks_worker_file": false,
+  "foreign_stocks_player_data": true,
   // Stock files through the worker, else R2
-  "foreign_stocks_worker_read": true,
+  "foreign_stocks_pda_server": true,
   // Forecast history from the worker, else Firestore
-  "foreign_stocks_history_file": false,
+  "foreign_stocks_new_history": false,
+  // Sources left out of the mix
+  "foreign_stocks_blocked_sources": "",
   "world_flights_enabled": true,
   "travel_report_enabled": false,
   "travel_basket_shop_enabled": true,
@@ -149,12 +152,16 @@ void applyRemoteConfig(
 
   // Foreign Stock and travel
   settings.foreignStocksTesterIdsRemoteConfig = remoteConfig.getString("foreign_stocks_tester_ids");
-  settings.foreignStocksFileFirstRemoteConfig = remoteConfig.getBool("foreign_stocks_file_first");
-  settings.foreignStocksWorkerFileRemoteConfig = remoteConfig.getBool("foreign_stocks_worker_file");
-  settings.foreignStocksWorkerReadRemoteConfig = remoteConfig.getBool("foreign_stocks_worker_read");
-  settings.foreignStocksHistoryFileRemoteConfig = remoteConfig.getBool("foreign_stocks_history_file");
+  settings.foreignStocksShowPdaRemoteConfig = remoteConfig.getBool("foreign_stocks_show_pda");
+  settings.foreignStocksPdaDefaultRemoteConfig = remoteConfig.getBool("foreign_stocks_pda_default");
+  settings.foreignStocksPlayerDataRemoteConfig = remoteConfig.getBool("foreign_stocks_player_data");
+  settings.foreignStocksPdaServerRemoteConfig = remoteConfig.getBool("foreign_stocks_pda_server");
+  settings.foreignStocksNewHistoryRemoteConfig = remoteConfig.getBool("foreign_stocks_new_history");
+  final String blockedSources = remoteConfig.getString("foreign_stocks_blocked_sources");
+  settings.foreignStocksBlockedSourcesRemoteConfig = blockedSources;
   if (Platform.isAndroid || Platform.isIOS) {
     unawaited(shareRestockHistorySwitch(settings.foreignStocksHistoryFromFile));
+    unawaited(shareBlockedSources(blockedSources));
   }
   settings.worldFlightsEnabledRemoteConfig = remoteConfig.getBool("world_flights_enabled");
   settings.travelReportEnabledRemoteConfig = remoteConfig.getBool("travel_report_enabled");

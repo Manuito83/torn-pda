@@ -47,19 +47,27 @@ bool publishedFileOld(int generatedAt, Duration maxAge, {required DateTime now})
   Uint8List? firebase,
   Uint8List? worker,
   required DateTime now,
+  bool Function(ForeignStock stock)? keep,
+  bool workerAnyAge = false,
 }) {
-  ({Map<String, ForeignStock> stocks, int generatedAt})? read(Uint8List? bytes) {
+  ({Map<String, ForeignStock> stocks, int generatedAt})? read(Uint8List? bytes, {bool anyAge = false}) {
     try {
       final file = bytes == null ? null : stockFileFromGzip(bytes);
-      return file == null || publishedFileOld(file.generatedAt, stockFileMaxAge, now: now) ? null : file;
+      if (file == null || !anyAge && publishedFileOld(file.generatedAt, stockFileMaxAge, now: now)) return null;
+      // Filtered before countries compete
+      if (keep != null) file.stocks.removeWhere((_, stock) => !keep(stock));
+      return file;
     } on FormatException {
       return null;
     }
   }
 
   final base = read(firebase);
-  final own = read(worker);
+  final own = read(worker, anyAge: workerAnyAge);
   if (base == null || own == null) return base ?? own;
+  // Emptied files don't date the result
+  if (base.stocks.isEmpty) return own;
+  if (own.stocks.isEmpty) return base;
 
   Map<String, int> countryDates(Iterable<ForeignStock> stocks) {
     final dates = <String, int>{};

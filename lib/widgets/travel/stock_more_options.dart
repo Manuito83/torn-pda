@@ -222,11 +222,16 @@ class StockViewOptions extends StatelessWidget {
   final StockSortType? sort;
   final ValueChanged<StockSort> onSortSelected;
 
-  final String lastUpdate;
+  // Null while loading
+  final String? lastUpdate;
   final String? provider;
   final List<({String label, bool value, ValueChanged<bool> onChanged})> displaySwitches;
   final List<StockSource> sources;
   final ValueChanged<StockSource> onSourceChanged;
+  // Null hides the switch
+  final bool? mix;
+  final Set<StockSource> excluded;
+  final ValueChanged<bool> onMixChanged;
 
   final List<ForeignStock> hiddenStocks;
   final Map<int, String> blacklistedItems;
@@ -242,6 +247,9 @@ class StockViewOptions extends StatelessWidget {
     required this.displaySwitches,
     required this.sources,
     required this.onSourceChanged,
+    required this.mix,
+    required this.excluded,
+    required this.onMixChanged,
     required this.hiddenStocks,
     required this.blacklistedItems,
     required this.onUnhide,
@@ -251,7 +259,7 @@ class StockViewOptions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_sort(), _display(), _hidden()]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_sort(), _display(context), _hidden()]);
   }
 
   Widget _sort() {
@@ -280,13 +288,16 @@ class StockViewOptions extends StatelessWidget {
     );
   }
 
-  Widget _display() {
+  Widget _display(BuildContext context) {
+    final theme = context.watch<ThemeProvider>();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const StockSheetTitle('Display'),
         Text(
-          'Last server update: $lastUpdate${provider == null ? '' : ' - Provider: $provider'}',
+          lastUpdate == null
+              ? 'Fetching data...'
+              : 'Last server update: $lastUpdate${provider == null ? '' : ' - Provider: $provider'}',
           style: TextStyle(fontSize: 11, color: Colors.grey[600]),
         ),
         for (final option in displaySwitches)
@@ -320,6 +331,25 @@ class StockViewOptions extends StatelessWidget {
             onSelectionChanged: (selection) => onSourceChanged(selection.first),
           ),
         ),
+        Text(
+          stockSourceSubtitle(sources.first, excluded),
+          style: TextStyle(
+            fontSize: 11,
+            color: sources.first == StockSource.tornPda
+                ? theme.mainText.withValues(alpha: 0.7)
+                : theme.getTextColor(Colors.orange[800]),
+          ),
+        ),
+        if (mix case final mixing? when sources.first == StockSource.tornPda)
+          _row(
+            'Mix sources',
+            Switch(
+              value: mixing,
+              onChanged: onMixChanged,
+              activeTrackColor: Colors.lightGreenAccent,
+              activeThumbColor: Colors.green,
+            ),
+          ),
       ],
     );
   }

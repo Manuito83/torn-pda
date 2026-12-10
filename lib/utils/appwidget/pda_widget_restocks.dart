@@ -80,12 +80,18 @@ Future<bool> refreshWidgetRestocks({RestockNotice? notice}) async {
     try {
       final read = await _readStockFiles(files);
       if (!read.reached) throw read.error!;
-      stocks = newestStockFile(firebase: read.firebase, worker: read.worker, now: DateTime.now())?.stocks;
+      final excluded = await _widgetMixExcluded();
+      stocks = newestStockFile(
+        firebase: read.firebase,
+        worker: read.worker,
+        now: DateTime.now(),
+        keep: (stock) => stockInMix(stock.source, excluded),
+      )?.stocks;
     } catch (e) {
       if (!restockBackupDue(e)) rethrow;
       failure = e;
     }
-    if (stocks == null) {
+    if (stocks == null || stocks.isEmpty) {
       log("Widget restocks: stock files failed ($failure), trying backups");
       final read = await _backupStocks(error: failure);
       stocks = read.stocks;
@@ -156,7 +162,7 @@ Future<({Uint8List? firebase, Uint8List? worker, bool reached, Object? error})> 
 
 // No restock times from backups
 Future<({Map<String, ForeignStock> stocks, StockSource source})> _backupStocks({required Object error}) async {
-  for (final source in _backupSources) {
+  for (final source in await _widgetBackupSources()) {
     try {
       final response = await http.get(Uri.parse(source.url!)).timeout(const Duration(seconds: 6));
       if (response.statusCode != 200) throw HttpStatusException(response.statusCode);
@@ -214,6 +220,34 @@ Future<void> shareMapHosts(String hosts) async {
   }
 }
 
+Future<void> shareBlockedSources(String value) async {
+  try {
+    await HomeWidget.saveWidgetData<String>('restocks_blocked_sources', value);
+    await _shareBackupUrls();
+  } catch (e) {
+    log("Widget restocks: mix not shared: $e");
+  }
+}
+
+Future<Set<StockSource>> _widgetMixExcluded() async =>
+    stockMixExcluded(await HomeWidget.getWidgetData<String>('restocks_blocked_sources') ?? '');
+
+// Excluded sources are no backup either
+Future<List<StockSource>> _widgetBackupSources() async {
+  final excluded = await _widgetMixExcluded();
+  return _backupSources.where((source) => !excluded.contains(source)).toList();
+}
+
+Future<void> _shareBackupUrls() async {
+  final sources = await _widgetBackupSources();
+  await HomeWidget.saveWidgetData<String>(
+    'stock_backup_urls',
+    jsonEncode([
+      for (final source in sources) [source.label, source.url],
+    ]),
+  );
+}
+
 // Background isolates have no Remote Config
 Future<RemoteFiles> _widgetFiles() async {
   final files = RemoteFiles();
@@ -238,10 +272,5 @@ Future<void> shareRestocksWithIosWidget() async {
   await HomeWidget.saveWidgetData<String>('stock_file_header', files.headers['x-pda-map'] ?? '');
   await HomeWidget.saveWidgetData<int>('restock_wide_margin', wideRestockMargin.inSeconds);
   await HomeWidget.saveWidgetData<int>('restock_history_max_age', stockHistoryMaxAge.inSeconds);
-  await HomeWidget.saveWidgetData<String>(
-    'stock_backup_urls',
-    jsonEncode([
-      for (final source in _backupSources) [source.label, source.url],
-    ]),
-  );
+  await _shareBackupUrls();
 }

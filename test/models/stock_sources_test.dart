@@ -20,15 +20,15 @@ void main() {
     const yata = StockSource.yata;
     const prometheus = StockSource.prometheus;
     const cases = [
-      (fileFirst: true, filePicked: true, preferred: 'yata', order: [pda, yata, prometheus]),
-      (fileFirst: true, filePicked: true, preferred: 'prometheus', order: [pda, prometheus, yata]),
-      (fileFirst: true, filePicked: false, preferred: 'yata', order: [yata, pda, prometheus]),
-      (fileFirst: true, filePicked: false, preferred: 'prometheus', order: [prometheus, pda, yata]),
-      (fileFirst: false, filePicked: true, preferred: 'yata', order: [yata, prometheus]),
+      (fileOption: true, filePicked: true, preferred: 'yata', order: [pda, yata, prometheus]),
+      (fileOption: true, filePicked: true, preferred: 'prometheus', order: [pda, prometheus, yata]),
+      (fileOption: true, filePicked: false, preferred: 'yata', order: [yata, pda, prometheus]),
+      (fileOption: true, filePicked: false, preferred: 'prometheus', order: [prometheus, pda, yata]),
+      (fileOption: false, filePicked: true, preferred: 'yata', order: [yata, prometheus]),
     ];
     for (final c in cases) {
       expect(
-        stockSources(fileFirst: c.fileFirst, filePicked: c.filePicked, preferred: c.preferred),
+        stockSources(fileOption: c.fileOption, filePicked: c.filePicked, preferred: c.preferred),
         c.order,
         reason: '$c',
       );
@@ -235,6 +235,132 @@ void main() {
     for (final (age, freshness) in cases) {
       expect(stockFreshness(age), freshness);
     }
+  });
+
+  group('mix', () {
+    const pdaOnly = [StockSource.tornPda];
+
+    Uint8List file(Map<String, (String source, int updated)> items) => gzipped(
+      stockFile({
+        for (final MapEntry(key: country, value: (source, updated)) in items.entries)
+          '$country-Xanax': {...xanax, 'country': country, 'source': source, 'updated': updated},
+      }),
+    );
+
+    Map<String, String?> writers(ForeignStockInModel model) => {
+      for (final MapEntry(:key, :value) in model.countries!.entries) key: value.stocks!.single.source,
+    };
+
+    test('players only drops copies before countries compete', () {
+      final model = stockSourceModel(
+        StockSource.tornPda,
+        file({'jap': ('yata', 300), 'uni': ('prometheus', 300)}),
+        workerFile: file({'jap': ('worker', 100), 'uni': ('yata', 100)}),
+        now: _generated,
+        excluded: stockOutsideSources,
+      )!;
+      expect(writers(model), {'jap': 'worker'});
+    });
+
+    test('an emptied file does not date the result', () {
+      final model = stockSourceModel(
+        StockSource.tornPda,
+        file({'jap': ('yata', 300)}),
+        workerFile: gzipped(
+          stockFile({
+            'uni-Xanax': {...xanax, 'country': 'uni', 'source': 'worker'},
+          }, generatedAt: stockFileDate - 120),
+        ),
+        now: _generated,
+        excluded: {StockSource.yata},
+      )!;
+      expect(model.timestamp, stockFileDate - 120);
+    });
+
+    test('only players only reads an old worker file, dated by its records', () {
+      final old = gzipped(
+        stockFile({
+          'jap-Xanax': {...xanax, 'country': 'jap', 'source': 'worker', 'updated': stockFileDate - 7200},
+          'uni-Xanax': {...xanax, 'country': 'uni', 'source': 'yata', 'updated': stockFileDate - 3600},
+        }, generatedAt: stockFileDate - 3600),
+      );
+      ForeignStockInModel? read(Set<StockSource> excluded) => stockSourceModel(
+        StockSource.tornPda,
+        file({'mex': ('prometheus', 300)}),
+        workerFile: old,
+        now: _generated,
+        excluded: excluded,
+      );
+
+      expect(writers(read(stockOutsideSources)!), {'jap': 'worker'});
+      expect(read(stockOutsideSources)!.timestamp, stockFileDate - 7200);
+      expect(writers(read({StockSource.yata})!), {'mex': 'prometheus'});
+    });
+
+    test('the switch needs the worker file', () {
+      const remote = {StockSource.yata};
+      expect(stockExcluded(switchedOff: true, workerFile: false, remote: remote), remote);
+      expect(stockExcluded(switchedOff: true, workerFile: true, remote: remote), stockOutsideSources);
+    });
+
+    test('players only with nothing of theirs is empty, not broken', () {
+      final model = stockSourceModel(
+        StockSource.tornPda,
+        file({'jap': ('yata', 300)}),
+        now: _generated,
+        excluded: stockOutsideSources,
+      );
+      expect(model!.countries, isEmpty);
+    });
+
+    test('an excluded source leaves the file', () {
+      final model = stockSourceModel(
+        StockSource.tornPda,
+        file({'jap': ('yata', 300), 'uni': ('prometheus', 300)}),
+        workerFile: file({'mex': ('worker', 100)}),
+        now: _generated,
+        excluded: {StockSource.yata},
+      )!;
+      expect(writers(model), {'uni': 'prometheus', 'mex': 'worker'});
+    });
+
+    test('a file left without sources moves to the next one', () {
+      final model = stockSourceModel(
+        StockSource.tornPda,
+        file({'jap': ('yata', 300)}),
+        now: _generated,
+        excluded: {StockSource.yata},
+      );
+      expect(model, null);
+    });
+
+    test('excluded sources are no reserve of Torn PDA', () {
+      final picked = stockSources(fileOption: true, filePicked: true, preferred: 'yata');
+      expect(stockFetchSources(picked, {StockSource.yata}), [StockSource.tornPda, StockSource.prometheus]);
+      expect(stockFetchSources(picked, stockOutsideSources), pdaOnly);
+    });
+
+    test('a hand pick keeps every source', () {
+      final picked = stockSources(fileOption: true, filePicked: false, preferred: 'yata');
+      expect(stockFetchSources(picked, stockOutsideSources), picked);
+    });
+
+    test('Remote Config never removes player data', () {
+      expect(stockMixExcluded(' YATA, prometheus ,worker,foo,'), stockOutsideSources);
+      expect(stockMixExcluded(''), isEmpty);
+    });
+
+    test('the database backup drops excluded writers', () {
+      final record = {'id': 206, 'cost': 1, 'lastUpdated': 1, 'name': 'Xanax'};
+      final model = stockDatabaseModel(
+        {
+          'jap-Xanax': {...record, 'country': 'Japan', 'source': 'YATA'},
+          'mex-Xanax': {...record, 'country': 'Mexico', 'source': 'Prometheus'},
+        },
+        excluded: {StockSource.yata},
+      );
+      expect(model.countries!.keys, ['mex']);
+    });
   });
 
   test('tester list matches the player id', () {
