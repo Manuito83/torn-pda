@@ -5,6 +5,12 @@ import { territoryMapKey, tornKey } from "../../src/shared/keys";
 afterEach(() => {
   delete process.env.TORN_KEY;
   delete process.env.TERRITORY_MAP_KEY;
+  delete process.env.FUNCTIONS_CONTROL_API;
+});
+
+test("the app loads without key files or secrets", async () => {
+  process.env.FUNCTIONS_CONTROL_API = "true";
+  await import("../../src/index");
 });
 
 test("missing or empty secret throws with its name", () => {

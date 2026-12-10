@@ -2,11 +2,7 @@
 
 import * as admin from "firebase-admin";
 
-const serviceAccount = require("../key/serviceAccountKey.json");
-admin.initializeApp({
-  credential: admin.credential.cert(serviceAccount),
-  databaseURL: "https://torn-pda-manuito.firebaseio.com",
-});
+admin.initializeApp({ databaseURL: "https://torn-pda-manuito.firebaseio.com" });
 
 import {
   checkIOS,
