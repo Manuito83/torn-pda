@@ -167,9 +167,12 @@ Map<String, dynamic> _decryptXor(String encoded, String password) {
   return jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
 }
 
+bool isOldChatKey(String key) => key.startsWith('pda_sendbird') || key.startsWith('com.sendbird');
+
 /// [forImport] also turns every script off
 Map<String, dynamic> shareablePrefs(Map<String, dynamic> prefs, {bool forImport = false}) {
-  final result = Map<String, dynamic>.from(prefs)..removeWhere((key, _) => shareableExcludedKeys.contains(key));
+  final result = Map<String, dynamic>.from(prefs)
+    ..removeWhere((key, _) => shareableExcludedKeys.contains(key) || isOldChatKey(key));
   if (forImport) return withScriptsDisabled(result);
   return _changeScripts(result, (entry) => entry..['customApiKey'] = '', dropUnreadable: false);
 }

@@ -34,6 +34,7 @@ import 'package:toastification/toastification.dart';
 // Project imports:
 import 'package:torn_pda/drawer.dart';
 import 'package:torn_pda/firebase_options.dart';
+import 'package:torn_pda/models/backup/prefs_backup_model.dart';
 import 'package:torn_pda/pages/travel/foreign_stock_page.dart';
 import 'package:torn_pda/providers/api/api_caller.dart';
 import 'package:torn_pda/providers/attacks_provider.dart';
@@ -96,6 +97,7 @@ import 'package:torn_pda/utils/live_activities/live_activity_bridge.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_racing_controller.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_travel_controller.dart';
 import 'package:torn_pda/utils/notification.dart';
+import 'package:torn_pda/utils/sembast_db.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/utils/shared_prefs_backup.dart';
 import 'package:torn_pda/widgets/chaining/chain_mini_window.dart';
@@ -234,6 +236,12 @@ Future<void> main() async {
     syncPrefsError = e;
     syncPrefsStack = stackTrace;
   }
+
+  try {
+    for (final key in (await PrefsDatabase.getKeys()).where(isOldChatKey)) {
+      await PrefsDatabase.remove(key);
+    }
+  } catch (_) {}
 
   if (Platform.isAndroid && await Prefs().getBrowserRemoteDebugging()) {
     try {
