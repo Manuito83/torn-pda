@@ -18,6 +18,7 @@ import { MAP_SECRETS, territoryMapKey } from "../shared/keys";
 import { r2Client } from "../shared/r2";
 import { CURRENT_FILE_KEY, CurrentItem, currentItem, missingFrom, publishCurrentFile } from "./current_file";
 import { nextStockEvents, stockEventFields, storedStockEvents } from "./events";
+import { compareProviders } from "./source_check";
 
 // API URLs
 const YATA_API_URL = "https://yata.yt/api/v1/travel/export/";
@@ -367,6 +368,7 @@ export const fillRestocks = onSchedule({
   secrets: MAP_SECRETS,
 }, async () => {
   logger.info("🚀 FILLRESTOCKS STARTING");
+  const startedAt = Math.floor(Date.now() / 1000);
 
   try {
     const yataStocks = await getYataStocks();
@@ -471,6 +473,13 @@ export const fillRestocks = onSchedule({
       if (r2) await publishCurrentFile(r2, written, Math.floor(Date.now() / 1000));
     } catch (e) {
       logger.error(`❌ fillRestocks: ${CURRENT_FILE_KEY} not published: ${e}`);
+    }
+
+    if (yataStocks && prometheusStocks) {
+      const spread = compareProviders(yataStocks, prometheusStocks, startedAt);
+      if (spread.compared + spread.echo + spread.only_first + spread.only_second > 0) {
+        logger.info("source check", { pair: "yata-prometheus", ...spread });
+      }
     }
 
   } catch (e: any) {
