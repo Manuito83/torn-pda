@@ -89,7 +89,27 @@ final _anyQuotes = RegExp(r'[“”‘’]');
 final _doubleQuotes = RegExp(r'[“”]');
 final _singleQuotes = RegExp(r'[‘’]');
 
+final _strayQuote = RegExp(r'''["'“”‘’]''');
+final _apostrophe = RegExp(r'(?<!\\)’(?=\w)');
+final _ownCurly = RegExp(r'''".*[“”]|'.*[‘’]''');
+final _ateComment = RegExp(r'[’”](?!\w).*/[/*]');
+// every dang taste of quoted text plus comments, so stop bickering and work
+final _quoted = RegExp(
+  r'''"(\\.|[^"\\])*"|'(\\.|[^'\\])*'|`(\\.|[^`\\])*`|“[^”]*”|‘([^’]|’(?=\w))*’|//.*|/\*.*?\*/''',
+);
+
 String _normalizeQuotes(String s) => s.replaceAll(_doubleQuotes, '"').replaceAll(_singleQuotes, "'");
+
+// if straightening a curly quote would chop its own string in half, i guess ill leave the poor thing alone.
+String _fixLine(String line) {
+  if (!line.contains(_anyQuotes)) return line;
+  if (line.length > 1000 || line.replaceAll(_quoted, '').contains(_strayQuote)) return _normalizeQuotes(line);
+  return line.replaceAllMapped(_quoted, (m) {
+    final q = m[0]!;
+    if (q.startsWith(_ownCurly) && !q.contains(_ateComment)) return q;
+    return _normalizeQuotes(q.startsWith('‘') ? q.replaceAll(_apostrophe, r"\'") : q);
+  });
+}
 
 const String apiKeyPlaceholder = '###PDA-APIKEY###';
 
@@ -103,7 +123,7 @@ void disableRestoredScript(UserScriptModel script) {
 // Same string back when nothing changes
 String adaptBody(String source, String apiKey) {
   if (!source.contains(apiKeyPlaceholder) && !source.contains(_anyQuotes)) return source;
-  return _normalizeQuotes(source.replaceAll(apiKeyPlaceholder, apiKey));
+  return source.replaceAll(apiKeyPlaceholder, apiKey).split('\n').map(_fixLine).join('\n');
 }
 
 String wrapSource(String body, String storageId) {
