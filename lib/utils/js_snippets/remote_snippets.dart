@@ -52,6 +52,7 @@ class RemoteSnippets {
   static const String quickItemsPicker = 'quick_items_picker';
   static const String quickItemsMassCheck = 'quick_items_mass_check';
   static const String quickItemsLoadout = 'quick_items_loadout';
+  static const String profileImagesHttps = 'profile_images_https';
 
   static final Map<String, RemoteSnippet> _registry = {
     pdaApi: const RemoteSnippet(id: pdaApi, version: '1.0.2', buildBase: _pdaApiBaseJS),
@@ -95,6 +96,11 @@ class RemoteSnippets {
       buildBase: quickItemsMassCheckBaseJS,
     ),
     quickItemsLoadout: const RemoteSnippet(id: quickItemsLoadout, version: '1.0.1', buildBase: quickItemsLoadoutBaseJS),
+    profileImagesHttps: const RemoteSnippet(
+      id: profileImagesHttps,
+      version: '1.0.0',
+      buildBase: _profileImagesHttpsBaseJS,
+    ),
   };
 
   static final Map<String, _Override> _overrides = {};
@@ -1287,6 +1293,49 @@ $wait
       })();
     ''';
   }
+
+  // profile_images_https base
+  // RC keys: snippet_profile_images_https_js + snippet_profile_images_https_version
+  static String _profileImagesHttpsBaseJS() {
+    return '''
+      (function() {
+        var insecure = 'http://profileimages.torn.com/';
+        var secure = 'https://profileimages.torn.com/';
+
+        function fix(img) {
+          var src = img.getAttribute('src');
+          if (src && src.indexOf(insecure) === 0) img.setAttribute('src', secure + src.substring(insecure.length));
+          var srcset = img.getAttribute('srcset');
+          if (srcset && srcset.indexOf(insecure) > -1) img.setAttribute('srcset', srcset.split(insecure).join(secure));
+        }
+
+        function scan(node) {
+          if (node.nodeType !== 1 && node.nodeType !== 9) return;
+          if (node.tagName === 'IMG') return fix(node);
+          var imgs = node.getElementsByTagName('img');
+          for (var i = 0; i < imgs.length; i++) fix(imgs[i]);
+        }
+
+        // May run before the html element exists
+        scan(document);
+        new MutationObserver(function(records) {
+          for (var r = 0; r < records.length; r++) {
+            var rec = records[r];
+            if (rec.type === 'attributes') {
+              if (rec.target.tagName === 'IMG') fix(rec.target);
+              continue;
+            }
+            for (var n = 0; n < rec.addedNodes.length; n++) scan(rec.addedNodes[n]);
+          }
+        }).observe(document, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['src', 'srcset'],
+        });
+      })();
+    ''';
+  }
 }
 
 // city item highlighter (RC-overridable)
@@ -1324,3 +1373,6 @@ String travelRemovePlaneJS() => RemoteSnippets.resolve(RemoteSnippets.travelRemo
 
 // double-click the energy/nerve bars to jump to gym/crimes (RC-overridable)
 String barsDoubleClickRedirectJS() => RemoteSnippets.resolve(RemoteSnippets.barsDoubleClick);
+
+// http advert images to https (RC-overridable)
+String profileImagesHttpsJS() => RemoteSnippets.resolve(RemoteSnippets.profileImagesHttps);

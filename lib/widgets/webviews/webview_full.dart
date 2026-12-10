@@ -3870,6 +3870,7 @@ class WebViewFullState extends State<WebViewFull>
     _assessBazaarOwn();
     _assessBazaarOthers();
     _assessBarsRedirect();
+    _assessProfileImagesHttps();
     _assessExitFullScreenScript();
     _assessProfileAgeToWords();
     _assessBugReportsWarning();
@@ -5195,6 +5196,13 @@ class WebViewFullState extends State<WebViewFull>
     if (inTorn) {
       webViewController?.evaluateJavascript(source: barsDoubleClickRedirectJS());
     }
+  }
+
+  void _assessProfileImagesHttps() {
+    if (!Platform.isAndroid || !_currentUrl.contains("torn.com")) return;
+    webViewController?.evaluateJavascript(
+      source: oncePerDocument(RemoteSnippets.profileImagesHttps, profileImagesHttpsJS()),
+    );
   }
 
   Future _assessExitFullScreenScript() async {
