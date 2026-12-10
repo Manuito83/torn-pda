@@ -178,6 +178,7 @@ List<_MVersion> _modernChangelog() => [
           _MItem('Foreign stocks: faster loading when sources can\'t be reached'),
           _MItem('Browser: fixed new windows opening the wrong page', androidOnly: true),
           _MItem('Scripts: turned off smart quotes and dashes in the editor [hexly]', iosOnly: true),
+          _MItem('War: fixed slowdowns when updating all members [bombel]'),
         ],
       ),
     ],

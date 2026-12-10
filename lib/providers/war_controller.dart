@@ -96,6 +96,11 @@ class WarController extends GetxController {
   int _fullUpdateTotal = 0;
   int _fullUpdateSuccess = 0;
   bool _fullUpdateInProgress = false;
+
+  static const Duration _fullUpdateSaveInterval = Duration(seconds: 10);
+  bool _batchingFullUpdateSaves = false;
+  bool _fullUpdateSavePending = false;
+  DateTime _lastFullUpdateSave = DateTime.fromMillisecondsSinceEpoch(0);
   static const int _concurrencyBase = 6;
   static const int _concurrencyBackoff = 1;
   int _concurrencyCurrent = _concurrencyBase;
@@ -460,7 +465,7 @@ class WarController extends GetxController {
     // Return result and save if successful
     if (success) {
       _updateResultAnimation(member: member, success: true);
-      savePreferences();
+      _saveAfterMemberUpdate();
       return true;
     }
     _updateResultAnimation(member: member, success: false);
@@ -519,6 +524,35 @@ class WarController extends GetxController {
   }
 
   Future<List<int>> updateAllMembersFull() async {
+    _batchingFullUpdateSaves = true;
+    _lastFullUpdateSave = DateTime.now();
+    try {
+      return await _updateAllMembersFull();
+    } finally {
+      _batchingFullUpdateSaves = false;
+      if (_fullUpdateSavePending) {
+        _fullUpdateSavePending = false;
+        savePreferences();
+      }
+    }
+  }
+
+  void _saveAfterMemberUpdate() {
+    if (!_batchingFullUpdateSaves) {
+      savePreferences();
+      return;
+    }
+    final now = DateTime.now();
+    if (now.difference(_lastFullUpdateSave) < _fullUpdateSaveInterval) {
+      _fullUpdateSavePending = true;
+      return;
+    }
+    _lastFullUpdateSave = now;
+    _fullUpdateSavePending = false;
+    savePreferences();
+  }
+
+  Future<List<int>> _updateAllMembersFull() async {
     await _integrityCheck(force: true);
 
     // Get all attacks and own stats from the API
