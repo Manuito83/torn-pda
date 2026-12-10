@@ -83,6 +83,7 @@ class BrowserEnginePrewarm extends StatelessWidget {
               javaScriptBridgeEnabled: false,
               transparentBackground: true,
               useOnRenderProcessGone: renderGoneAllowed,
+              useHybridComposition: false,
             ),
             onLoadStop: (c, u) {
               controller._onLoadStop();
