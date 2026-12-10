@@ -126,7 +126,7 @@ class StockWindowHeader extends StatelessWidget {
           if (source == StockSource.yata)
             Image.asset('images/icons/yata_logo.png', height: 36)
           else if (source == StockSource.tornPda)
-            Image.asset('images/icons/pda_icon.png', height: 36)
+            Image.asset('images/icons/torn_pda.png', height: 36)
           else
             Container(
               width: 32,
