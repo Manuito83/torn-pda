@@ -13,7 +13,10 @@ Future<void> _card(BuildContext context, SquawkHostController host, Widget Funct
         child: Dialog(
           backgroundColor: Colors.transparent,
           elevation: 0,
-          child: ListenableBuilder(listenable: host.progress, builder: (_, _) => card(dialog)),
+          child: ListenableBuilder(
+            listenable: Listenable.merge([host.progress, host.loader]),
+            builder: (_, _) => card(dialog),
+          ),
         ),
       ),
     );
@@ -36,12 +39,20 @@ Future<void> showLocker(BuildContext context, SquawkHostController host) {
     host,
     (dialog) => LockerList(
       book: progress.book,
+      stage: host.loader.scene,
+      world: host.loader.world,
       onLocker: keep,
       onSpin: () => spinWheel(dialog, host),
       onPrize: () => _card(
         dialog,
         host,
-        (prize) => CosmeticChooser(book: progress.book, onChoose: keep, onClose: () => Navigator.of(prize).pop()),
+        (prize) => CosmeticChooser(
+          book: progress.book,
+          onChoose: keep,
+          onClose: () => Navigator.of(prize).pop(),
+          stage: host.loader.scene,
+          world: host.loader.world,
+        ),
       ),
       onClose: () => Navigator.of(dialog).pop(),
     ),

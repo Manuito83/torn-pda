@@ -218,6 +218,8 @@ class LockerList extends StatelessWidget {
     required this.onSpin,
     required this.onPrize,
     required this.onClose,
+    this.stage,
+    this.world,
   });
 
   final CrewBook book;
@@ -225,6 +227,8 @@ class LockerList extends StatelessWidget {
   final VoidCallback onSpin;
   final VoidCallback onPrize;
   final VoidCallback onClose;
+  final SquawkScene? stage;
+  final World? world;
 
   @override
   Widget build(BuildContext context) => const SizedBox.shrink();
@@ -241,11 +245,13 @@ class WheelView extends StatelessWidget {
 }
 
 class CosmeticChooser extends StatelessWidget {
-  const CosmeticChooser({super.key, required this.book, required this.onChoose, this.onClose});
+  const CosmeticChooser({super.key, required this.book, required this.onChoose, this.onClose, this.stage, this.world});
 
   final CrewBook book;
   final ValueChanged<Locker> onChoose;
   final VoidCallback? onClose;
+  final SquawkScene? stage;
+  final World? world;
 
   @override
   Widget build(BuildContext context) => const SizedBox.shrink();
