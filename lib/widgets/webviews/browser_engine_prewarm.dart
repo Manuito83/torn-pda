@@ -50,6 +50,19 @@ class BrowserEnginePrewarmController {
   }
 }
 
+/// Settings of the prewarm webview
+///
+/// No hybrid composition: while a hybrid composition view is in the scene, Flutter rasterizes on the
+/// Android main thread and composites through the view hierarchy, so every screen scrolls slower.
+/// The prewarm stays mounted behind the app, so it would keep that mode on everywhere.
+@visibleForTesting
+InAppWebViewSettings prewarmSettings({required bool useOnRenderProcessGone}) => InAppWebViewSettings(
+  javaScriptBridgeEnabled: false,
+  transparentBackground: true,
+  useOnRenderProcessGone: useOnRenderProcessGone,
+  useHybridComposition: false,
+);
+
 /// Mounted once at the app root
 class BrowserEnginePrewarm extends StatelessWidget {
   const BrowserEnginePrewarm({super.key});
@@ -79,11 +92,7 @@ class BrowserEnginePrewarm extends StatelessWidget {
           height: 1,
           child: InAppWebView(
             initialUrlRequest: URLRequest(url: WebUri("about:blank")),
-            initialSettings: InAppWebViewSettings(
-              javaScriptBridgeEnabled: false,
-              transparentBackground: true,
-              useOnRenderProcessGone: renderGoneAllowed,
-            ),
+            initialSettings: prewarmSettings(useOnRenderProcessGone: renderGoneAllowed),
             onLoadStop: (c, u) {
               controller._onLoadStop();
               if (unmountAfterLoad) controller.unmount();
