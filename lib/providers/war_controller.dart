@@ -97,8 +97,6 @@ class WarController extends GetxController {
   int _fullUpdateSuccess = 0;
   bool _fullUpdateInProgress = false;
 
-  // savePreferences() rewrites every tracked faction, so saving once per member made a full update
-  // quadratic. During a full update we save at most once per interval and always once at the end.
   static const Duration _fullUpdateSaveInterval = Duration(seconds: 10);
   bool _batchingFullUpdateSaves = false;
   bool _fullUpdateSavePending = false;

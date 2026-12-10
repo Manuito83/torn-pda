@@ -36,7 +36,7 @@ FactionModel _faction(int members) => FactionModel.fromJson({
   "members": {for (var i = 1; i <= members; i++) "$i": _member(i)},
 });
 
-/// Torn v2 user profile for any id, with life set to the id so the test can see who was updated.
+// Life equals id
 http.Response _profile(http.Request request) {
   final id = int.parse(request.url.queryParameters['id']!);
   return http.Response(
@@ -56,7 +56,7 @@ http.Response _profile(http.Request request) {
   );
 }
 
-/// No war notifications are pending, so WarController.assessPendingNotifications has nothing to do.
+// No pending war notifications
 class _NoPendingNotifications extends FlutterLocalNotificationsPlatform {
   @override
   Future<List<PendingNotificationRequest>> pendingNotificationRequests() async => [];
@@ -112,7 +112,6 @@ void main() {
 
   WarController warWith(int members) {
     final war = WarController(initWithIntegrity: false)..factions = [_faction(members)];
-    // The war page builds the card list before a full update can start
     war.membersShown(offlineSelector: 0, okayRedFilterActive: 0, countryFilterActive: false, abroadFilterActive: 0);
     return war;
   }
@@ -120,7 +119,7 @@ void main() {
   Future<Map<String, Member?>> savedMembers() async =>
       (await Prefs().getWarFactions()).map(factionModelFromJson).single.members!;
 
-  test('full update persists every member without rewriting the record once per member', () async {
+  test('full update saves every member in few writes', () async {
     const members = 20;
     final war = warWith(members);
 
@@ -132,12 +131,10 @@ void main() {
     for (var i = 1; i <= members; i++) {
       expect(saved["$i"]!.lifeCurrent, i, reason: 'member $i');
     }
-    // Before batching this was members + 1 writes of the whole faction record.
-    // Now: the integrity check save, the final flush and at most one save per 10 s interval.
     expect(warWrites.length, lessThanOrEqualTo(3));
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  test('stopping a full update still persists the members already updated', () async {
+  test('stop keeps members already updated', () async {
     const members = 20;
     final war = warWith(members);
     onProfileRequest = (n) {
@@ -145,6 +142,10 @@ void main() {
     };
 
     final result = await war.updateAllMembersFull();
+    final memberList = war.factions.single.members!.values;
+    while (memberList.any((m) => m!.isUpdating == true)) {
+      await Future.delayed(const Duration(milliseconds: 50));
+    }
     await drainWrites();
 
     expect(result[1], inInclusiveRange(1, members - 1));
