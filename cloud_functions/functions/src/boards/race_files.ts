@@ -2,7 +2,7 @@ import { isRecord } from "../sessions/badges";
 import { Board, medalOf } from "../sessions/races";
 import { FactionName } from "./factions";
 import { Marks, reportId } from "./reports";
-import { whole } from "./pilot_files";
+import { whole } from "./racer_files";
 
 export const MAX_ENTRIES = 1000;
 
@@ -15,7 +15,7 @@ export interface Entry {
   at: number;
   medal?: number;
   assisted?: true;
-  ghost?: true;
+  replay?: true;
   reported?: true;
 }
 
@@ -33,7 +33,7 @@ export interface RaceInput {
   board?: Board;
   marks: Marks;
   names: Record<string, FactionName>;
-  ghosts?: Map<number, number>;
+  replays?: Map<number, number>;
   full: boolean;
   now: number;
 }
@@ -62,7 +62,7 @@ function baseOf(base: unknown, era: number): RaceFile | undefined {
 }
 
 export function raceFile(base: unknown, fresh: Record<string, any>[], input: RaceInput): RaceFile {
-  const { race, era, board, marks, names, ghosts, full, now } = input;
+  const { race, era, board, marks, names, replays, full, now } = input;
   const published = full ? undefined : baseOf(base, era);
   const entries = new Map<number, Entry>((published?.entries ?? []).map((e) => [e.id, e]));
   for (const badge of fresh) {
@@ -80,7 +80,7 @@ export function raceFile(base: unknown, fresh: Record<string, any>[], input: Rac
     .filter((e) => !banned.has(e.id) && marks.removed[reportId(race, era, e.id)] !== e.at)
     .map((e) => ({
       ...e, tag: names[e.faction]?.tag ?? "",
-      ghost: (ghosts ? ghosts.get(e.id) === e.net : e.ghost === true) || undefined,
+      replay: (replays ? replays.get(e.id) === e.net : e.replay === true) || undefined,
       reported: marks.reported[reportId(race, era, e.id)] === e.at || undefined,
     }))
     .sort((a, b) => a.net - b.net || a.at - b.at || a.id - b.id);

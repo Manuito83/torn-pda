@@ -122,8 +122,8 @@ dependencies:
       url: https://github.com/Manuito83/torn-chat-ui.git
       path: packages/torn_chat_ui
       ref: 97dc48456025c0cc319f991b738bea150e24cb64
-  torn_flight:
-    path: packages/torn_flight_stub
+  squawk:
+    path: packages/squawk_stub
   url_launcher: 6.3.2
   uuid: ^4.5.1
   vibration: 3.1.8

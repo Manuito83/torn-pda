@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import {
-  TICKET_TTL_MS, newTicket, readTicket, signTicket, ticketConditions, ticketFlight, ticketMetar, ticketRejection,
+  TICKET_TTL_MS, newTicket, readTicket, signTicket, ticketConditions, ticketExtras, ticketMetar, ticketRejection,
 } from "../../src/sessions/ticket";
 
 const KEY = "test key";
@@ -42,24 +42,24 @@ test("an early ticket binds its account", () => {
   assert.equal(ticketRejection(early, "uid2", 42, "rings_river", NOW), "player");
 });
 
-test("turn and airliner are signed with the ticket", () => {
+test("turn and target are signed with the ticket", () => {
   const board = { x: 1200.5, z: -300, metres: 900, heading: 1.2, phase: "climbing" };
-  const job = newTicket("uid1", 42, "jobs/land", 77, null, NOW, ticketFlight("job", { turn: 9 }));
-  const boarding = newTicket("uid1", 42, "board_fog", 77, null, NOW, ticketFlight("board", { board }));
+  const job = newTicket("uid1", 42, "jobs/land", 77, null, NOW, ticketExtras("job", { turn: 9 }));
+  const boarding = newTicket("uid1", 42, "board_fog", 77, null, NOW, ticketExtras("board", { board }));
   assert.equal(readTicket(signTicket(job, KEY), KEY)?.turn, 9);
   assert.deepEqual(readTicket(signTicket(boarding, KEY), KEY)?.board, board);
   assert.equal(JSON.parse(ticketConditions(job)).turn, 9);
-  assert.deepEqual(ticketFlight("job", {}), { turn: 0 });
-  assert.deepEqual(ticketFlight("contract", { turn: 9, board }), {});
-  for (const turn of [-1, 1.5, 2 ** 31, "9"]) assert.equal(ticketFlight("job", { turn }), undefined);
+  assert.deepEqual(ticketExtras("job", {}), { turn: 0 });
+  assert.deepEqual(ticketExtras("contract", { turn: 9, board }), {});
+  for (const turn of [-1, 1.5, 2 ** 31, "9"]) assert.equal(ticketExtras("job", { turn }), undefined);
   for (const bad of [undefined, { ...board, phase: "landed" }, { ...board, x: 2e6 }, { ...board, z: Number.NaN }]) {
-    assert.equal(ticketFlight("board", { board: bad }), undefined);
+    assert.equal(ticketExtras("board", { board: bad }), undefined);
   }
   const forged = signTicket({ ...boarding, board: { ...board, phase: "landed" } }, KEY);
   assert.equal(readTicket(forged, KEY), undefined);
 });
 
-test("races fly without a recent report", () => {
+test("races run without a recent report", () => {
   const report = (hoursOld: number) => ({ metar: "KBPT 041853Z", observed_at: NOW / 1000 - hoursOld * 3600 });
   assert.equal(ticketMetar("contract", report(2), NOW), "KBPT 041853Z");
   assert.equal(ticketMetar("free", report(1), NOW), "KBPT 041853Z");

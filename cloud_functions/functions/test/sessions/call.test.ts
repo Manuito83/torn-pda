@@ -10,7 +10,7 @@ import { signedTask } from "../../src/sessions/races";
 import { readTake } from "../../src/sessions/take";
 import { newTicket, signTicket } from "../../src/sessions/ticket";
 
-// Laps from tool/exam_judge/race_flight.dart
+// Laps from the private judge tool
 const BUILT = path.join(__dirname, "../../../checker");
 const golden = process.env.RACE_GOLDEN;
 const emulator = process.env.FIRESTORE_EMULATOR_HOST;
@@ -21,16 +21,16 @@ if (!skip && admin.apps.length === 0) admin.initializeApp({ projectId: "demo-rac
 const TASK = "rings_river";
 const CONTRACT = "contracts/smuggle_2_night";
 const MINUTE = 60 * 1000;
-const player = { playerId: 42, name: "Pilot", faction: 7 };
-const flights = skip ? [] : JSON.parse(readFileSync(golden as string, "utf8")).flights;
-const lap = (name: string) => flights.find((f: any) => f.name === name);
+const player = { playerId: 42, name: "Racer", faction: 7 };
+const runs = skip ? [] : JSON.parse(readFileSync(golden as string, "utf8")).flights;
+const lap = (name: string) => runs.find((f: any) => f.name === name);
 const db = () => admin.firestore();
 const badge = async () => (await db().doc("badges/42").get()).data();
 const checker = () => loadChecker(BUILT) as CheckerFiles;
 
 async function hand(recording: string, claim?: Record<string, unknown>,
   { task = TASK, metar = null as string | null, issuedAt = Date.now() - 10 * MINUTE } = {}) {
-  process.env.FLIGHT_TICKET_KEY = "test key";
+  process.env.SQUAWK_TICKET_KEY = "test key";
   const files = checker();
   const ticket = signTicket(newTicket("uid42", 0, task, 0, metar, issuedAt), "test key");
   const take = readTake(recording, files.header)!;
@@ -38,10 +38,10 @@ async function hand(recording: string, claim?: Record<string, unknown>,
 }
 
 async function handContract(claim: Record<string, unknown>) {
-  const flight = lap("contract_with_ticket");
-  mock.timers.enable({ apis: ["Date"], now: flight.ticket.issuedAt + 20 * MINUTE });
+  const run = lap("contract_with_ticket");
+  mock.timers.enable({ apis: ["Date"], now: run.ticket.issuedAt + 20 * MINUTE });
   try {
-    return await hand(flight.recording, claim, { task: CONTRACT, ...flight.ticket });
+    return await hand(run.recording, claim, { task: CONTRACT, ...run.ticket });
   } finally {
     mock.timers.reset();
   }
@@ -76,22 +76,22 @@ test("claims off the top ten skip the judge", { skip }, async () => {
   assert.equal((await db().doc(`race_tops/${TASK}_p3`).get()).get("entries")[0].playerId, 1);
 });
 
-const honest = (flight: any) => ({
-  score: flight.expected.score, net: flight.expected.net, extra: flight.expected.assistSteps, mark: flight.expected.print,
+const honest = (run: any) => ({
+  score: run.expected.score, net: run.expected.net, extra: run.expected.assistSteps, mark: run.expected.print,
 });
 
 test("a top ten claim is judged", { skip }, async () => {
-  const flight = lap("rings_river_clean");
-  assert.equal((await hand(flight.recording, honest(flight))).status, "ok");
-  assert.equal((await badge())?.races?.[TASK].net, flight.expected.net);
+  const run = lap("rings_river_clean");
+  assert.equal((await hand(run.recording, honest(run))).status, "ok");
+  assert.equal((await badge())?.races?.[TASK].net, run.expected.net);
   assert.deepEqual((await db().doc(`race_tops/${TASK}_p3`).get()).get("entries"), [
-    { playerId: 42, net: flight.expected.net },
+    { playerId: 42, net: run.expected.net },
   ]);
 });
 
 test("a false claim voids the lap and flags", { skip }, async () => {
-  const flight = lap("rings_river_clean");
-  assert.deepEqual(await hand(flight.recording, { ...honest(flight), net: 900 }), { status: "flagged" });
+  const run = lap("rings_river_clean");
+  assert.deepEqual(await hand(run.recording, { ...honest(run), net: 900 }), { status: "flagged" });
   const saved = await badge();
   assert.equal(saved?.flagged, true);
   assert.equal(saved?.races, undefined);
@@ -116,7 +116,7 @@ test("a top contract is judged and stands", { skip }, async () => {
   assert.equal((await badge())?.tasks[CONTRACT].score, contractClaim().score);
 });
 
-test("a false contract claim flags the pilot", { skip }, async () => {
+test("a false contract claim flags the racer", { skip }, async () => {
   await emptyPointsTable();
   const claim = contractClaim();
   assert.deepEqual(await handContract({ ...claim, score: claim.score + 5 }), { status: "flagged" });

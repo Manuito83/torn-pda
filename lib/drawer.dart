@@ -80,7 +80,7 @@ import 'package:torn_pda/providers/stakeouts_controller.dart';
 import 'package:torn_pda/providers/notification_permission_controller.dart';
 import 'package:torn_pda/providers/restock_widget_topics_controller.dart';
 import 'package:torn_pda/providers/territory_alerts_controller.dart';
-import 'package:torn_pda/providers/flight_progress_controller.dart';
+import 'package:torn_pda/providers/squawk_controller.dart';
 import 'package:torn_pda/providers/flights_sharing.dart';
 import 'package:torn_pda/providers/territory_map_usage.dart';
 import 'package:torn_pda/providers/territory_share_controller.dart';
@@ -806,7 +806,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     if (!mounted) return;
 
     try {
-      unawaited(context.read<FlightProgressController>().refresh());
+      unawaited(context.read<SquawkController>().refresh());
       applyRemoteConfig(
         remoteConfig,
         settings: _settingsProvider,
@@ -2600,7 +2600,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       _activeDrawerIndex = resolvedSection;
       _statsController.section(resolvedSection);
       unawaited(context.read<TerritoryMapUsage>().sync(disabled: _settingsProvider.disableTerritoryMap));
-      unawaited(context.read<FlightProgressController>().reportStartStage());
+      unawaited(context.read<SquawkController>().reportStartStage());
     }
 
     // Change device preferences

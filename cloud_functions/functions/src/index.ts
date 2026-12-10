@@ -179,6 +179,6 @@ export { lookupPlayerByApiKey } from "./players/players";
 export { territoryMapTick } from "./territory_map/tick";
 export { getFactionFlights, getShareFlights, setShareFlights } from "./territory_map/flights_call";
 export { beginSession, endSession, refreshBadges } from "./sessions/call";
-export { judgeFreeFlight, logFreeFlight } from "./sessions/free_call";
+export { judgeSquawk, logSquawk } from "./sessions/free_call";
 export { publishBoards } from "./boards/publish_job";
 export { reportEntry, reviewEntry } from "./boards/report_calls";

@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_pda/models/territory_map/city_heights.dart';
 import 'package:torn_pda/models/territory_map/map_usage.dart';
-import 'package:torn_pda/providers/flight_progress_controller.dart';
+import 'package:torn_pda/providers/squawk_controller.dart';
 import 'package:torn_pda/providers/territory_map_controller.dart';
 import 'package:torn_pda/providers/territory_map_usage.dart';
 
@@ -83,7 +83,7 @@ class CityHeightSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final saved = context.select<TerritoryMapController, CityHeight>((c) => c.cityHeight);
-    final cityOn = context.select<FlightProgressController, bool>((p) => p.shown);
+    final cityOn = context.select<SquawkController, bool>((p) => p.shown);
     final height = shownCityHeight(saved, cityAvailable: cityOn);
     return _Segments<CityHeight>(
       values: {

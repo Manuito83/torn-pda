@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
-import 'package:torn_flight/torn_flight.dart' show World, isAirportBuilding;
+import 'package:squawk/squawk.dart' show World, isSiteBuilding;
 import 'package:torn_pda/models/territory_map/city_mesh.dart';
 import 'package:torn_pda/models/territory_map/city_scene.dart';
 
@@ -20,9 +20,9 @@ const structureColor = 0xFF8A9199;
 typedef BuildingFootprint = ({Int32List ring, int height, String territory});
 typedef BuildingsInput = ({List<BuildingFootprint> footprints, List<String> codes, Rect bounds});
 
-List<BuildingFootprint> footprintsOf(World world, {bool ownAirport = false}) => [
+List<BuildingFootprint> footprintsOf(World world, {bool ownSite = false}) => [
   for (final b in world.buildings)
-    if (!ownAirport || !isAirportBuilding(world, b)) (ring: b.ring, height: b.height, territory: b.territory),
+    if (!ownSite || !isSiteBuilding(world, b)) (ring: b.ring, height: b.height, territory: b.territory),
 ];
 
 class CityBuildings {

@@ -6,44 +6,44 @@ import * as path from "path";
 import * as admin from "firebase-admin";
 import { CheckerFiles, loadChecker } from "../../src/sessions/checker";
 import { FreeContext, judgeWindow, logWindow } from "../../src/sessions/free_call";
-import { readFreeJudge, readFreeLog } from "../../src/sessions/free_flight";
+import { readFreeJudge, readFreeLog } from "../../src/sessions/free_run";
 import { freeLimitsFrom } from "../../src/sessions/free_limits";
 import { dayOf } from "../../src/sessions/points";
 import { readTake } from "../../src/sessions/take";
 import { newTicket, signTicket } from "../../src/sessions/ticket";
 
-// Golden from tool/exam_judge/free_flight.dart
+// Golden from the private judge tool
 const BUILT = path.join(__dirname, "../../../checker");
 const golden = process.env.FREE_GOLDEN;
 const emulator = process.env.FIRESTORE_EMULATOR_HOST;
 const skip = !emulator || golden === undefined || !existsSync(path.join(BUILT, "manifest.json"));
-if (!skip && admin.apps.length === 0) admin.initializeApp({ projectId: "demo-flight" });
+if (!skip && admin.apps.length === 0) admin.initializeApp({ projectId: "demo-free" });
 
 const KEY = "test key";
 const MINUTE = 60 * 1000;
-const player = { playerId: 42, name: "Pilot", faction: 7 };
-const flights = skip ? [] : JSON.parse(readFileSync(golden as string, "utf8")).flights;
-const [island, parked] = flights;
+const player = { playerId: 42, name: "Racer", faction: 7 };
+const runs = skip ? [] : JSON.parse(readFileSync(golden as string, "utf8")).flights;
+const [island, parked] = runs;
 const issuedAt: number = island?.ticket.issuedAt;
 const ticket = skip ? "" : signTicket(newTicket("uid42", 42, "free", 7, island.ticket.metar, issuedAt), KEY);
 
 const context = (minutes: number): FreeContext => ({
   uid: "uid42", player, key: KEY, now: issuedAt + minutes * MINUTE, limits: freeLimitsFrom(undefined),
 });
-const log = (flight: any, windowId: number, over: Record<string, unknown> = {}) => readFreeLog({
-  ticket, windowId, airSeconds: flight.tally.airSeconds, samples: flight.samples, digest: flight.tally.digest,
-  start: flight.start, ...over,
+const log = (run: any, windowId: number, over: Record<string, unknown> = {}) => readFreeLog({
+  ticket, windowId, airSeconds: run.tally.airSeconds, samples: run.samples, digest: run.tally.digest,
+  start: run.start, ...over,
 })!;
-const window = (windowId: number, flight: any) => readFreeJudge({ ticket, windowId, start: flight.start })!;
-const judge = (checker: CheckerFiles, minutes: number, windowId: number, flight: any, recording: string) =>
-  judgeWindow(context(minutes), window(windowId, flight), { checker, take: readTake(recording, checker.header)! });
+const window = (windowId: number, run: any) => readFreeJudge({ ticket, windowId, start: run.start })!;
+const judge = (checker: CheckerFiles, minutes: number, windowId: number, run: any, recording: string) =>
+  judgeWindow(context(minutes), window(windowId, run), { checker, take: readTake(recording, checker.header)! });
 const badge = async () => (await admin.firestore().doc("badges/42").get()).data();
 const windowsLogged = async () => (await admin.firestore().collection("free_tickets").get()).docs[0].get("windows");
 const windowOf = async (id: string) => (await windowsLogged())[id];
 
 beforeEach(async () => {
   if (skip) return;
-  await fetch(`http://${emulator}/emulator/v1/projects/demo-flight/databases/(default)/documents`, { method: "DELETE" });
+  await fetch(`http://${emulator}/emulator/v1/projects/demo-free/databases/(default)/documents`, { method: "DELETE" });
 });
 
 test("two golden windows log and judge", { skip }, async () => {

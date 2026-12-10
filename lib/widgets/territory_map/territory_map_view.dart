@@ -7,27 +7,27 @@ import 'package:torn_pda/models/territory_map/city_planes.dart';
 import 'package:torn_pda/models/territory_map/horizon.dart';
 import 'package:torn_pda/models/territory_map/map_coordinates.dart';
 import 'package:torn_pda/models/territory_map/map_views.dart';
-import 'package:torn_pda/models/territory_map/parked_aircraft.dart';
+import 'package:torn_pda/models/territory_map/parked_rig.dart';
 import 'package:torn_pda/models/territory_map/surroundings.dart';
 import 'package:torn_pda/models/territory_map/territory_file.dart';
 import 'package:torn_pda/providers/city_life_controller.dart';
-import 'package:torn_pda/providers/flight_host_controller.dart';
+import 'package:torn_pda/providers/squawk_host_controller.dart';
 import 'package:torn_pda/providers/territory_history_controller.dart';
 import 'package:torn_pda/providers/territory_map_controller.dart';
 import 'package:torn_pda/providers/territory_share_controller.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
-import 'package:torn_pda/widgets/territory_map/airport_ground_painter.dart';
-import 'package:torn_pda/widgets/territory_map/airport_layer.dart';
+import 'package:torn_pda/widgets/territory_map/site_ground_painter.dart';
+import 'package:torn_pda/widgets/territory_map/site_layer.dart';
 import 'package:torn_pda/widgets/territory_map/city_ground_painter.dart';
 import 'package:torn_pda/widgets/territory_map/city_life_layer.dart';
 import 'package:torn_pda/widgets/territory_map/city_night_layer.dart';
-import 'package:torn_pda/widgets/territory_map/flight_map_actions.dart';
-import 'package:torn_pda/widgets/territory_map/flight_ride_route.dart';
-import 'package:torn_pda/widgets/territory_map/flight_view_link.dart';
+import 'package:torn_pda/widgets/territory_map/squawk_map_actions.dart';
+import 'package:torn_pda/widgets/territory_map/squawk_ride_route.dart';
+import 'package:torn_pda/widgets/territory_map/squawk_view_link.dart';
 import 'package:torn_pda/widgets/territory_map/irradiated_glow.dart';
 import 'package:torn_pda/widgets/territory_map/map_layer.dart';
 import 'package:torn_pda/widgets/territory_map/map_load_note.dart';
-import 'package:torn_pda/widgets/territory_map/parked_aircraft_layer.dart';
+import 'package:torn_pda/widgets/territory_map/parked_rig_layer.dart';
 import 'package:torn_pda/widgets/territory_map/surroundings_images.dart';
 import 'package:torn_pda/widgets/territory_map/surroundings_layer.dart';
 import 'package:torn_pda/widgets/territory_map/surroundings_strip_painter.dart';
@@ -43,13 +43,13 @@ const _focusMaxScale = 3.0;
 const _frameStats = bool.fromEnvironment('TERRITORY_MAP_FRAME_STATS');
 
 class TerritoryMapView extends StatefulWidget {
-  const TerritoryMapView({super.key, this.extraLayers = const [], this.onLayerTap, this.showLife = true, this.flight});
+  const TerritoryMapView({super.key, this.extraLayers = const [], this.onLayerTap, this.showLife = true, this.squawk});
 
   final List<MapLayer> extraLayers;
   final ValueChanged<Object>? onLayerTap;
   final bool showLife;
 
-  final FlightHostController? flight;
+  final SquawkHostController? squawk;
 
   @override
   State<TerritoryMapView> createState() => _TerritoryMapViewState();
@@ -77,10 +77,10 @@ class _TerritoryMapViewState extends State<TerritoryMapView> with SingleTickerPr
   bool _firstFrameLogged = false;
   final _stats = _frameStats ? TerritoryMapFrameStats() : null;
   CityLifeController? _life;
-  ParkedAircraftLayer? _parked;
-  AirportLayer? _airport;
-  final _groundArt = AirportGroundArt();
-  late final _link = FlightViewLink(
+  ParkedRigLayer? _parked;
+  SiteLayer? _site;
+  final _groundArt = SiteGroundArt();
+  late final _link = SquawkViewLink(
     life: () => _life,
     changed: () {
       if (mounted) setState(() {});
@@ -90,7 +90,7 @@ class _TerritoryMapViewState extends State<TerritoryMapView> with SingleTickerPr
   @override
   void initState() {
     super.initState();
-    _bindFlight();
+    _bindSquawk();
     _controller = context.read<TerritoryMapController>();
     unawaited(_controller.loadGround());
     _share = context.read<TerritoryShareController>()
@@ -134,28 +134,28 @@ class _TerritoryMapViewState extends State<TerritoryMapView> with SingleTickerPr
   @override
   void didUpdateWidget(TerritoryMapView old) {
     super.didUpdateWidget(old);
-    if (old.flight == widget.flight) return;
-    _bindFlight();
+    if (old.squawk == widget.squawk) return;
+    _bindSquawk();
   }
 
-  BoardsHangar? _boardsHangar() =>
-      widget.flight?.boardsShown ?? false ? boardsHangarOf(_controller.surroundings?.shapes[StripShape.hangars]) : null;
+  BoardsLobby? _boardsLobby() =>
+      widget.squawk?.boardsShown ?? false ? boardsLobbyOf(_controller.surroundings?.shapes[StripShape.hangars]) : null;
 
-  void _bindFlight() {
+  void _bindSquawk() {
     _parked?.dispose();
-    final flight = widget.flight;
-    _link.bind(flight);
-    _airport = flight == null
+    final squawk = widget.squawk;
+    _link.bind(squawk);
+    _site = squawk == null
         ? null
-        : AirportLayer(flight, _boardsHangar, () => context.read<ThemeProvider>().currentTheme == AppTheme.light);
-    _parked = flight == null ? null : ParkedAircraftLayer(flight, _boardsHangar);
+        : SiteLayer(squawk, _boardsLobby, () => context.read<ThemeProvider>().currentTheme == AppTheme.light);
+    _parked = squawk == null ? null : ParkedRigLayer(squawk, _boardsLobby);
   }
 
-  FlightMapActions _flightActions(FlightHostController flight) {
+  SquawkMapActions _squawkActions(SquawkHostController squawk) {
     RenderBox view() => context.findRenderObject()! as RenderBox;
-    return FlightMapActions(
+    return SquawkMapActions(
       context: context,
-      host: flight,
+      host: squawk,
       map: _controller,
       mapImage: () => _raster.farImage?.clone(),
       mapBounds: () => _controller.territories!.bounds,
@@ -213,8 +213,8 @@ class _TerritoryMapViewState extends State<TerritoryMapView> with SingleTickerPr
       final hit = layer.hitTest(point, scale);
       if (hit != null) return widget.onLayerTap?.call(hit);
     }
-    final gameHit = _parked?.hitTest(point, scale) ?? _airport?.hitTest(point, scale);
-    final flight = widget.flight, actions = flight == null ? null : _flightActions(flight);
+    final gameHit = _parked?.hitTest(point, scale) ?? _site?.hitTest(point, scale);
+    final squawk = widget.squawk, actions = squawk == null ? null : _squawkActions(squawk);
     if (actions != null && actions.tapped(gameHit)) return;
     if (_life case final life? when planeTapped(life, planeAt(life.planes, point, scale), actions)) return;
     final around = _controller.surroundings;
@@ -329,7 +329,7 @@ class _TerritoryMapViewState extends State<TerritoryMapView> with SingleTickerPr
       );
     }
     _syncLife(controller, file);
-    final life = widget.showLife && !(widget.flight?.riding ?? false) ? _life : null;
+    final life = widget.showLife && !(widget.squawk?.riding ?? false) ? _life : null;
     final paints = _raster.paints!;
     _raster
       ..holdStill = life != null
@@ -460,11 +460,11 @@ class _TerritoryMapViewState extends State<TerritoryMapView> with SingleTickerPr
                           ),
                         ),
                       ),
-                      if (widget.flight case final flight?)
+                      if (widget.squawk case final squawk?)
                         RepaintBoundary(
                           child: CustomPaint(
                             size: Size.infinite,
-                            painter: AirportGroundPainter(host: flight, art: _groundArt, visible: visible, scale: scale),
+                            painter: SiteGroundPainter(host: squawk, art: _groundArt, visible: visible, scale: scale),
                           ),
                         ),
                       if (life != null && life.night.on)
@@ -514,13 +514,9 @@ class _TerritoryMapViewState extends State<TerritoryMapView> with SingleTickerPr
                           showNames: controller.factionNames,
                           shades: controller.shades,
                         ),
-                        foregroundPainter: widget.extraLayers.isEmpty && _airport == null && _parked == null
+                        foregroundPainter: widget.extraLayers.isEmpty && _site == null && _parked == null
                             ? null
-                            : MapLayersPainter([
-                                ...widget.extraLayers,
-                                ?_airport,
-                                ?_parked,
-                              ], MapViewport(visible, scale)),
+                            : MapLayersPainter([...widget.extraLayers, ?_site, ?_parked], MapViewport(visible, scale)),
                       ),
                     ],
                   ),
@@ -531,7 +527,7 @@ class _TerritoryMapViewState extends State<TerritoryMapView> with SingleTickerPr
         );
       },
     );
-    final flight = widget.flight;
-    return flight == null ? map : _flightActions(flight).withSheets(map);
+    final squawk = widget.squawk;
+    return squawk == null ? map : _squawkActions(squawk).withSheets(map);
   }
 }

@@ -2,13 +2,13 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:torn_flight/torn_flight.dart' show AircraftKind, PilotBook;
+import 'package:squawk/squawk.dart' show RigKind, CrewBook;
 import 'package:torn_pda/models/territory_map/alert_topics.dart';
-import 'package:torn_pda/models/territory_map/flight_usage.dart';
+import 'package:torn_pda/models/territory_map/squawk_usage.dart';
 import 'package:torn_pda/models/territory_map/map_usage.dart';
 import 'package:torn_pda/models/territory_map/map_views.dart';
 import 'package:torn_pda/models/travel/basket_usage.dart';
-import 'package:torn_pda/providers/flight_ride_tally.dart';
+import 'package:torn_pda/providers/squawk_ride_tally.dart';
 import 'package:torn_pda/providers/territory_map_usage.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/utils/sembast_db.dart';
@@ -72,39 +72,39 @@ void main() {
   });
 
   test('counts with an amount add up', () async {
-    final minutes = flightAircraftFeature(FlightAircraftCount.airMinutes, AircraftKind.jet);
+    final minutes = squawkRigFeature(SquawkRigCount.minutes, RigKind.jet);
     usage
       ..count(minutes, 3)
       ..count(minutes);
     await usage.sync(disabled: false);
-    expect(sent, {'flight_air_min_kestrel': 4});
+    expect(sent, {'squawk_min_fast': 4});
   });
 
-  test('a ride counts under the aircraft that boarded', () async {
-    FlightRideTally(usage, const PilotBook(), free: true)
-      ..boarded(AircraftKind.dragonfly)
+  test('a ride counts under the rig that boarded', () async {
+    SquawkRideTally(usage, const CrewBook(), free: true)
+      ..boarded(RigKind.dragonfly)
       ..crashed();
     await usage.sync(disabled: false);
-    expect(sent, {'flight_free_dragonfly': 1, 'flight_crash_dragonfly': 1});
+    expect(sent, {'squawk_free_spin': 1, 'squawk_crash_spin': 1});
   });
 
   test('the stage only goes up, and nothing is sent while off or shut', () async {
     final shown = <String>[];
     usage = TerritoryMapUsage.withSender((_, _) async {}, (_, value) async => shown.add(value));
-    await usage.flightStageAtStart();
-    await usage.flightStage(FlightStage.shut);
-    await usage.flightStage(FlightStage.flown);
-    await usage.flightStage(FlightStage.works);
-    await usage.flightStage(FlightStage.off);
-    await usage.flightStageAtStart();
-    expect(shown, ['flown', 'flown', 'flown']);
+    await usage.squawkStageAtStart();
+    await usage.squawkStage(SquawkStage.shut);
+    await usage.squawkStage(SquawkStage.played);
+    await usage.squawkStage(SquawkStage.works);
+    await usage.squawkStage(SquawkStage.off);
+    await usage.squawkStageAtStart();
+    expect(shown, ['played', 'played', 'played']);
   });
 
-  test('flight counts wait while the game is off', () async {
+  test('squawk counts wait while the game is off', () async {
     var off = true;
     usage = TerritoryMapUsage.withSender((feature, count) async => sent[feature] = count, null, () => off);
     usage
-      ..count(flightBoardFeature)
+      ..count(squawkBoardFeature)
       ..count(mapFlightsTapFeature)
       ..count(basketTripFeature);
     await usage.sync(disabled: false);
@@ -113,7 +113,7 @@ void main() {
     off = false;
     await Prefs().setTerritoryMapUsageDay(1);
     await usage.sync(disabled: false);
-    expect(sent, {mapFlightsTapFeature: 1, basketTripFeature: 1, flightBoardFeature: 1});
+    expect(sent, {mapFlightsTapFeature: 1, basketTripFeature: 1, squawkBoardFeature: 1});
   });
 
   test('open and sync send each count once', () async {

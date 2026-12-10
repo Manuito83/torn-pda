@@ -4,14 +4,14 @@ import { anHourInMilliseconds } from "../shared/helpers";
 import { isRecord } from "../sessions/badges";
 import { Grants } from "../sessions/grants";
 import { dayOf } from "../sessions/points";
-import { Boards, ghostKey, topDocId } from "../sessions/races";
+import { Boards, replayKey, topDocId } from "../sessions/races";
 import { FactionLookup, FactionName, refreshFactionNames } from "./factions";
-import { factionsDoc, hoursDoc, mergedRows, pilotsDoc, publishedRows, statsDoc } from "./pilot_files";
+import { factionsDoc, hoursDoc, mergedRows, publishedRows, racersDoc, statsDoc } from "./racer_files";
 import { RaceFile, lapOn, raceFile, withEras } from "./race_files";
 import { Marks, Reviewed, marksWith, noMarks, reportedLapOf } from "./reports";
 
-export const PREFIX = "flight/";
-export const PILOTS_KEY = `${PREFIX}pilots.json.gz`;
+export const PREFIX = "squawk/";
+export const RACERS_KEY = `${PREFIX}racers.json.gz`;
 export const HOURS_KEY = `${PREFIX}hours.json.gz`;
 export const FACTIONS_KEY = `${PREFIX}factions.json.gz`;
 export const STATS_KEY = `${PREFIX}stats.json.gz`;
@@ -79,7 +79,7 @@ async function readJson(r2: R2Files, key: string): Promise<unknown> {
   }
 }
 
-function ghostNets(entries: unknown): Map<number, number> {
+function replayNets(entries: unknown): Map<number, number> {
   const nets = new Map<number, number>();
   for (const e of Array.isArray(entries) ? entries : []) {
     if (Number.isSafeInteger(e?.playerId) && Number.isSafeInteger(e?.net)) nets.set(e.playerId, e.net);
@@ -93,13 +93,13 @@ function factionCounts(factions: number[]): Map<number, number> {
   return counts;
 }
 
-function goneGhosts(reports: Reviewed[], eras: Record<string, number[]>, tops: Record<string, unknown>) {
+function goneReplays(reports: Reviewed[], eras: Record<string, number[]>, tops: Record<string, unknown>) {
   const keys = new Set<string>();
   for (const r of reports) {
-    const back = ghostNets(tops[topDocId(r.race, r.format)]).has(r.playerId);
-    if (r.status === "removed" && !back) keys.add(ghostKey(r.race, r.format, r.playerId));
+    const back = replayNets(tops[topDocId(r.race, r.format)]).has(r.playerId);
+    if (r.status === "removed" && !back) keys.add(replayKey(r.race, r.format, r.playerId));
     if (r.status !== "banned") continue;
-    for (const [race, list] of Object.entries(eras)) for (const era of list) keys.add(ghostKey(race, era, r.playerId));
+    for (const [race, list] of Object.entries(eras)) for (const era of list) keys.add(replayKey(race, era, r.playerId));
   }
   return [...keys];
 }
@@ -122,9 +122,9 @@ export async function runPublish(deps: PublishDeps): Promise<void> {
   const fullDue = startMs - state.fullTried >= anHourInMilliseconds;
   let full = fullDue && state.fullDay !== dayOf(startMs);
   let slow = full || startMs - state.hourCursor >= anHourInMilliseconds;
-  const pilotsFile = slow ? await read(PILOTS_KEY) : undefined;
+  const racersFile = slow ? await read(RACERS_KEY) : undefined;
   const hoursFile = slow ? await read(HOURS_KEY) : undefined;
-  if (slow && pilotsFile === undefined) {
+  if (slow && racersFile === undefined) {
     full = fullDue;
     slow = fullDue;
   }
@@ -150,7 +150,7 @@ export async function runPublish(deps: PublishDeps): Promise<void> {
   const { marks } = state;
   withEras(state.eras, freshList);
 
-  const rows = slow ? mergedRows(publishedRows(pilotsFile, hoursFile), freshList, new Set(marks.banned), checker?.grants,
+  const rows = slow ? mergedRows(publishedRows(racersFile, hoursFile), freshList, new Set(marks.banned), checker?.grants,
     startMs, full) : [];
   const asked = factionCounts((slow ? rows : freshList).map((r) => r.faction));
   const tagsBefore = [...asked.keys()].map((id) => names[id]?.tag);
@@ -176,7 +176,7 @@ export async function runPublish(deps: PublishDeps): Promise<void> {
     const base = full ? undefined : await read(raceKey(race, era));
     boards.push(raceFile(base, freshList, {
       race, era, board: checker?.boards[race], marks, names, full, now: startMs,
-      ghosts: newLaps ? ghostNets(tops[topDocId(race, era)]) : undefined,
+      replays: newLaps ? replayNets(tops[topDocId(race, era)]) : undefined,
     }));
   }
   const halls: RaceFile[] = [];
@@ -192,7 +192,7 @@ export async function runPublish(deps: PublishDeps): Promise<void> {
   if (slow) {
     const leaders = Object.fromEntries(boards.map((b) => [b.race, b.entries]));
     const totals = Object.fromEntries(boards.map((b) => [b.race, { era: b.era, eras: state.eras[b.race], total: b.total }]));
-    files.push({ key: PILOTS_KEY, doc: pilotsDoc(rows, names, startMs), hourly: true });
+    files.push({ key: RACERS_KEY, doc: racersDoc(rows, names, startMs), hourly: true });
     files.push({ key: HOURS_KEY, doc: hoursDoc(rows, names, startMs), hourly: true });
     files.push({ key: FACTIONS_KEY, doc: factionsDoc(rows, names, leaders, startMs), hourly: true });
     files.push({ key: STATS_KEY, doc: statsDoc(rows, totals, startMs), hourly: true });
@@ -215,12 +215,12 @@ export async function runPublish(deps: PublishDeps): Promise<void> {
       logger.error(`publishBoards: upload of ${key} failed: ${e}`);
     }
   }
-  for (const key of goneGhosts(reports, state.eras, tops)) {
+  for (const key of goneReplays(reports, state.eras, tops)) {
     try {
       await deps.r2.remove(key);
     } catch (e) {
       boardsUp = false;
-      logger.error(`publishBoards: ghost ${key} not removed: ${e}`);
+      logger.error(`publishBoards: replay ${key} not removed: ${e}`);
     }
   }
   if (boardsUp) state.cursor = startMs;
@@ -228,6 +228,6 @@ export async function runPublish(deps: PublishDeps): Promise<void> {
   if (full && boardsUp && hourlyUp) state.fullDay = dayOf(startMs);
   if (cacheChanged) await deps.writeNames(names);
   if (JSON.stringify(stateFrom(saved.state)) !== JSON.stringify(state)) await deps.writeState(state);
-  logger.info(`publishBoards: ${fresh.size} pilots read, ${sent} files up` +
+  logger.info(`publishBoards: ${fresh.size} racers read, ${sent} files up` +
     `${full ? ", full" : slow ? ", hourly" : ""}, ${((deps.clockMs() - startMs) / 1000).toFixed(1)} s`);
 }

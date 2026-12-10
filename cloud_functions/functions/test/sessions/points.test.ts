@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import * as admin from "firebase-admin";
-import { dayOf, entryFields, taskDelta, taskKind, withFlownDay, withPoints } from "../../src/sessions/points";
+import { dayOf, entryFields, taskDelta, taskKind, withPlayedDay, withPoints } from "../../src/sessions/points";
 import { writePaths } from "../../src/sessions/badges";
 import { aDayInMilliseconds as DAY } from "../../src/shared/helpers";
 
 const NOW = Date.UTC(2026, 11, 4, 18);
-const levels = { 2: ["lesson"], 3: ["night", "rooftops"], 4: ["checkride"] };
+const levels = { 2: ["lesson"], 3: ["night", "rooftops"], 4: ["finale"] };
 const scored = { missions: ["rooftops"], contracts: ["contracts/night"], jobs: ["jobs/land"], board: ["board_fog"] };
 const result = (score: number, extra = 0) => ({ score, end: 1, extra, mark: "m", format: 2, at: 1 });
 
@@ -17,15 +17,15 @@ test("days older than 30 are dropped", () => {
   assert.deepEqual(withPoints({ total: 9, days: { 20261204: 1 } }, 0, NOW + 30 * DAY), { total: 9, days: {} });
 });
 
-test("each flown day is kept once for 30 days", () => {
-  assert.deepEqual(withFlownDay([20261104, 20261105, 20261204], NOW), [20261105, 20261204]);
-  assert.deepEqual(withFlownDay(undefined, NOW + DAY), [20261205]);
+test("each played day is kept once for 30 days", () => {
+  assert.deepEqual(withPlayedDay([20261104, 20261105, 20261204], NOW), [20261105, 20261204]);
+  assert.deepEqual(withPlayedDay(undefined, NOW + DAY), [20261205]);
 });
 
 test("a task pays only what it improves", () => {
   assert.equal(taskDelta(taskKind("lesson", levels, scored), undefined, result(70)), 10);
   assert.equal(taskDelta(taskKind("lesson", levels, scored), result(70), result(90)), 0);
-  assert.equal(taskDelta(taskKind("checkride", levels, scored), undefined, result(70)), 100);
+  assert.equal(taskDelta(taskKind("finale", levels, scored), undefined, result(70)), 100);
   assert.equal(taskDelta(taskKind("rooftops", levels, scored), result(60), result(90)), 7);
   assert.equal(taskDelta(taskKind("contracts/night", levels, scored), undefined, result(100, 40)), 12);
   assert.equal(taskDelta(taskKind("jobs/land", levels, scored), undefined, result(80)), 20);
@@ -33,12 +33,12 @@ test("a task pays only what it improves", () => {
   assert.equal(taskKind("unknown", levels, scored), undefined);
 });
 
-test("an exam pays more above its pass mark", () => {
-  const exam = taskKind("night", levels, scored);
-  assert.equal(taskDelta(exam, undefined, result(70), 70), 25);
-  assert.equal(taskDelta(exam, undefined, result(85), 70), 37);
-  assert.equal(taskDelta(exam, undefined, result(100), 70), 50);
-  assert.equal(taskDelta(exam, result(85), result(100), 70), 13);
+test("a tier task pays more above its pass mark", () => {
+  const tier = taskKind("night", levels, scored);
+  assert.equal(taskDelta(tier, undefined, result(70), 70), 25);
+  assert.equal(taskDelta(tier, undefined, result(85), 70), 37);
+  assert.equal(taskDelta(tier, undefined, result(100), 70), 50);
+  assert.equal(taskDelta(tier, result(85), result(100), 70), 13);
 });
 
 test("other grants and races survive a write", () => {
@@ -47,7 +47,7 @@ test("other grants and races survive a write", () => {
 });
 
 test("Firestore keeps contract keys and drops old days", { skip: !process.env.FIRESTORE_EMULATOR_HOST }, async () => {
-  const app = admin.initializeApp({ projectId: "demo-flight" }, "points-test");
+  const app = admin.initializeApp({ projectId: "demo-points" }, "points-test");
   const ref = app.firestore().collection("badges").doc(`${NOW}`);
   const write = (fields: Record<string, unknown>) => ref.set(fields, { mergeFields: writePaths(fields) });
   try {

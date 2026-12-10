@@ -93,10 +93,10 @@ const remoteConfigDefaults = <String, dynamic>{
   "dynamic_appIcon_enabled": false,
   "menu_header_animation_enabled": true,
 
-  // Flight game
-  "flight_game_off": true,
+  // Squawk
+  "squawk_off": true,
   "badge_level": 0,
-  "flight_boards_open": false,
+  "squawk_boards": false,
 
   // Third parties
   "ffscouter_enabled": true,

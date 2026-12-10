@@ -16,8 +16,8 @@ import 'package:torn_pda/models/territory_map/map_views.dart';
 import 'package:torn_pda/models/territory_map/war_fronts.dart';
 import 'package:torn_pda/providers/city_item_prices.dart';
 import 'package:torn_pda/providers/faction_flights_controller.dart';
-import 'package:torn_pda/providers/flight_host_controller.dart';
-import 'package:torn_pda/providers/flight_progress_controller.dart';
+import 'package:torn_pda/providers/squawk_host_controller.dart';
+import 'package:torn_pda/providers/squawk_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/territory_alerts_controller.dart';
 import 'package:torn_pda/providers/territory_history_controller.dart';
@@ -117,13 +117,13 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
   bool _frontsAsked = false;
   bool _yearsAsked = false;
   bool _picking = false;
-  bool _aircraftSheet = false;
+  bool _rigSheet = false;
   _MapList? _list;
   late final _timelapse = TerritoryTimelapseController(_controller, _history, inCity: widget.city != null);
   final _video = TerritoryVideoController(StoryMapVideoEncoder());
   late final TerritoryMapOrientation _orientation;
-  late final FlightProgressController _progress;
-  FlightHostController? _flight;
+  late final SquawkController _progress;
+  SquawkHostController? _squawk;
   late final _flights = FactionFlightsController(last: _controller.lastFlights);
 
   WebViewProvider? _browser;
@@ -139,9 +139,9 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
     _alerts = context.read<TerritoryAlertsController>()..addListener(_applyAlertTap);
     _share = context.read<TerritoryShareController>()..addListener(_applySharedView);
     widget.lifeHidden?.addListener(_onLifeHidden);
-    _progress = context.read<FlightProgressController>()..addListener(_onProgress);
+    _progress = context.read<SquawkController>()..addListener(_onProgress);
     unawaited(_progress.mapOpened());
-    _syncFlight();
+    _syncSquawk();
     _openMap();
     _history = context.read<TerritoryHistoryController>()..open(this, moveLastLook: widget.city == null);
     final city = widget.city;
@@ -170,7 +170,7 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
     _progress
       ..removeListener(_onProgress)
       ..mapClosed();
-    _dropFlight();
+    _dropSquawk();
     _orientation.release();
     _controller.close(this);
     _controller.closeCity(this);
@@ -383,58 +383,58 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
     if (list == null && _controller.flightsButton && !context.read<SettingsProvider>().disableTerritoryMap) {
       unawaited(_flights.loadCount());
     }
-    if (list != null) _closeFlightSheets();
+    if (list != null) _closeSquawkSheets();
     _controller.select(null);
     setState(() => _list = list);
   }
 
   void _onMapPick() {
     if (_controller.selected != null || _controller.openFaction != null || _controller.openWar != null) {
-      _closeFlightSheets();
+      _closeSquawkSheets();
     }
   }
 
-  void _closeFlightSheets() {
-    final flight = _flight;
-    if (flight == null) return;
-    if (flight.sheetOpen) flight.closeSheet();
-    if (flight.doorSheetOpen) flight.closeDoorSheet();
+  void _closeSquawkSheets() {
+    final squawk = _squawk;
+    if (squawk == null) return;
+    if (squawk.sheetOpen) squawk.closeSheet();
+    if (squawk.doorSheetOpen) squawk.closeDoorSheet();
   }
 
   void _onProgress() {
-    if (mounted && _syncFlight()) setState(() {});
+    if (mounted && _syncSquawk()) setState(() {});
   }
 
-  bool _syncFlight() {
-    if (_progress.shown == (_flight != null)) return false;
+  bool _syncSquawk() {
+    if (_progress.shown == (_squawk != null)) return false;
     if (!_progress.shown) {
-      _dropFlight();
+      _dropSquawk();
       return true;
     }
     final webview = context.read<WebViewProvider>();
-    _flight = FlightHostController(
+    _squawk = SquawkHostController(
       _orientation,
       progress: _progress,
       saveBars: () {
         final mode = webview.currentUiMode, root = Navigator.of(context, rootNavigator: true).context;
         return () => webview.setCurrentUiMode(mode, root);
       },
-    )..addListener(_onFlight);
+    )..addListener(_onSquawk);
     return true;
   }
 
-  void _dropFlight() {
-    final flight = _flight;
-    if (flight == null) return;
-    _flight = null;
-    _aircraftSheet = false;
-    flight.dispose();
+  void _dropSquawk() {
+    final squawk = _squawk;
+    if (squawk == null) return;
+    _squawk = null;
+    _rigSheet = false;
+    squawk.dispose();
   }
 
-  void _onFlight() {
-    final open = _flight?.anySheetOpen ?? false;
-    if (!mounted || open == _aircraftSheet) return;
-    setState(() => _aircraftSheet = open);
+  void _onSquawk() {
+    final open = _squawk?.anySheetOpen ?? false;
+    if (!mounted || open == _rigSheet) return;
+    setState(() => _rigSheet = open);
     if (open && _list != null) _showList(null);
   }
 
@@ -486,7 +486,7 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
               child: RepaintBoundary(
                 key: _mapKey,
                 child: threeD
-                    ? TerritoryMap3dView(showLife: _showLife, flight: _flight)
+                    ? TerritoryMap3dView(showLife: _showLife, squawk: _squawk)
                     : TerritoryMapView(
                         extraLayers: [
                           if (showLocks && !past) _locksLayer,
@@ -496,7 +496,7 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
                         ],
                         onLayerTap: _onCityTap,
                         showLife: _showLife,
-                        flight: _flight,
+                        squawk: _squawk,
                       ),
               ),
             ),
@@ -550,7 +550,7 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
                   ),
                   _MapList.alerts => TerritoryAlertsSheet(onClose: () => _showList(null)),
                   _MapList.flights => FlightsSheet(flights: _flights, onClose: () => _showList(null)),
-                  null when _aircraftSheet => const SizedBox.shrink(),
+                  null when _rigSheet => const SizedBox.shrink(),
                   null => Stack(
                     fit: StackFit.expand,
                     children: [
@@ -683,7 +683,7 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
               if (!_timelapse.open)
                 mapMenuItem(Icons.timelapse, 'Map over time', () {
                   countMapUse(mapTimelapseFeature);
-                  _closeFlightSheets();
+                  _closeSquawkSheets();
                   _showList(null);
                   _timelapse.start();
                 }, subtitle: 'Play the map day by day'),

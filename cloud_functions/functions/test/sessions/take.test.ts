@@ -110,7 +110,7 @@ test("extra above the basic level is refused", () => {
   assert.equal(answerRejection(withExtra, take, 3), "extra");
 });
 
-test("races and contracts take assisted flights", () => {
+test("races and contracts take assisted runs", () => {
   const withExtra = { checked: { ...checked, extra: 300 } };
   assert.equal(answerRejection(withExtra, take, 3, true), undefined);
   assert.equal(answerRejection({ checked: { ...checked, passed: false } }, take, 3, true), "failed");

@@ -73,7 +73,7 @@ export function reportRejection(race: string, format: number, playerId: number, 
   if (!isRecord(record) || record.format !== format || !Number.isSafeInteger(record.net)) return "no_entry";
   const entries = isRecord(top) ? top.entries : undefined;
   if (!Array.isArray(entries) || !entries.some((e) => e?.playerId === playerId && e?.net === record.net)) {
-    return "no_ghost";
+    return "no_replay";
   }
   return undefined;
 }

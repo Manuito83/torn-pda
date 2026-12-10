@@ -5,7 +5,7 @@ import * as admin from "firebase-admin";
 import { Author, requireAuthor } from "../feedback/author";
 import { aDayInMilliseconds } from "../shared/helpers";
 import {
-  FLIGHT_TICKET_SECRETS, MAP_SECRETS, TORN_EXTRA_SECRETS, flightTicketKey, territoryMapKey,
+  MAP_SECRETS, SQUAWK_TICKET_SECRETS, TORN_EXTRA_SECRETS, squawkTicketKey, territoryMapKey,
 } from "../shared/keys";
 import { decodeGzip, r2Client } from "../shared/r2";
 import { controlFrom, controlRef } from "../territory_map/store";
@@ -18,7 +18,7 @@ import {
 } from "./badges";
 import { callsOut, overLimit, withCall } from "./calls";
 import { dueGrants, grantWrites, heldGrants, unmetRequires } from "./grants";
-import { newTicket, signTicket, ticketFlight, ticketMetar } from "./ticket";
+import { newTicket, signTicket, ticketExtras, ticketMetar } from "./ticket";
 import { signedTask } from "./races";
 import { entryFields, grantPoints, taskDelta, taskKind, withPoints } from "./points";
 import { badgeDocs } from "./collections";
@@ -32,10 +32,10 @@ const REPORT_CACHE_MS = 5 * 60 * 1000;
 const options = {
   region: "us-east4", memory: "256MiB", timeoutSeconds: 30, maxInstances: 5, secrets: TORN_EXTRA_SECRETS,
 } as const;
-const beginOptions = { ...options, secrets: [...TORN_EXTRA_SECRETS, ...FLIGHT_TICKET_SECRETS, ...MAP_SECRETS] };
+const beginOptions = { ...options, secrets: [...TORN_EXTRA_SECRETS, ...SQUAWK_TICKET_SECRETS, ...MAP_SECRETS] };
 export const endOptions: CallableOptions = {
   region: "us-east4", memory: "1GiB", cpu: 1, concurrency: 1, timeoutSeconds: 60, maxInstances: 5,
-  secrets: [...TORN_EXTRA_SECRETS, ...FLIGHT_TICKET_SECRETS, ...MAP_SECRETS],
+  secrets: [...TORN_EXTRA_SECRETS, ...SQUAWK_TICKET_SECRETS, ...MAP_SECRETS],
 };
 
 const loadedChecker = cachedChecker(CHECKER_DIR);
@@ -129,8 +129,8 @@ export const beginSession = onCall(beginOptions, async (request) => {
   const signed = typeof task === "string" ? signedTask(checker, task) : undefined;
   const level = signed?.level ?? (typeof task === "string" ? levelOfTask(checker.levels, task) : undefined);
   if (level === undefined) throw new HttpsError("invalid-argument", "task is unknown");
-  const flight = signed === undefined ? {} : ticketFlight(signed.kind, request.data);
-  if (flight === undefined) throw new HttpsError("invalid-argument", "turn or board malformed");
+  const extras = signed === undefined ? {} : ticketExtras(signed.kind, request.data);
+  if (extras === undefined) throw new HttpsError("invalid-argument", "turn or board malformed");
   const uid = request.auth.uid;
   const seed = randomBytes(4).readUInt32LE(0);
   const now = Date.now();
@@ -138,8 +138,8 @@ export const beginSession = onCall(beginOptions, async (request) => {
     const fixed = signed.kind === "race" || signed.kind === "mission";
     const metar = ticketMetar(signed.kind, fixed ? null : await liveReport(), now);
     const issue = (playerId: number) => {
-      const issued = newTicket(uid, playerId, task, seed, metar, now, flight);
-      return { ticket: signTicket(issued, flightTicketKey()), seed, metar, at: now, expiresAt: issued.expiresAt, ...flight };
+      const issued = newTicket(uid, playerId, task, seed, metar, now, extras);
+      return { ticket: signTicket(issued, squawkTicketKey()), seed, metar, at: now, expiresAt: issued.expiresAt, ...extras };
     };
     if (await remoteLevel() >= level) return issue(0);
     return asPlayer(uid, level, async (player) => issue(player.playerId));
@@ -166,7 +166,7 @@ export const beginSession = onCall(beginOptions, async (request) => {
   });
 });
 
-async function endExam(checker: CheckerFiles, uid: string, player: Author, playerLevel: number, task: string,
+async function endWithToken(checker: CheckerFiles, uid: string, player: Author, playerLevel: number, task: string,
   level: number, take: Take, token: string, claim: Claim | undefined): Promise<Ended> {
   const tokenRef = tickets().doc(token);
   const badgeRef = badgeDocs().doc(`${player.playerId}`);
@@ -230,7 +230,7 @@ export const endSession = onCall(endOptions, async (request) => {
   if (take.format < checker.format) throw new HttpsError("failed-precondition", "update the app", { reason: "update_app" });
   const claim = readClaim(request.data?.claim);
   const result = await asPlayer(uid, level, (player, playerLevel) => signed === undefined
-    ? endExam(checker, uid, player, playerLevel, task, level, take, token as string, claim)
+    ? endWithToken(checker, uid, player, playerLevel, task, level, take, token as string, claim)
     : endSigned(checker, uid, player, task, signed, take, request.data?.ticket, claim));
   if (result.status === "unavailable") throw checkerDown();
   return result;

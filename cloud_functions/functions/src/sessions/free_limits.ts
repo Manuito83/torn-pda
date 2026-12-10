@@ -1,12 +1,12 @@
 import { isRecord } from "./badges";
 
 // Optional, never created in production
-export const FREE_CONFIG_PATH = "flight_config/free";
+export const FREE_CONFIG_PATH = "squawk_config/free";
 
 export interface FreeLimits {
   maxTerritories: number;
   maxPlaces: number;
-  topPilots: number;
+  topRacers: number;
   topRate: number;
   judgedPerDay: number;
   windowSeconds: number;
@@ -18,7 +18,7 @@ export interface FreeLimits {
 export const FREE_LIMITS: Readonly<FreeLimits> = Object.freeze({
   maxTerritories: 430,
   maxPlaces: 4,
-  topPilots: 10,
+  topRacers: 10,
   topRate: 0.25,
   judgedPerDay: 5,
   windowSeconds: 20 * 60,

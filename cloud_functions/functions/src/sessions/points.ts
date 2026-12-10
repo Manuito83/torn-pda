@@ -3,9 +3,9 @@ import { aDayInMilliseconds } from "../shared/helpers";
 import type { Scored } from "./races";
 
 const LESSON_POINTS = 10;
-const EXAM_POINTS = 25;
-const EXAM_BONUS = 25;
-const CHECKRIDE_POINTS = 100;
+const TIER_POINTS = 25;
+const TIER_BONUS = 25;
+const FINAL_POINTS = 100;
 const GRADED_CAP = 25;
 export const ACE_POINTS = 100;
 const GRANT_POINTS: Record<string, number> = { basic: 50, night: 40, fog: 40, rotor: 60, duke: 120, manuito: 300 };
@@ -19,7 +19,7 @@ export interface Points {
   days: Record<string, number>;
 }
 
-export type TaskKind = "lesson" | "exam" | "checkride" | "graded";
+export type TaskKind = "lesson" | "tier" | "final" | "graded";
 
 export const dayOf = (at: number) => Number(new Date(at).toISOString().slice(0, 10).replace(/-/g, ""));
 
@@ -29,8 +29,8 @@ export function taskKind(task: string, levels: Levels, scored: Scored): TaskKind
   if ([scored.missions, scored.contracts, scored.jobs, scored.board].some((tasks) => tasks.includes(task))) return "graded";
   if (levels[BASIC_LEVEL].includes(task)) return "lesson";
   const top = Math.max(...Object.keys(levels).map(Number));
-  if (top > BASIC_LEVEL && levels[top].includes(task)) return "checkride";
-  return Object.values(levels).some((tasks) => tasks.includes(task)) ? "exam" : undefined;
+  if (top > BASIC_LEVEL && levels[top].includes(task)) return "final";
+  return Object.values(levels).some((tasks) => tasks.includes(task)) ? "tier" : undefined;
 }
 
 export function passMarksFrom(raw: unknown, levels: Levels): Record<string, number> | undefined {
@@ -44,20 +44,20 @@ export function passMarksFrom(raw: unknown, levels: Levels): Record<string, numb
   return marks;
 }
 
-export function examPoints(score: number, pass: number | undefined): number {
-  if (pass === undefined) return EXAM_POINTS;
-  const bonus = Math.floor((EXAM_BONUS * Math.max(0, score - pass)) / (100 - pass));
-  return EXAM_POINTS + Math.min(EXAM_BONUS, bonus);
+export function tierPoints(score: number, pass: number | undefined): number {
+  if (pass === undefined) return TIER_POINTS;
+  const bonus = Math.floor((TIER_BONUS * Math.max(0, score - pass)) / (100 - pass));
+  return TIER_POINTS + Math.min(TIER_BONUS, bonus);
 }
 
 function fullPoints(kind: TaskKind, score: number, pass: number | undefined): number {
   switch (kind) {
     case "lesson":
       return LESSON_POINTS;
-    case "exam":
-      return examPoints(score, pass);
-    case "checkride":
-      return CHECKRIDE_POINTS;
+    case "tier":
+      return tierPoints(score, pass);
+    case "final":
+      return FINAL_POINTS;
     case "graded":
       return Math.min(GRADED_CAP, Math.floor(score / 4));
   }
@@ -93,13 +93,13 @@ export function withPoints(raw: unknown, delta: number, now: number): Points {
   return { total: total + delta, days };
 }
 
-export function withFlownDay(raw: unknown, now: number, flown = dayOf(now)): number[] {
+export function withPlayedDay(raw: unknown, now: number, played = dayOf(now)): number[] {
   const first = firstKept(now);
   const days = new Set(Array.isArray(raw) ? raw.filter((day) => Number.isSafeInteger(day) && day >= first) : []);
-  days.add(flown);
+  days.add(played);
   return [...days].sort((a, b) => a - b);
 }
 
 export function entryFields(badge: Record<string, unknown> | undefined, delta: number, faction: number, now: number) {
-  return { points: withPoints(badge?.points, delta, now), flownDays: withFlownDay(badge?.flownDays, now), faction };
+  return { points: withPoints(badge?.points, delta, now), flownDays: withPlayedDay(badge?.flownDays, now), faction };
 }

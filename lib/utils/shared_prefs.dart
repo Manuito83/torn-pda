@@ -389,10 +389,10 @@ class Prefs with ChatPrefsStorage {
   final String _kCityMapCleanView = "pda_cityMapCleanView";
   final String _kCityOpensPdaMap = "pda_cityOpensPdaMap";
   final String _kCityShowPdaMapButton = "pda_cityShowPdaMapButton";
-  final String _kFlightHangar = "pda_flightHangar";
-  final String _kFlightBook = "pda_flightBook";
-  final String _kFlightOutbox = "pda_flightOutbox";
-  final String _kFlightStage = "pda_flightStage";
+  final String _kSquawkLobby = "pda_squawkLobby";
+  final String _kSquawkBook = "pda_squawkBook";
+  final String _kSquawkOutbox = "pda_squawkOutbox";
+  final String _kSquawkStage = "pda_squawkStage";
   final String _kTerritoryMapDiaryStrip = "pda_territoryMapDiaryStrip";
   final String _kTerritoryMapFlightsButton = "pda_territoryMapFlightsButton";
   final String _kTerritoryMapFlatFlights = "pda_territoryMapFlatFlights";
@@ -3861,36 +3861,36 @@ class Prefs with ChatPrefsStorage {
     return await PrefsDatabase.setInt('$_kTerritoryMapCount$feature', value);
   }
 
-  Future<String> getFlightHangar() async {
-    return await PrefsDatabase.getString(_kFlightHangar, "");
+  Future<String> getSquawkLobby() async {
+    return await PrefsDatabase.getString(_kSquawkLobby, "");
   }
 
-  Future setFlightHangar(String value) async {
-    return await PrefsDatabase.setString(_kFlightHangar, value);
+  Future setSquawkLobby(String value) async {
+    return await PrefsDatabase.setString(_kSquawkLobby, value);
   }
 
-  Future<String> getFlightBook() async {
-    return await PrefsDatabase.getString(_kFlightBook, "");
+  Future<String> getSquawkBook() async {
+    return await PrefsDatabase.getString(_kSquawkBook, "");
   }
 
-  Future setFlightBook(String value) async {
-    return await PrefsDatabase.setString(_kFlightBook, value);
+  Future setSquawkBook(String value) async {
+    return await PrefsDatabase.setString(_kSquawkBook, value);
   }
 
-  Future<String> getFlightOutbox() async {
-    return await PrefsDatabase.getString(_kFlightOutbox, "");
+  Future<String> getSquawkOutbox() async {
+    return await PrefsDatabase.getString(_kSquawkOutbox, "");
   }
 
-  Future setFlightOutbox(String value) async {
-    return await PrefsDatabase.setString(_kFlightOutbox, value);
+  Future setSquawkOutbox(String value) async {
+    return await PrefsDatabase.setString(_kSquawkOutbox, value);
   }
 
-  Future<String> getFlightStage() async {
-    return await PrefsDatabase.getString(_kFlightStage, "");
+  Future<String> getSquawkStage() async {
+    return await PrefsDatabase.getString(_kSquawkStage, "");
   }
 
-  Future setFlightStage(String value) async {
-    return await PrefsDatabase.setString(_kFlightStage, value);
+  Future setSquawkStage(String value) async {
+    return await PrefsDatabase.setString(_kSquawkStage, value);
   }
 
   /// ----------------------------

@@ -150,8 +150,8 @@ export function withTopLap(raw: unknown, playerId: number, net: number): TopLap[
 
 export const topDocId = (task: string, format: number) => `${task}_p${format}`;
 
-export const ghostKey = (task: string, format: number, playerId: number) =>
-  `flight/ghosts/${task}/p${format}/${playerId}.bin`;
+export const replayKey = (task: string, format: number, playerId: number) =>
+  `squawk/replays/${task}/p${format}/${playerId}.bin`;
 
 export interface SignedRun {
   task: string;
@@ -194,7 +194,7 @@ export function signedEntry(
     }
   }
   const entry = entryFields(badge, points, faction, result.at);
-  const flownToday = Array.isArray(badge?.flownDays) && badge.flownDays.includes(dayOf(result.at));
-  if (Object.keys(fields).length === 0 && flownToday && badge?.faction === faction) return { points, top: laps };
+  const playedToday = Array.isArray(badge?.flownDays) && badge.flownDays.includes(dayOf(result.at));
+  if (Object.keys(fields).length === 0 && playedToday && badge?.faction === faction) return { points, top: laps };
   return { write: { playerId: player.playerId, name: player.name, updatedAt: result.at, ...fields, ...entry }, points, top: laps };
 }

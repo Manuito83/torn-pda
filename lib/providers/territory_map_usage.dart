@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:torn_flight/torn_flight.dart';
+import 'package:squawk/squawk.dart';
 import 'package:torn_pda/main.dart' show analytics;
-import 'package:torn_pda/models/territory_map/flight_usage.dart';
+import 'package:torn_pda/models/territory_map/squawk_usage.dart';
 import 'package:torn_pda/models/territory_map/map_usage.dart';
 import 'package:torn_pda/models/travel/basket_usage.dart';
-import 'package:torn_pda/utils/flight_remote_config.dart';
+import 'package:torn_pda/utils/squawk_remote_config.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 
 void countMapUse(String feature, [int by = 1]) => TerritoryMapUsage().count(feature, by);
@@ -25,15 +25,15 @@ Future<void> _setProperty(String name, String value) async {
 
 // One pref per name, sent daily
 class TerritoryMapUsage {
-  TerritoryMapUsage._() : _send = _logDaily, _property = _setProperty, _flightOff = flightRemoteOff;
+  TerritoryMapUsage._() : _send = _logDaily, _property = _setProperty, _squawkOff = squawkRemoteOff;
 
   @visibleForTesting
   TerritoryMapUsage.withSender(
     this._send, [
     Future<void> Function(String name, String value)? property,
-    bool Function()? flightOff,
+    bool Function()? squawkOff,
   ]) : _property = property ?? _setProperty,
-       _flightOff = flightOff ?? (() => false);
+       _squawkOff = squawkOff ?? (() => false);
 
   static final _shared = TerritoryMapUsage._();
 
@@ -41,20 +41,20 @@ class TerritoryMapUsage {
 
   final Future<void> Function(String feature, int count) _send;
   final Future<void> Function(String name, String value) _property;
-  final bool Function() _flightOff;
+  final bool Function() _squawkOff;
   final _prefs = Prefs();
   // Sent with the game off too
   late final _always = {...territoryMapFeatures, ...basketFeatures()};
   late final _known = {
     ..._always,
-    ...flightFeatures(
-      examLevels().values.expand((tasks) => tasks),
+    ...squawkFeatures(
+      trialLevels().values.expand((tasks) => tasks),
       local: [
         ...contracts.map(contractTask),
         ...jobs.map(jobTask),
         ...ringRaces.map((race) => race.id),
         ...BoardScenario.values.map((scenario) => scenario.id),
-        flightDailyTask,
+        squawkDailyTask,
       ],
     ),
   };
@@ -91,20 +91,20 @@ class TerritoryMapUsage {
     } catch (_) {}
   }
 
-  Future<void> flightStage(FlightStage now) => _enqueue(() async {
-    final saved = flightStageFrom(await _prefs.getFlightStage());
+  Future<void> squawkStage(SquawkStage now) => _enqueue(() async {
+    final saved = squawkStageFrom(await _prefs.getSquawkStage());
     final furthest = furthestStage(saved, now);
-    if (furthest != saved) await _prefs.setFlightStage(furthest.name);
+    if (furthest != saved) await _prefs.setSquawkStage(furthest.name);
     await _sendStage(shownStage(furthest, now));
   });
 
-  Future<void> flightStageAtStart() => _enqueue(() async {
-    final saved = flightStageFrom(await _prefs.getFlightStage());
+  Future<void> squawkStageAtStart() => _enqueue(() async {
+    final saved = squawkStageFrom(await _prefs.getSquawkStage());
     await _sendStage(shownStage(saved, saved));
   });
 
-  Future<void> _sendStage(FlightStage? stage) async {
-    if (stage != null) await _property('flight_stage', stage.name);
+  Future<void> _sendStage(SquawkStage? stage) async {
+    if (stage != null) await _property('squawk_stage', stage.name);
   }
 
   // Counts since the last day sent
@@ -112,7 +112,7 @@ class TerritoryMapUsage {
     final today = mapUsageDay(DateTime.now());
     if (await _prefs.getTerritoryMapUsageDay() == today) return;
     await _prefs.setTerritoryMapUsageDay(today);
-    for (final feature in _flightOff() ? _always : _known) {
+    for (final feature in _squawkOff() ? _always : _known) {
       final count = await _prefs.getTerritoryMapCount(feature);
       if (count <= 0) continue;
       await _prefs.setTerritoryMapCount(feature, 0);

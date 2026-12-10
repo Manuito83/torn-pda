@@ -16,19 +16,19 @@ export interface FactionName {
 export type FactionAnswer = { name: string; tag: string } | "gone" | "error" | "stop";
 export type FactionLookup = (id: number) => Promise<FactionAnswer>;
 
-export function factionsToAsk(pilots: Map<number, number>, names: Record<string, FactionName>, now: number,
+export function factionsToAsk(racers: Map<number, number>, names: Record<string, FactionName>, now: number,
   max = ASKS_PER_PASS): number[] {
   const until = (id: number) => names[id]?.until ?? -Infinity;
-  return [...pilots.keys()]
+  return [...racers.keys()]
     .filter((id) => id > 0 && until(id) <= now)
-    .sort((a, b) => until(a) - until(b) || (pilots.get(b) as number) - (pilots.get(a) as number) || a - b)
+    .sort((a, b) => until(a) - until(b) || (racers.get(b) as number) - (racers.get(a) as number) || a - b)
     .slice(0, max);
 }
 
-export async function refreshFactionNames(pilots: Map<number, number>, names: Record<string, FactionName>,
+export async function refreshFactionNames(racers: Map<number, number>, names: Record<string, FactionName>,
   lookup: FactionLookup, now: number, hasTime: () => boolean): Promise<boolean> {
   let changed = false;
-  for (const id of factionsToAsk(pilots, names, now)) {
+  for (const id of factionsToAsk(racers, names, now)) {
     if (!hasTime()) break;
     const answer = await lookup(id);
     if (answer === "stop") break;

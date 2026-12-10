@@ -19,7 +19,7 @@ export function ticketMetar(kind: SignedTask["kind"], report: unknown, now: numb
   return now / 1000 - (observedAt as number) <= MAX_REPORT_AGE_S ? metar : null;
 }
 
-// Where the airliner is, map units
+// Where the target is, map units
 export interface BoardSpot {
   x: number;
   z: number;
@@ -39,7 +39,7 @@ export function boardSpotFrom(raw: unknown): BoardSpot | undefined {
   return { x: x as number, z: z as number, metres: metres as number, heading: heading as number, phase };
 }
 
-export function ticketFlight(kind: SignedTask["kind"], data: unknown): { turn?: number; board?: BoardSpot } | undefined {
+export function ticketExtras(kind: SignedTask["kind"], data: unknown): { turn?: number; board?: BoardSpot } | undefined {
   const raw = isRecord(data) ? data : {};
   if (kind === "job") {
     const turn = turnFrom(raw.turn ?? 0);
@@ -65,9 +65,9 @@ export interface Ticket {
 const signature = (body: string, key: string) => createHmac("sha256", key).update(body).digest();
 
 export function newTicket(uid: string, playerId: number, task: string, seed: number, metar: string | null,
-  now: number, flight: { turn?: number; board?: BoardSpot } = {}): Ticket {
+  now: number, extras: { turn?: number; board?: BoardSpot } = {}): Ticket {
   const ttl = task === FREE_TASK ? FREE_TICKET_TTL_MS : TICKET_TTL_MS;
-  return { uid, playerId, task, seed, issuedAt: now, metar, expiresAt: now + ttl, ...flight };
+  return { uid, playerId, task, seed, issuedAt: now, metar, expiresAt: now + ttl, ...extras };
 }
 
 export function signTicket(ticket: Ticket, key: string): string {

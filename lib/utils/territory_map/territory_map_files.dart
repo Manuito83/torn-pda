@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 import 'package:torn_pda/models/territory_map/city_ground.dart';
-import 'package:torn_pda/models/territory_map/flight_weather.dart';
+import 'package:torn_pda/models/territory_map/squawk_weather.dart';
 import 'package:torn_pda/models/territory_map/map_changes.dart';
 import 'package:torn_pda/models/territory_map/map_history.dart';
 import 'package:torn_pda/models/territory_map/map_state.dart';

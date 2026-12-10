@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:torn_pda/models/territory_map/airport_buildings.dart';
+import 'package:torn_pda/models/territory_map/site_buildings.dart';
 import 'package:torn_pda/models/territory_map/city_buildings.dart';
 import 'package:torn_pda/models/territory_map/city_camera.dart';
 import 'package:torn_pda/models/territory_map/city_mesh.dart';
@@ -13,7 +13,7 @@ import 'package:torn_pda/models/territory_map/map_labels.dart';
 import 'package:torn_pda/models/territory_map/map_state.dart';
 import 'package:torn_pda/models/territory_map/map_views.dart';
 import 'package:torn_pda/providers/territory_map_3d_controller.dart';
-import 'package:torn_pda/widgets/territory_map/airport_3d_painter.dart';
+import 'package:torn_pda/widgets/territory_map/site_3d_painter.dart';
 import 'package:torn_pda/widgets/territory_map/city_ground_painter.dart';
 import 'package:torn_pda/widgets/territory_map/city_night_layer.dart';
 import 'package:torn_pda/widgets/territory_map/surroundings_3d_painter.dart';
@@ -163,8 +163,8 @@ class City3dPainter extends CustomPainter {
     required this.lightTheme,
     this.night,
     this.ownLines,
-    this.airport,
-  }) : super(repaint: Listenable.merge([scene, night, airport?.host]));
+    this.site,
+  }) : super(repaint: Listenable.merge([scene, night, site?.host]));
 
   final TerritoryMap3dController scene;
   final Int32List colors;
@@ -173,7 +173,7 @@ class City3dPainter extends CustomPainter {
   final bool lightTheme;
   final ValueListenable<NightLevel>? night;
   final ({Uint8List full, Uint8List moving})? ownLines;
-  final Airport3dPainter? airport;
+  final Site3dPainter? site;
   final _paint = Paint();
 
   // Still city as one image
@@ -184,7 +184,7 @@ class City3dPainter extends CustomPainter {
     if (scene.moving) {
       _paintCity(canvas, size);
       _paintVeil(canvas, size);
-      return airport?.doorLight(canvas, scene.projection);
+      return site?.doorLight(canvas, scene.projection);
     }
     final recorder = ui.PictureRecorder();
     _paintCity(Canvas(recorder)..scale(pixelRatio), size);
@@ -199,7 +199,7 @@ class City3dPainter extends CustomPainter {
     );
     image.dispose();
     _paintVeil(canvas, size);
-    airport?.doorLight(canvas, scene.projection);
+    site?.doorLight(canvas, scene.projection);
   }
 
   void _paintCity(Canvas canvas, Size size) {
@@ -208,9 +208,9 @@ class City3dPainter extends CustomPainter {
     final frame = scene.moving ? scene.movingFrame : scene.fullFrame;
     if (mesh == null || order == null || frame == null || colors.length != mesh.length) return;
     final p = scene.projection;
-    final bodies = airport?.seen(p, size) ?? const <(AirportBuilding, double)>[];
+    final bodies = site?.seen(p, size) ?? const <(SiteBuilding, double)>[];
     final amongBuildings = scene.cityShown && scene.buildings != null;
-    airport?.ground(canvas, p, size);
+    site?.ground(canvas, p, size);
 
     sortVisible(mesh, p, scene.heights, order);
     final zoom = p.camera.zoom;
@@ -236,7 +236,7 @@ class City3dPainter extends CustomPainter {
     _paintBuildings(canvas, bodies);
   }
 
-  void _draw(Canvas canvas, CityFrame frame, List<(AirportBuilding, double)> bodies) {
+  void _draw(Canvas canvas, CityFrame frame, List<(SiteBuilding, double)> bodies) {
     var from = 0;
     for (var i = 0; i <= bodies.length; i++) {
       final to = i < bodies.length ? frame.splits[i] : frame.vertices;
@@ -249,12 +249,12 @@ class City3dPainter extends CustomPainter {
         canvas.drawVertices(vertices, BlendMode.dst, _paint);
         vertices.dispose();
       }
-      if (i < bodies.length) airport!.body(canvas, scene.projection, bodies[i].$1);
+      if (i < bodies.length) site!.body(canvas, scene.projection, bodies[i].$1);
       from = to;
     }
   }
 
-  void _paintBuildings(Canvas canvas, List<(AirportBuilding, double)> bodies) {
+  void _paintBuildings(Canvas canvas, List<(SiteBuilding, double)> bodies) {
     final b = scene.buildings, order = scene.buildingOrder;
     final frame = scene.moving ? scene.buildingMoving : scene.buildingFull;
     final tints = scene.paintedBuildings(colors);
@@ -290,7 +290,7 @@ class City3dPainter extends CustomPainter {
       old.lightTheme != lightTheme ||
       old.night != night ||
       old.ownLines != ownLines ||
-      old.airport != airport;
+      old.site != site;
 }
 
 // War columns and selection, on top

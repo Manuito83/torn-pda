@@ -1,7 +1,7 @@
 import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
 import { Author } from "../feedback/author";
-import { flightTicketKey, territoryMapKey } from "../shared/keys";
+import { squawkTicketKey, territoryMapKey } from "../shared/keys";
 import { STATE_CACHE, r2Client } from "../shared/r2";
 import { Claim, Take, answerRejection, claimedPass, mayCredit, takeRejection } from "./take";
 import { CheckerFiles, Checked, runChecker } from "./checker";
@@ -9,7 +9,7 @@ import { writePaths } from "./badges";
 import { callsOut, overLimit, withCall } from "./calls";
 import { heldGrants, unmetRequires } from "./grants";
 import { readTicket, ticketConditions, ticketRejection } from "./ticket";
-import { SignedTask, TOP_SIZE, ghostKey, signedEntry, topDocId } from "./races";
+import { SignedTask, TOP_SIZE, replayKey, signedEntry, topDocId } from "./races";
 import { withPoints } from "./points";
 import { badgeDocs, inTop, raceTops } from "./collections";
 
@@ -40,18 +40,18 @@ export const rejected = (task: string, reason: string): Ended => {
   return { status: "rejected" };
 };
 
-async function uploadGhost(task: string, format: number, playerId: number, bytes: Uint8Array): Promise<void> {
+async function uploadReplay(task: string, format: number, playerId: number, bytes: Uint8Array): Promise<void> {
   try {
     const r2 = r2Client(territoryMapKey(), "endSession");
-    await r2?.put(ghostKey(task, format, playerId), Buffer.from(bytes), "application/octet-stream", STATE_CACHE);
+    await r2?.put(replayKey(task, format, playerId), Buffer.from(bytes), "application/octet-stream", STATE_CACHE);
   } catch (e) {
-    logger.error(`session ${task} ghost not saved: ${e}`);
+    logger.error(`session ${task} replay not saved: ${e}`);
   }
 }
 
 export async function endSigned(checker: CheckerFiles, uid: string, player: Author, task: string, signed: SignedTask,
   take: Take, raw: unknown, claim: Claim | undefined): Promise<Ended> {
-  const ticket = readTicket(raw, flightTicketKey());
+  const ticket = readTicket(raw, squawkTicketKey());
   if (ticket === undefined) return rejected(task, "ticket");
   const now = Date.now();
   const refused = ticketRejection(ticket, uid, player.playerId, task, now) ??
@@ -114,6 +114,6 @@ export async function endSigned(checker: CheckerFiles, uid: string, player: Auth
     return { status: "flagged" };
   }
   if (outcome === undefined) return rejected(task, reason ?? "checker");
-  if (outcome.top !== undefined) await uploadGhost(task, take.format, player.playerId, take.bytes);
+  if (outcome.top !== undefined) await uploadReplay(task, take.format, player.playerId, take.bytes);
   return { status: "ok", points: outcome.points };
 }

@@ -46,8 +46,8 @@ test("report guards", () => {
   assert.equal(refusal(1, on(1), on(2)), "not_on_board");
   assert.equal(refusal(1, undefined, on(2)), "not_on_board");
   assert.equal(refusal(1, on(2), on(3)), "no_entry");
-  assert.equal(refusal(1, on(2), on(2, 850)), "no_ghost");
-  assert.equal(refusal(1, on(2), on(2), {}), "no_ghost");
+  assert.equal(refusal(1, on(2), on(2, 850)), "no_replay");
+  assert.equal(refusal(1, on(2), on(2), {}), "no_replay");
   assert.equal(refusal(1, on(2), on(2)), undefined);
 });
 

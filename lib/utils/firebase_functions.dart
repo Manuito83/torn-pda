@@ -154,7 +154,7 @@ class _FirebaseFunctions {
   Future<dynamic> setShareFlights(bool share, String? apiToken) =>
       _callCallable('setShareFlights', {'share': share, 'apiToken': apiToken}, const Duration(seconds: 20));
 
-  Future<dynamic> callFlightFunction(String functionName, [Map<String, dynamic> data = const {}]) =>
+  Future<dynamic> callSquawkFunction(String functionName, [Map<String, dynamic> data = const {}]) =>
       _callCallable(functionName, data, Duration(seconds: functionName == 'endSession' ? 45 : 20));
 
   Future<TestNotificationOutcome> sendAlertsTroubleshootingTest() async {

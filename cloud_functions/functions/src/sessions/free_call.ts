@@ -4,7 +4,7 @@ import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
 import { Author } from "../feedback/author";
 import { aDayInMilliseconds } from "../shared/helpers";
-import { flightTicketKey } from "../shared/keys";
+import { squawkTicketKey } from "../shared/keys";
 import { FREE_LEVEL, isRecord, writePaths } from "./badges";
 import { CheckerFiles, runFreeCheck, runSummary } from "./checker";
 import {
@@ -14,12 +14,12 @@ import { callsOut, overLimit, withCall } from "./calls";
 import { badgeDocs, freeDigests, freeTickets, inTop } from "./collections";
 import { TOP_SIZE } from "./races";
 import {
-  FreeLog, FreeWindow, creditedSeconds, freeBadgeFrom, isFlownDay, isOver, judgeRejection, judgedOut, logRejection,
+  FreeLog, FreeWindow, creditedSeconds, freeBadgeFrom, isPlayedDay, isOver, judgeRejection, judgedOut, logRejection,
   readFreeJudge, readFreeLog, repeatedLog, skippedRun, verdictOf, wantReason, withCreditedTime, withJudgeSpent,
   withJudgedWindow, withLoggedWindow,
-} from "./free_flight";
+} from "./free_run";
 import { FREE_CONFIG_PATH, FreeLimits, freeLimitsFrom } from "./free_limits";
-import { dayOf, withFlownDay, withPoints } from "./points";
+import { dayOf, withPlayedDay, withPoints } from "./points";
 import { Take, readTake, takeRejection } from "./take";
 import { FREE_TASK, Ticket, readTicket, ticketConditions, ticketRejection } from "./ticket";
 
@@ -96,7 +96,7 @@ export async function logWindow(context: FreeContext, checker: CheckerFiles, log
     const total = withPoints(badgeBefore.get("points"), points, now).total;
     top.points = points > 0 && await inTop("points.total", total, TOP_SIZE);
     const minutes = Math.floor((before.seconds + summary.airSeconds) / 60);
-    top.hours = !top.points && await inTop("free.minutes", minutes, limits.topPilots);
+    top.hours = !top.points && await inTop("free.minutes", minutes, limits.topRacers);
   }
 
   const digestRef = freeDigests().doc(log.digest);
@@ -128,7 +128,7 @@ export async function logWindow(context: FreeContext, checker: CheckerFiles, log
     transaction.set(digestRef, { playerId: player.playerId, at: now, expireAt });
     const fields = {
       ...playerFields(player, now), free: logged.free, calls,
-      ...(isFlownDay(logged.free, dayOf(now)) ? { flownDays: withFlownDay(badge.get("flownDays"), now) } : {}),
+      ...(isPlayedDay(logged.free, dayOf(now)) ? { flownDays: withPlayedDay(badge.get("flownDays"), now) } : {}),
       ...(logged.points > 0 ? { points: withPoints(badge.get("points"), logged.points, now) } : {}),
     };
     transaction.set(badgeRef, fields, { mergeFields: writePaths(fields) });
@@ -180,7 +180,7 @@ export async function judgeWindow(context: FreeContext, raw: { ticket: unknown; 
       ? withJudgedWindow(credited, ran.summary) : { free: credited, points: 0 };
     const fields = {
       ...playerFields(player, now), free: judged.free, calls,
-      ...(isFlownDay(judged.free, window.day) ? { flownDays: withFlownDay(badge.get("flownDays"), now, window.day) } : {}),
+      ...(isPlayedDay(judged.free, window.day) ? { flownDays: withPlayedDay(badge.get("flownDays"), now, window.day) } : {}),
       ...(judged.points > 0 ? { points: withPoints(badge.get("points"), judged.points, now) } : {}),
     };
     transaction.set(badgeRef, fields, { mergeFields: writePaths(fields) });
@@ -189,10 +189,10 @@ export async function judgeWindow(context: FreeContext, raw: { ticket: unknown; 
 }
 
 async function freeContext(uid: string, player: Author): Promise<FreeContext> {
-  return { uid, player, key: flightTicketKey(), now: Date.now(), limits: await freeLimits() };
+  return { uid, player, key: squawkTicketKey(), now: Date.now(), limits: await freeLimits() };
 }
 
-export const logFreeFlight = onCall(endOptions, async (request) => {
+export const logSquawk = onCall(endOptions, async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first");
   const checker = checkerOrLog();
   if (checker === undefined) throw checkerMissing();
@@ -205,7 +205,7 @@ export const logFreeFlight = onCall(endOptions, async (request) => {
   return result;
 });
 
-export const judgeFreeFlight = onCall(endOptions, async (request) => {
+export const judgeSquawk = onCall(endOptions, async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first");
   const checker = checkerOrLog();
   const window = readFreeJudge(request.data);

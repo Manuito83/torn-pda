@@ -66,7 +66,7 @@ test("the manifest must carry grants and hours", () => {
     "manifest without requires");
 });
 
-test("races need an ace, contracts an exam", () => {
+test("races need an ace, contracts a tier", () => {
   const boards = { r: { level: 2, gold: 100, silver: 120, bronze: 150 } };
   assert.equal(loaded(fakeChecker(echo, { boards, ace: { r: 90 } })).boards.r.hard, false);
   assert.equal(loadChecker(fakeChecker(echo, { boards, ace: {} })), "manifest without ace");
@@ -91,7 +91,7 @@ test("grant tasks sit at the grant's level", { skip: !existsSync(path.join(BUILT
   }
 });
 
-test("unjudged tasks never open licences or exams", { skip: !existsSync(path.join(BUILT, "manifest.json")) }, () => {
+test("unjudged tasks never open classes or tiers", { skip: !existsSync(path.join(BUILT, "manifest.json")) }, () => {
   const files = loaded(BUILT);
   const unjudged = (task: string) => signedTask(files, task) !== undefined;
   for (const [id, grant] of Object.entries(files.grants)) {

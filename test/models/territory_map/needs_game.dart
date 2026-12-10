@@ -1,3 +1,3 @@
-import 'package:torn_flight/torn_flight.dart';
+import 'package:squawk/squawk.dart';
 
-final Object needsGame = flightOpen(freeLevel) ? false : 'Needs the torn_flight package';
+final Object needsGame = squawkOpen(freeLevel) ? false : 'Needs the squawk package';

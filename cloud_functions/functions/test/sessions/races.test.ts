@@ -9,7 +9,7 @@ const lap = (net: number, assisted = false, format = 2) => ({ net, at: 1, mark: 
 const AT = Date.UTC(2026, 11, 4, 18);
 const result = (score: number, extra = 0) => ({ score, end: 1, extra, mark: "m", format: 2, at: AT });
 const files = { boards: { rings_river: board }, aces: { rings_river: ACE } };
-const player = { playerId: 7, name: "Pilot" };
+const player = { playerId: 7, name: "Racer" };
 
 test("a slower lap writes nothing", () => {
   const first = raceUpdate(undefined, lap(1400), board, ACE);
@@ -36,7 +36,7 @@ test("the ace pays once", () => {
   assert.deepEqual(newEra, { record: { ...lap(1100, false, 3), ace: true }, points: 0 });
 });
 
-test("a ghost goes up only inside the top ten", () => {
+test("a replay goes up only inside the top ten", () => {
   assert.deepEqual(withTopLap(undefined, 7, 500), [{ playerId: 7, net: 500 }]);
   const full = Array.from({ length: TOP_SIZE }, (_, i) => ({ playerId: i + 1, net: (i + 1) * 100 }));
   assert.equal(withTopLap(full, 99, 1100), undefined);
@@ -69,7 +69,7 @@ test("a contract writes only a better note", () => {
   assert.equal(signedEntry(badge, { ...contract, result: result(60) }, files, undefined, player, 6).write?.faction, 6);
 });
 
-test("contracts and missions ask for their exams", () => {
+test("contracts and missions ask for their tiers", () => {
   const files = {
     boards: { rings_river: board },
     scored: { missions: ["a"], contracts: ["contracts/smuggle"], jobs: ["jobs/land"], board: ["board_fog"] },
