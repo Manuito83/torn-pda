@@ -307,7 +307,36 @@ class TargetsProvider extends ChangeNotifier {
     }
   }
 
+  // _saveTargetsSharedPrefs() writes the whole list, so saving after every target made a full update
+  // quadratic. During updateAllTargets we save at most once per interval and always once at the end.
+  static const Duration _updateAllSaveInterval = Duration(seconds: 10);
+  DateTime _lastUpdateAllSave = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _updateAllSavePending = false;
+
   Future<UpdateTargetsResult> updateAllTargets() async {
+    _lastUpdateAllSave = DateTime.now();
+    try {
+      return await _updateAllTargets();
+    } finally {
+      if (_updateAllSavePending) {
+        _updateAllSavePending = false;
+        await _saveTargetsSharedPrefs();
+      }
+    }
+  }
+
+  Future<void> _saveAfterUpdateAllTarget() async {
+    final now = DateTime.now();
+    if (now.difference(_lastUpdateAllSave) < _updateAllSaveInterval) {
+      _updateAllSavePending = true;
+      return;
+    }
+    _lastUpdateAllSave = now;
+    _updateAllSavePending = false;
+    await _saveTargetsSharedPrefs();
+  }
+
+  Future<UpdateTargetsResult> _updateAllTargets() async {
     bool wasSuccessful = true;
     int numberOfErrors = 0;
     int numberSuccessful = 0;
@@ -346,7 +375,7 @@ class TargetsProvider extends ChangeNotifier {
             _targets[i].bountyAmount = _getBountyAmount(myUpdatedTargetModel);
           }
 
-          await _saveTargetsSharedPrefs();
+          await _saveAfterUpdateAllTarget();
           numberSuccessful++;
         } else {
           // myUpdatedTargetModel is ApiError
