@@ -365,6 +365,34 @@ void main() {
       expect(adapted, contains("const other = 'x';"));
     });
 
+    test('keeps a smart quote that would end its own string', () {
+      const source = r'''const a = 'Don’t'; const b = "say “hi”"; // it's fine''';
+
+      expect(adaptBody(source, 'unused'), source);
+    });
+
+    test('still normalizes the other smart quotes around it', () {
+      const source = "const a = 'Don’t'; const b = `it’s`;\nconst c = “x”;";
+
+      expect(adaptBody(source, 'unused'), "const a = 'Don’t'; const b = `it's`;\nconst c = \"x\";");
+    });
+
+    test('escapes an apostrophe typed inside smart single quotes', () {
+      expect(adaptBody('const a = ‘Don’t’; const b = ‘x’;', 'unused'), r"const a = 'Don\'t'; const b = 'x';");
+      expect(adaptBody(r'const a = ‘Don\’t’;', 'unused'), r"const a = 'Don\'t';");
+    });
+
+    test('normalizes the whole line when its quotes do not pair up', () {
+      expect(adaptBody("f('a’, 'b’);", 'unused'), "f('a', 'b');");
+      expect(adaptBody("f('a’); // don't", 'unused'), "f('a'); // don't");
+    });
+
+    test('keeps the old behaviour on very long lines', () {
+      final pad = 'a' * 1000;
+
+      expect(adaptBody("const a = 'Don’t'; $pad", 'unused'), "const a = 'Don't'; $pad");
+    });
+
     test('gives the same start source until the key or @match changes', () {
       final model = UserScriptModel(
         name: 'start',
