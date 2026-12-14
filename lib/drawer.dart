@@ -113,6 +113,7 @@ import 'package:torn_pda/widgets/settings/backup_local/prefs_backup_from_file_di
 import 'package:torn_pda/widgets/settings/backup_local/backup_reminder_dialog.dart';
 import 'package:torn_pda/widgets/drawer/connectivity_ui.dart';
 import 'package:torn_pda/widgets/auth/auth_recovery_widget.dart';
+import 'package:torn_pda/utils/sembast_db.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/utils/user_helper.dart';
 import 'utils/dialog_queue.dart';
@@ -871,6 +872,8 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     }
 
     if (state == AppLifecycleState.paused) {
+      unawaited(PrefsDatabase.keepCopy());
+
       // Park background tabs while we are still allowed to run (Android)
       _webViewProvider.onAppBackgrounded();
 
