@@ -82,6 +82,8 @@ const remoteConfigDefaults = <String, dynamic>{
   "native_chat_enabled": true,
   "native_chat_reply_enabled": false,
   "native_chat_rooms": "",
+  "chat_rooms_enabled": true, // Player rooms: invitations and explorer
+  "chat_rooms_featured": "", // Room ids pinned on the explorer
   "native_chat_tab_grace_seconds": 30,
   "chat_test_players": "",
   "chain_web_live_enabled": true,
@@ -220,6 +222,8 @@ void applyRemoteConfig(
   pdaChat().session.setRemoteEnabled(remoteConfig.getBool("native_chat_enabled"));
   NativeChat.setReplyEnabled(remoteConfig.getBool("native_chat_reply_enabled"));
   pdaChat().prefs.setRemoteRooms(remoteConfig.getString("native_chat_rooms"));
+  pdaChat().prefs.setPlayerRoomsOn(remoteConfig.getBool("chat_rooms_enabled"));
+  pdaChat().prefs.setFeaturedRooms(remoteConfig.getString("chat_rooms_featured"));
   pdaChat().tornTab.setGrace(remoteConfig.getInt("native_chat_tab_grace_seconds"));
   pdaChat().prefs.setTesters(remoteConfig.getString("chat_test_players"));
 

@@ -5,7 +5,7 @@ import 'package:torn_chat_core/chat_source.dart';
 import 'chat_engine.dart';
 import 'src/demo_chat.dart';
 
-class TornChatSource implements ChatSource {
+class TornChatSource extends ChatSource {
   TornChatSource(this._engine) {
     _engine.data.listen((m) {
       if (m['k'] == 'up') _chat.connect(again: m['again'] == true);
