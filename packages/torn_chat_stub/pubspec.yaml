@@ -14,7 +14,7 @@ dependencies:
     git:
       url: https://github.com/Manuito83/torn-chat-ui.git
       path: packages/torn_chat_core
-      ref: 2f70f7e54e1d630d0f2c15f7aa5d76415b0ba16b
+      ref: eea05d355287f6715b6a02e53ed9f06604b2aa3e
 
 dev_dependencies:
   flutter_test:
