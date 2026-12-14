@@ -157,7 +157,7 @@ class _Board extends StatelessWidget {
             child: BoardList(
               rows: [
                 for (final e in _boards.raceRows(race, era, scope: tab.scope, query: tab.query))
-                  _row(context, e, myId, rig),
+                  _row(context, e, myId, rig, mine: e.id == myId),
               ],
               mine: switch (standing.kind) {
                 StandingKind.ranked => _row(context, standing.row!, myId, rig, mine: true),

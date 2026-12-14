@@ -126,7 +126,7 @@ class BoardRow extends StatelessWidget {
   }
 }
 
-class BoardList extends StatelessWidget {
+class BoardList extends StatefulWidget {
   const BoardList({super.key, required this.rows, this.mine, this.empty = 'Nothing yet'});
 
   final List<Widget> rows;
@@ -134,16 +134,55 @@ class BoardList extends StatelessWidget {
   final String empty;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Expanded(
-        child: rows.isEmpty
-            ? BoardNothing(text: empty)
-            : ListView.builder(itemCount: rows.length, itemBuilder: (_, i) => rows[i]),
-      ),
-      if (mine != null) ...[const Divider(height: 1), mine!],
-    ],
-  );
+  State<BoardList> createState() => _BoardListState();
+}
+
+class _BoardListState extends State<BoardList> {
+  final _listKey = GlobalKey();
+  final _mineKey = GlobalKey();
+  bool? _mineSeen;
+
+  // Half a pixel off still counts
+  void _look() {
+    if (!mounted) return;
+    final list = _listKey.currentContext?.findRenderObject() as RenderBox?;
+    final row = _mineKey.currentContext?.findRenderObject() as RenderBox?;
+    var seen = false;
+    if (list != null && row != null && row.attached) {
+      final top = row.localToGlobal(Offset.zero, ancestor: list).dy;
+      seen = top >= -0.5 && top + row.size.height <= list.size.height + 0.5;
+    }
+    if (seen != _mineSeen) setState(() => _mineSeen = seen);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = widget.rows, mine = widget.mine;
+    final at = mine is BoardRow ? rows.indexWhere((r) => r is BoardRow && r.mine) : -1;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _look());
+    return Column(
+      children: [
+        Expanded(
+          child: rows.isEmpty
+              ? BoardNothing(text: widget.empty)
+              : NotificationListener<Notification>(
+                  onNotification: (n) {
+                    if (n is ScrollNotification || n is ScrollMetricsNotification) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) => _look());
+                    }
+                    return false;
+                  },
+                  child: ListView.builder(
+                    key: _listKey,
+                    itemCount: rows.length,
+                    itemBuilder: (_, i) => i == at ? KeyedSubtree(key: _mineKey, child: rows[i]) : rows[i],
+                  ),
+                ),
+        ),
+        if (mine != null && (_mineSeen == false || mine is! BoardRow)) ...[const Divider(height: 1), mine],
+      ],
+    );
+  }
 }
 
 class BoardChips extends StatelessWidget {

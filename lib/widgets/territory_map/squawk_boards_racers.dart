@@ -52,7 +52,10 @@ class _RacersTabState extends State<RacersTab> {
             builder: (_) {
               final mine = boards.racerStanding(_period).row;
               return BoardList(
-                rows: [for (final p in boards.racerRows(_period, scope: widget.scope, query: widget.query)) _row(p)],
+                rows: [
+                  for (final p in boards.racerRows(_period, scope: widget.scope, query: widget.query))
+                    _row(p, mine: p.id == mine?.id),
+                ],
                 mine: mine == null ? null : _row(mine, mine: true),
               );
             },
@@ -86,7 +89,7 @@ class HoursTab extends StatelessWidget {
     builder: (_) {
       final mine = boards.hoursStanding().row;
       return BoardList(
-        rows: [for (final p in boards.hourRows(scope: scope, query: query)) _row(p)],
+        rows: [for (final p in boards.hourRows(scope: scope, query: query)) _row(p, mine: p.id == mine?.id)],
         mine: mine == null ? null : _row(mine, mine: true),
       );
     },
