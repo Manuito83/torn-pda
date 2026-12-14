@@ -12,7 +12,7 @@ publish_to: none
 # In iOS, build-name is used as CFBundleShortVersionString while build-number used as CFBundleVersion.
 # Read more about iOS versioning at
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
-version: 4.1.0+733
+version: 4.1.0+734
 
 environment:
   sdk: ">=3.10.0"
@@ -118,12 +118,12 @@ dependencies:
     git:
       url: https://github.com/Manuito83/torn-chat-ui.git
       path: packages/torn_chat_core
-      ref: d220cc767a91eb6bb535489a519b009e83db3644
+      ref: 4c136bc55f872b1b5df34404b99e7275d45849e4
   torn_chat_ui:
     git:
       url: https://github.com/Manuito83/torn-chat-ui.git
       path: packages/torn_chat_ui
-      ref: d220cc767a91eb6bb535489a519b009e83db3644
+      ref: 4c136bc55f872b1b5df34404b99e7275d45849e4
   squawk:
     path: packages/squawk_stub
   url_launcher: 6.3.2
