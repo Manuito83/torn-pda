@@ -83,6 +83,7 @@ struct PdaTimerText: View {
   var size: CGFloat
   var weight: Font.Weight = .regular
   var color: Color
+  var centered = false
 
   // Timer text reserves a huge width otherwise
   var body: some View {
@@ -93,7 +94,10 @@ struct PdaTimerText: View {
       .font(.system(size: size, weight: weight).monospacedDigit())
       .foregroundStyle(color)
       .lineLimit(1)
-      .frame(width: CGFloat(digits) * size * 0.7 + CGFloat(colons) * size * 0.4 + 4, alignment: .leading)
+      .multilineTextAlignment(centered ? .center : .leading)
+      .frame(
+        width: CGFloat(digits) * size * 0.7 + CGFloat(colons) * size * 0.4 + 4,
+        alignment: centered ? .center : .leading)
   }
 }
 
@@ -329,6 +333,7 @@ struct PdaCooldownTime<C>: View {
   var entry: PdaSnapshotEntry<C>
   var size: CGFloat
   var showsSymbol = true
+  var centered = false
 
   var body: some View {
     if let end, end > entry.date {
@@ -344,7 +349,9 @@ struct PdaCooldownTime<C>: View {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
         } else {
-          PdaTimerText(until: end, date: entry.date, size: size, weight: .medium, color: .primary)
+          PdaTimerText(
+            until: end, date: entry.date, size: size, weight: .medium, color: .primary,
+            centered: centered)
         }
       }
     } else {

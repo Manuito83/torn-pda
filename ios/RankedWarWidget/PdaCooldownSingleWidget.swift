@@ -24,7 +24,7 @@ struct PdaCooldownSingleView: View {
           AccessoryWidgetBackground()
           VStack(spacing: 2) {
             PdaIcon(name: snapshot.cooldownIcon(cooldown), size: 24)
-            PdaCooldownTime(end: end, entry: entry, size: 11, showsSymbol: false)
+            PdaCooldownTime(end: end, entry: entry, size: 11, showsSymbol: false, centered: true)
           }
         }
         .widgetURL(pdaLink("\(cooldown.rawValue):clicked"))
