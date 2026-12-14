@@ -43,5 +43,9 @@ void main() {
       isSameLockedSection("https://www.torn.com/page.php?sid=log", "https://www.torn.com/page.php?sid=attackLog&ID=1"),
       isFalse,
     );
+    expect(
+      isSameLockedSection("https://www.torn.com/page.php?sid=log&q=%E9", "https://www.torn.com/page.php?sid=log"),
+      isTrue,
+    );
   });
 }

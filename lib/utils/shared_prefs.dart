@@ -41,6 +41,7 @@ class Prefs with ChatPrefsStorage {
   final String _kNativePlayerEmail = "pda_nativePlayerEmail";
   final String _kLastAuthRedirect = "pda_lastAuthRedirect";
   final String _kTryAutomaticLogins = "pda_tryAutomaticLogins";
+  final String _kNativeReloginLaterAt = "pda_nativeReloginLaterAt";
   final String _kPlayerLastLoginMethod = "pda_playerLastLoginMethod";
   final String _kNativeLoginKeychainMigrated = "pda_nativeLoginKeychainMigrated";
   final String _kNativePushTokens = "pda_nativePushTokens";
@@ -899,6 +900,14 @@ class Prefs with ChatPrefsStorage {
 
   Future setLastAuthRedirect(int value) async {
     return await PrefsDatabase.setInt(_kLastAuthRedirect, value);
+  }
+
+  Future<int> getNativeReloginLaterAt() async {
+    return await PrefsDatabase.getInt(_kNativeReloginLaterAt, 0);
+  }
+
+  Future setNativeReloginLaterAt(int value) async {
+    return await PrefsDatabase.setInt(_kNativeReloginLaterAt, value);
   }
 
   Future<bool> getTryAutomaticLogins() async {

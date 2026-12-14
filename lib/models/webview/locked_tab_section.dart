@@ -9,6 +9,7 @@ bool isSameLockedSection(String currentUrl, String incomingUrl) {
   if (host(current) != host(incoming) || path(current) != path(incoming)) return false;
 
   // page.php sections differ by sid
-  String sid(Uri uri) => (uri.queryParameters['sid'] ?? '').toLowerCase();
+  final sidField = RegExp('(?:^|&)sid=([^&]*)');
+  String sid(Uri uri) => (sidField.firstMatch(uri.query)?.group(1) ?? '').toLowerCase();
   return sid(current) == sid(incoming);
 }

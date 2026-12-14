@@ -31,6 +31,11 @@ void main() {
       expect(script('https://www.torn.com/index.php'), isNull);
     });
 
+    test('broken escapes are not scripts', () {
+      expect(script('https://example.org/%FF'), isNull);
+      expect(script('https://example.org/caf%E9/tool.user.js'), isNull);
+    });
+
     test('an installed script matches by URL or Greasy Fork id', () {
       final s = script('https://greasyfork.org/en/scripts/12345-torn-tools')!;
       expect(s.installedIn(['https://greasyfork.org/scripts/12345/code/other.user.js']), isTrue);

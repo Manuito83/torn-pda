@@ -3254,6 +3254,8 @@ class WebViewProvider extends ChangeNotifier {
         }
 
         if (error) {
+          if (loginResponse?.tokensGone == true) return inputUrl;
+
           // Reset time with some delay, so that rapidly opening tabs don't cause
           Future.delayed(const Duration(seconds: 2)).then((_) {
             nativeAuth.lastAuthRedirect = DateTime.fromMicrosecondsSinceEpoch(elapsedSinceLastAuth);

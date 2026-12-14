@@ -3050,8 +3050,9 @@ class WebViewFullState extends State<WebViewFull>
 
     // If for some reason we are logged out of Torn, try to login again
     if (_nativeAuth.tryAutomaticLogins && document.querySelectorAll("[class*='logInWrap_']").isNotEmpty) {
+      final silenced = _nativeAuth.reloginSilenced(_nativeUser);
       if (_loginErrorToastTimer == null || DateTime.now().difference(_loginErrorToastTimer!).inSeconds > 4) {
-        if (_webViewProvider.browserShowInForeground) {
+        if (_webViewProvider.browserShowInForeground && !silenced) {
           BotToast.showText(
             text:
                 "Trying to log back into Torn\n\n"
@@ -3067,7 +3068,7 @@ class WebViewFullState extends State<WebViewFull>
 
       // New attempts will be made in a row if unsuccessful, so make them wait longer
       // (this is the result of Torn going to an error page at first sometimes)
-      _webViewProvider.loginErrorRetrySeconds++;
+      if (!silenced) _webViewProvider.loginErrorRetrySeconds++;
       await Future.delayed(Duration(seconds: _webViewProvider.loginErrorRetrySeconds));
 
       final newDoc = parse(await webViewController!.getHtml());
@@ -3082,6 +3083,7 @@ class WebViewFullState extends State<WebViewFull>
         final TornLoginResponseContainer loginResponse = await _nativeAuth.requestTornRecurrentInitData(
           userProvider: _nativeUser,
           loginData: GetInitDataModel(playerId: UserHelper.playerId, sToken: _nativeUser.playerSToken),
+          signedOut: true,
         );
 
         if (loginResponse.success) {
@@ -3089,6 +3091,7 @@ class WebViewFullState extends State<WebViewFull>
           await Future.delayed(const Duration(seconds: 4));
           _webViewProvider.loginErrorRetrySeconds = 0;
         } else {
+          if (silenced || loginResponse.tokensGone) return;
           if (loginResponse.transientError) {
             BotToast.showText(
               text: "Temporary authentication issue (timeout or server error). Please retry in a moment.",

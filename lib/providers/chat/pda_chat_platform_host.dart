@@ -266,10 +266,10 @@ class PdaChatLogin implements ValueListenable<ChatLogin> {
   ChatLogin get value => (none: _user.playerLastLoginMethod.name == 'none', playerId: _user.playerId);
 
   @override
-  void addListener(VoidCallback listener) => _user.addListener(listener);
+  void addListener(VoidCallback listener) => _user.loginChanges.addListener(listener);
 
   @override
-  void removeListener(VoidCallback listener) => _user.removeListener(listener);
+  void removeListener(VoidCallback listener) => _user.loginChanges.removeListener(listener);
 }
 
 class _RxListenable implements ValueListenable<bool> {

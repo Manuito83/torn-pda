@@ -39,6 +39,7 @@ const Set<String> shareableExcludedKeys = {
   'pda_lastAuthRedirect',
   'pda_tryAutomaticLogins',
   'pda_playerLastLoginMethod',
+  'pda_nativeReloginLaterAt',
   'pda_nativeLoginKeychainMigrated',
   'pda_alternativeYataKeyEnabled',
   'pda_alternativeYataKey',
