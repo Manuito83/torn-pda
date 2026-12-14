@@ -115,8 +115,8 @@ import 'package:workmanager/workmanager.dart';
 
 // TODO (App release)
 const String appVersion = '4.1.0';
-const String androidCompilation = '731';
-const String iosCompilation = '731';
+const String androidCompilation = '733';
+const String iosCompilation = '733';
 
 /// All Firestore fields related to alerts configuration
 /// Used for auth recovery and local backup restoration
@@ -224,6 +224,8 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 Future<void> main() async {
   WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
 
+  await PrefsDatabase.waitUntilReadable();
+
   // Drain FCM inboxes saved in background (e.g., stock alerts) into Prefs so we can show them on launch
   await drainFcmInbox();
 
@@ -270,6 +272,10 @@ Future<void> main() async {
       "Background prefs sync failed: $syncPrefsError",
       syncPrefsStack,
     );
+  }
+  final prefsRepair = await PrefsDatabase.getString(PrefsDatabase.repairKey, '');
+  if (prefsRepair.isNotEmpty) {
+    logErrorToCrashlytics("Damaged prefs file", "Damaged prefs file: $prefsRepair", StackTrace.current);
   }
   if (compilationError != null) {
     logErrorToCrashlytics(
