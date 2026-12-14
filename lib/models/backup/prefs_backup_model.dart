@@ -72,6 +72,7 @@ const Set<String> shareableExcludedKeys = {
   'pda_nativeChatFriends',
   'pda_nativeChatPlayerNotes',
   'pda_nativeChatPeople',
+  'pda_nativeChatRoomLooks',
   'pda_nativeChatReminders',
   'pda_nativeChatShortcutCache',
   'pda_nativeChatOpens',

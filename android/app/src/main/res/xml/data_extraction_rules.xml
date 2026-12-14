@@ -2,8 +2,10 @@
 <data-extraction-rules>
   <cloud-backup>
     <exclude domain="sharedpref" path="FlutterSecureStorage"/>
+    <exclude domain="file" path="chat_kept_rooms"/>
   </cloud-backup>
   <device-transfer>
     <exclude domain="sharedpref" path="FlutterSecureStorage"/>
+    <exclude domain="file" path="chat_kept_rooms"/>
   </device-transfer>
 </data-extraction-rules>
