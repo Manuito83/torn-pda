@@ -566,6 +566,7 @@
       "name": "Specialist Gyms",
       "description": "Calculate your stat ratio for activating your specialist gyms.",
       "category": "gym",
+      "usesApiKey": true,
       "downloadUrl": "https://update.greasyfork.org/scripts/581656/TORN%3A%20TornTools%20-%20Specialist%20Gyms.user.js",
       "pageUrl": "https://greasyfork.org/scripts/581656-torn-torntools-specialist-gyms",
       "matches": [
@@ -848,6 +849,7 @@
       "name": "Race Car Selector",
       "description": "Recommend a car to use when entering a race.",
       "category": "racing",
+      "usesApiKey": true,
       "downloadUrl": "https://update.greasyfork.org/scripts/600218/TORN%3A%20TornTools%20-%20Race%20Car%20Selector.user.js",
       "pageUrl": "https://greasyfork.org/en/scripts/600218-torn-torntools-race-car-selector",
       "matches": [
@@ -1030,6 +1032,7 @@
       "name": "Prevent Join Attacks",
       "description": "Warn you before you join an attack.",
       "category": "combat",
+      "usesApiKey": true,
       "downloadUrl": "https://update.greasyfork.org/scripts/606177/TORN%3A%20TornTools%20-%20Prevent%20Join%20Attacks.user.js",
       "pageUrl": "https://greasyfork.org/en/scripts/606177-torn-torntools-prevent-join-attacks",
       "matches": [
@@ -1074,6 +1077,68 @@
         "https://*.torn.com/war.php?step=raidreport*",
         "https://*.torn.com/war.php?step=rankreport*",
         "https://*.torn.com/war.php?step=warreport*"
+      ]
+    },
+    {
+      "id": "torntools.no-confirm-stock-benefits",
+      "greasyforkId": 610748,
+      "name": "No Confirm: Stock Benefits",
+      "description": "Collect stock dividends without opening the dividend panel.",
+      "category": "items",
+      "downloadUrl": "https://update.greasyfork.org/scripts/610748/TORN%3A%20TornTools%20-%20No%20Confirm%3A%20Stock%20Benefits.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/610748-torn-torntools-no-confirm-stock-benefits",
+      "matches": [
+        "https://*.torn.com/page.php?sid=stocks*"
+      ]
+    },
+    {
+      "id": "torntools.gym-switch",
+      "greasyforkId": 610749,
+      "name": "Gym Switch",
+      "description": "Switch to a better gym when training.",
+      "category": "gym",
+      "usesApiKey": true,
+      "downloadUrl": "https://update.greasyfork.org/scripts/610749/TORN%3A%20TornTools%20-%20Gym%20Switch.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/610749-torn-torntools-gym-switch",
+      "matches": [
+        "https://*.torn.com/gym.php*"
+      ]
+    },
+    {
+      "id": "torntools.balance-warning",
+      "greasyforkId": 604556,
+      "name": "Balance Warning",
+      "description": "Warn when giving faction money that exceeds the recipient's balance.",
+      "category": "faction",
+      "downloadUrl": "https://update.greasyfork.org/scripts/604556/TORN%3A%20TornTools%20-%20Balance%20Warning.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/604556-torn-torntools-balance-warning",
+      "matches": [
+        "https://*.torn.com/factions.php*"
+      ]
+    },
+    {
+      "id": "torntools.clickable-balances",
+      "greasyforkId": 604555,
+      "name": "Clickable Balances",
+      "description": "Click a balance on a faction member to fill in the 'Give to user' form.",
+      "category": "faction",
+      "downloadUrl": "https://update.greasyfork.org/scripts/604555/TORN%3A%20TornTools%20-%20Clickable%20Balances.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/604555-torn-torntools-clickable-balances",
+      "matches": [
+        "https://*.torn.com/factions.php*"
+      ]
+    },
+    {
+      "id": "torntools.cost-to-next-stock",
+      "greasyforkId": 610751,
+      "name": "Cost To Next Stock",
+      "description": "Show Next BB cost under Dividend on the stock exchange.",
+      "category": "items",
+      "usesApiKey": true,
+      "downloadUrl": "https://update.greasyfork.org/scripts/610751/TORN%3A%20TornTools%20-%20Cost%20To%20Next%20Stock.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/610751-torn-torntools-cost-to-next-stock",
+      "matches": [
+        "https://*.torn.com/page.php?sid=stocks*"
       ]
     }
   ]
