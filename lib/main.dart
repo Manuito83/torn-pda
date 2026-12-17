@@ -747,6 +747,7 @@ Future<void> _initializeAppCompilation() async {
     // App has been updated
     appHasBeenUpdated = true;
     log("📜 App updated: $lastSavedAppCompilation → $currentCompilation");
+    await Prefs().setPreviousAppCompilation(lastSavedAppCompilation);
     await Prefs().setAppCompilation(currentCompilation);
   } else if (lastSavedAppCompilation.isEmpty) {
     // First app run

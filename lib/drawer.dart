@@ -2835,12 +2835,14 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
   }
 
   Future<void> _showChangeLogDialog(BuildContext context) async {
+    final previousBuild = appHasBeenUpdated ? int.tryParse(await Prefs().getPreviousAppCompilation()) : null;
+    if (!context.mounted) return;
     await showDialog(
       useRootNavigator: false,
       context: context,
       barrierDismissible: false,
       builder: (context) {
-        return const ChangeLog();
+        return ChangeLog(previousBuild: previousBuild);
       },
     );
   }

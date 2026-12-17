@@ -26,6 +26,7 @@ class Prefs with ChatPrefsStorage {
 
   // General
   final String _kAppVersion = "pda_appVersion";
+  final String _kPreviousAppVersion = "pda_previousAppVersion";
   final String _kAppAnnouncementDialogVersion = "pda_appAnnouncementDialogVersion";
   final String _kBugsAnnouncementDialogVersion = "pda_bugsAnnouncementDialogVersion";
   final String _kRemoteAnnouncementSeen = "pda_remoteAnnouncementSeen";
@@ -726,6 +727,14 @@ class Prefs with ChatPrefsStorage {
 
   Future setAppCompilation(String value) async {
     return await PrefsDatabase.setString(_kAppVersion, value);
+  }
+
+  Future<String> getPreviousAppCompilation() async {
+    return await PrefsDatabase.getString(_kPreviousAppVersion, "");
+  }
+
+  Future setPreviousAppCompilation(String value) async {
+    return await PrefsDatabase.setString(_kPreviousAppVersion, value);
   }
 
   /// -------------------------------
