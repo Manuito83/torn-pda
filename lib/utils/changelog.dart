@@ -108,6 +108,21 @@ class _MVersion {
 
 List<_MVersion> _modernChangelog() => [
   const _MVersion(
+    version: 'v4.2.0',
+    date: 'January 2027',
+    hotfixes: [],
+    sections: [
+      _MSection(
+        icon: Icons.handyman,
+        title: 'Fixed',
+        color: Color(0xFF2E7D32),
+        items: [
+          _MItem('Map: fixed panels that were hard to close'),
+        ],
+      ),
+    ],
+  ),
+  const _MVersion(
     version: 'v4.1.0',
     date: '18 December 2026',
     hotfixes: [],

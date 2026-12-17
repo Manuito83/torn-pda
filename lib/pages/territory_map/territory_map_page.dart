@@ -388,10 +388,13 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
     setState(() => _list = list);
   }
 
+  bool get _covered => _controller.selected != null || _controller.openFaction != null || _controller.openWar != null;
+
+  // Same button closes its own list
+  void _toggleList(_MapList list) => _showList(_list == list && !_covered ? null : list);
+
   void _onMapPick() {
-    if (_controller.selected != null || _controller.openFaction != null || _controller.openWar != null) {
-      _closeSquawkSheets();
-    }
+    if (_covered) _closeSquawkSheets();
   }
 
   void _closeSquawkSheets() {
@@ -634,19 +637,19 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.layers_outlined),
             tooltip: 'Map options',
-            onPressed: () => _showList(_MapList.layers),
+            onPressed: () => _toggleList(_MapList.layers),
           ),
           IconButton(
             visualDensity: VisualDensity.compact,
             icon: const Icon(MdiIcons.swordCross),
             tooltip: 'Assaults',
-            onPressed: () => _showList(_MapList.wars),
+            onPressed: () => _toggleList(_MapList.wars),
           ),
           IconButton(
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.history),
             tooltip: 'History',
-            onPressed: () => _showList(_MapList.diary),
+            onPressed: () => _toggleList(_MapList.diary),
           ),
           ListenableBuilder(
             listenable: pdaChat().controller,
