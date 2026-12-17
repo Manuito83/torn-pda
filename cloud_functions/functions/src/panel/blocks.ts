@@ -1,12 +1,13 @@
 import { inTime } from "../shared/helpers";
 import { Analytics, analyticsClient, propertyDay, zoneName } from "./analytics";
 import { crashes } from "./crashes";
+import { alertDelivery } from "./delivery";
 import { adoption, errors, explore, profile } from "./features";
 import { firestore, Store } from "./firestore";
 import { Api } from "./google";
-import { closures, destinations, estimate, feedback, pilots, travel } from "./players";
+import { closures, destinations, estimate, pilots, travel } from "./players";
 import { liveReleases, releaseStarts } from "./releases";
-import { serverLoad } from "./server";
+import { CAUSE_CHARS, serverLoad } from "./server";
 import { stockFlags } from "./stock";
 import { appStore } from "./stores";
 import { countries, devices, events, flight, heat, retention, users, versions } from "./usage";
@@ -46,12 +47,14 @@ export interface Block {
   updated: string;
   data: Record<string, unknown>;
   errors: string[];
+  // Why each of those failed
+  causes: Record<string, string>;
 }
 
 // A bad source spares the rest
 export async function collect(block: Block["block"], now: number, sections: Sections,
   failed: (name: string, error: unknown) => void, budgetMs = Infinity): Promise<Block> {
-  const result: Block = { block, updated: new Date(now).toISOString(), data: {}, errors: [] };
+  const result: Block = { block, updated: new Date(now).toISOString(), data: {}, errors: [], causes: {} };
   const end = Date.now() + budgetMs;
   // In turn, Analytics limits parallel requests
   for (const [name, section] of Object.entries(sections)) {
@@ -62,6 +65,7 @@ export async function collect(block: Block["block"], now: number, sections: Sect
       failed(name, error);
       result.data[name] = null;
       result.errors.push(name);
+      result.causes[name] = String(error).slice(0, CAUSE_CHARS);
     }
   }
   return result;
@@ -86,7 +90,6 @@ export function dailySections({ now, project, api, ga, pda, lite }: Sources): Se
     store: () => appStore(ga),
     closures: async () => ({ pda: await closures(pda), lite: await closures(lite) }),
     destinations: () => destinations(pda, now),
-    feedback: () => feedback(pda, now),
     pilots: () => pilots(pda),
   };
 }
@@ -98,6 +101,7 @@ export function hourlySections({ now, project, api, ga, pda, lite }: Sources): S
     travel: () => travel(pda, now),
     stockFlags: () => stockFlags(api, project),
     server: () => serverLoad(api, project, now),
+    delivery: () => alertDelivery(api, project, pda, now),
     releases: () => liveReleases(ga, now),
   };
 }

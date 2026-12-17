@@ -50,28 +50,6 @@ export async function destinations(store: Store, now: number) {
   };
 }
 
-export async function feedback(store: Store, now: number) {
-  const docs = await store.find("feedback", {
-    select: ["title", "status", "votesCount", "visibility", "createdAt"],
-  });
-  const count = (status: string) => docs.filter((doc) => doc.data.status === status).length;
-  const top = docs.filter((doc) => doc.data.status === "open" && doc.data.visibility === "public")
-    .sort((a, b) => (b.data.votesCount ?? 0) - (a.data.votesCount ?? 0)).slice(0, 8);
-  const month = (ms: number) => new Date(ms).toISOString().slice(0, 7);
-  const date = new Date(now);
-  // Twelve full months
-  const months = Array.from({ length: 12 }, (_, index) =>
-    month(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 12 + index, 1)));
-  return {
-    open: count("open"),
-    completed: count("completed"),
-    declined: count("declined"),
-    top: top.map((doc) => [doc.data.title, doc.data.votesCount ?? 0]),
-    perMonth: months.map((key) =>
-      [key, docs.filter((doc) => doc.data.createdAt && month(doc.data.createdAt) === key).length]),
-  };
-}
-
 export async function pilots(store: Store) {
   const docs = await store.find("badges", { where: [["basic.at", "GREATER_THAN", 0]], limit: 50 });
   return docs.map(({ data }) => ({

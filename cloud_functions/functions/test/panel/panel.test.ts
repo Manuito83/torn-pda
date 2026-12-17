@@ -3,6 +3,8 @@ import * as assert from "node:assert/strict";
 import { Analytics, Row } from "../../src/panel/analytics";
 import { collect } from "../../src/panel/blocks";
 import { accumulate } from "../../src/panel/crashes";
+import { alertDelivery } from "../../src/panel/delivery";
+import { Store } from "../../src/panel/firestore";
 import { firstHour, hourKeys, hourStart, pickReleases } from "../../src/panel/releases";
 import { appStore } from "../../src/panel/stores";
 import { cohortWeeks, versions } from "../../src/panel/usage";
@@ -62,7 +64,30 @@ test("a failing or hanging source leaves the rest of the block", async () => {
   }, (name) => failed.push(name), 20);
   assert.deepEqual(block.data, { travel: null, server: null, day: "20261217" });
   assert.deepEqual(block.errors, ["travel", "server"]);
+  assert.equal(block.causes.travel, "Error: no permission");
+  assert.match(block.causes.server, /^Error: No answer in \d+ ms$/);
   assert.deepEqual(failed, ["travel", "server"]);
+});
+
+test("sweeper passes that did not run count as failed", async () => {
+  const now = Date.UTC(2026, 11, 18, 12);
+  const api = async (url: string) => url.includes("logging.googleapis.com")
+    ? { entries: new Array(12).fill({}) }
+    : { timeSeries: [{
+      resource: { labels: { function_name: "travel-sendTravelNotifications" } },
+      metric: { labels: { status: "timeout" } },
+      points: [{ interval: { endTime: new Date(now).toISOString() }, value: { int64Value: "3" } }],
+    }] };
+  const store = (expires: number) => ({
+    find: async () => [
+      { id: "control", data: { owner: "sweeper", interval_s: 120 } },
+      { id: "lease", data: { holder: "vm", expires_at: expires } },
+    ],
+  }) as unknown as Store;
+  const delivery = await alertDelivery(api, "p", store(now + 60000), now);
+  assert.deepEqual(delivery.slice(0, 2), [["status", 30, 18], ["travel", 3, 3]]);
+  const takenOver = await alertDelivery(api, "p", store(now - 60000), now);
+  assert.deepEqual(takenOver[0], ["status", 0, 0]);
 });
 
 test("a day Analytics has not processed is not zero", async () => {
