@@ -149,7 +149,7 @@ List<_MVersion> _modernChangelog() => [
             color: Color(0xFF2E7D32),
             items: [
               _MItem('Browser: fixed automatic login failing', androidOnly: true),
-              _MItem('Map: fixed panels that were hard to close'),
+              _MItem('Map and foreign stocks: fixed panels that were hard to close'),
             ],
           ),
         ],
