@@ -6,22 +6,22 @@ import 'dart:io';
 // Flutter imports:
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:bot_toast/bot_toast.dart';
-import 'package:dart_ping/dart_ping.dart';
 // Package imports:
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:expandable/expandable.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
-import 'package:home_widget/home_widget.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:flutter_material_design_icons/flutter_material_design_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_pda/drawer.dart';
 // Project imports:
 import 'package:torn_pda/main.dart';
+import 'package:torn_pda/models/api_ping_summary.dart';
 import 'package:torn_pda/models/oc/ts_members_model.dart';
 import 'package:torn_pda/models/profile/own_profile_basic.dart';
 import 'package:torn_pda/pages/profile/shortcuts_page.dart';
@@ -43,6 +43,7 @@ import 'package:torn_pda/providers/pip_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/shortcuts_provider.dart';
 import 'package:torn_pda/providers/spies_controller.dart';
+import 'package:torn_pda/providers/territory_alerts_controller.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/providers/user_controller.dart';
 import 'package:torn_pda/models/discreet_schedule.dart';
@@ -50,6 +51,7 @@ import 'package:torn_pda/utils/user_helper.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
 import 'package:torn_pda/torn-pda-native/auth/native_login_widget.dart';
 import 'package:torn_pda/torn-pda-native/stats/stats_controller.dart';
+import 'package:torn_pda/utils/appwidget/installed_widgets_info.dart';
 import 'package:torn_pda/utils/appwidget/pda_widget.dart';
 import 'package:torn_pda/utils/firebase_auth.dart';
 import 'package:torn_pda/utils/firebase_firestore.dart';
@@ -58,6 +60,8 @@ import 'package:torn_pda/utils/alarm_kit_service_ios.dart';
 import 'package:torn_pda/utils/time_formatter.dart';
 import 'package:torn_pda/models/chaining/war_settings.dart';
 import 'package:torn_pda/models/drawer_section.dart';
+import 'package:torn_pda/models/menu_header/celebrations.dart';
+import 'package:torn_pda/widgets/menu_header/sky.dart';
 import 'package:torn_pda/providers/war_controller.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/widgets/alerts/discreet_info.dart';
@@ -451,7 +455,7 @@ class SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _chatSection() {
-    if (!NativeChat.compiled) return const SizedBox.shrink();
+    if (!pdaChat().session.compiled) return const SizedBox.shrink();
     List<SearchableRow> rows = [
       SearchableRow(
         label: "Chat settings",
@@ -1175,8 +1179,37 @@ class SettingsPageState extends State<SettingsPage> {
       searchText: _searchText,
       child: _appWidgetCooldownTapDestinationSelector(),
     );
+    final cooldownModeRow = SearchableRow(
+      label: "Cooldowns show",
+      searchText: _searchText,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 20, right: 20),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Flexible(child: Text("Cooldowns show")),
+            DropdownButton<String>(
+              value: _settingsProvider.appwidgetCooldownMode,
+              items: const [
+                DropdownMenuItem(value: "remaining", child: Text("Time left", style: TextStyle(fontSize: 14))),
+                DropdownMenuItem(value: "endTime", child: Text("End time", style: TextStyle(fontSize: 14))),
+              ],
+              onChanged: (value) {
+                setState(() {
+                  _settingsProvider.appwidgetCooldownMode = value!;
+                });
+              },
+            ),
+          ],
+        ),
+      ),
+    );
     if (Platform.isIOS) {
-      return buildSectionWithRows(title: "HOME SCREEN WIDGET", rows: [destinationRow], searchText: _searchText);
+      return buildSectionWithRows(
+        title: "HOME SCREEN WIDGET",
+        rows: [cooldownModeRow, destinationRow],
+        searchText: _searchText,
+      );
     }
 
     List<SearchableRow> rows = [
@@ -1194,7 +1227,6 @@ class SettingsPageState extends State<SettingsPage> {
                 onChanged: (value) {
                   setState(() {
                     _settingsProvider.appwidgetDarkMode = value;
-                    HomeWidget.saveWidgetData<bool>('darkMode', value);
                   });
                 },
                 activeTrackColor: Colors.lightGreenAccent,
@@ -1220,7 +1252,6 @@ class SettingsPageState extends State<SettingsPage> {
                     onChanged: (value) {
                       setState(() {
                         _settingsProvider.appwidgetRemoveShortcutsOneRowLayout = value;
-                        HomeWidget.saveWidgetData<bool>('removeShortcutsOneRowLayout', value);
                       });
                     },
                     activeTrackColor: Colors.lightGreenAccent,
@@ -1253,7 +1284,6 @@ class SettingsPageState extends State<SettingsPage> {
                     onChanged: (value) {
                       setState(() {
                         _settingsProvider.appwidgetMoneyEnabled = value;
-                        HomeWidget.saveWidgetData<bool>('money_enabled', value);
                       });
                     },
                     activeTrackColor: Colors.lightGreenAccent,
@@ -1269,6 +1299,7 @@ class SettingsPageState extends State<SettingsPage> {
           ),
         ),
       ),
+      cooldownModeRow,
       SearchableRow(
         label: "Cooldown tap launches browser",
         searchText: _searchText,
@@ -1285,7 +1316,6 @@ class SettingsPageState extends State<SettingsPage> {
                     onChanged: (value) {
                       setState(() {
                         _settingsProvider.appwidgetCooldownTapOpenBrowser = value;
-                        HomeWidget.saveWidgetData<bool>('cooldown_tap_opens_browser', value);
                       });
                     },
                     activeTrackColor: Colors.lightGreenAccent,
@@ -1318,7 +1348,6 @@ class SettingsPageState extends State<SettingsPage> {
                     onChanged: (value) {
                       setState(() {
                         _settingsProvider.appwidgetRacingTapOpenBrowser = value;
-                        HomeWidget.saveWidgetData<bool>('racing_tap_opens_browser', value);
                       });
                     },
                     activeTrackColor: Colors.lightGreenAccent,
@@ -2718,6 +2747,72 @@ class SettingsPageState extends State<SettingsPage> {
           ),
         ),
       ),
+      if (_settingsProvider.menuHeaderAnimationRemoteConfig) ...[
+        SearchableRow(
+          label: "Animated menu header",
+          searchText: _searchText,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 20, right: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Flexible(child: Text("Animated menu header")),
+                    Switch(
+                      value: _settingsProvider.animatedMenuHeader,
+                      onChanged: (enabled) {
+                        setState(() {
+                          _settingsProvider.animatedMenuHeader = enabled;
+                        });
+                      },
+                      activeTrackColor: Colors.lightGreenAccent,
+                      activeThumbColor: Colors.green,
+                    ),
+                  ],
+                ),
+                Text(
+                  "Shows a moving Torn City skyline behind the logo in the side menu. It stays still if your device "
+                  "asks for reduced motion",
+                  style: TextStyle(
+                    color: Colors.grey[600],
+                    fontSize: 12,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        SearchableRow(
+          label: "Header theme",
+          searchText: _searchText,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 30, right: 20, top: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text("Header theme"),
+                _menuHeaderThemeDropdown(),
+                Text(
+                  switch (_menuHeaderTheme) {
+                    menuHeaderAuto =>
+                      "Shows the event of the day following Torn's calendar, or the city when there is none",
+                    menuHeaderCity => "Always shows the city as usual, with no event decorations",
+                    final fixed => "Always shows ${TornCelebration.values.byName(fixed).title}, whatever the date",
+                  },
+                  style: TextStyle(
+                    color: Colors.grey[600],
+                    fontSize: 12,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     ];
 
     return buildSectionWithRows(
@@ -2922,6 +3017,35 @@ class SettingsPageState extends State<SettingsPage> {
                   },
                   child: const Text("Configure"),
                 ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      SearchableRow(
+        label: "Disable territory map",
+        searchText: _searchText,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 20, top: 10, right: 20, bottom: 5),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Flexible(child: Text("Disable territory map")),
+                  Switch(
+                    value: _settingsProvider.disableTerritoryMap,
+                    onChanged: (disable) {
+                      setState(() => setTerritoryMapDisabled(context, disable));
+                    },
+                    activeTrackColor: Colors.lightGreenAccent,
+                    activeThumbColor: Colors.green,
+                  ),
+                ],
+              ),
+              Text(
+                "Hides the map from the menu, the city and the wars page. Also turns off its alerts and flight sharing",
+                style: TextStyle(color: Colors.grey[600], fontSize: 12, fontStyle: FontStyle.italic),
               ),
             ],
           ),
@@ -3534,29 +3658,34 @@ class SettingsPageState extends State<SettingsPage> {
                         duration: const Duration(seconds: 1),
                         contentPadding: const EdgeInsets.all(10),
                       );
-                      final ping = Ping('api.torn.com', count: 4);
-                      ping.stream.listen((event) {
-                        if (event.summary != null || event.error != null) {
-                          String message = "";
-                          if (event.error != null) {
-                            message = "CONNECTION PROBLEM\n\n${event.error}";
-                          } else {
-                            if (event.summary!.transmitted == event.summary!.received) {
-                              message = "SUCCESS\n\n${event.summary}";
-                            } else {
-                              message = "CONNECTION PROBLEM\n\n${event.summary}";
-                            }
-                          }
-                          BotToast.showText(
-                            clickClose: true,
-                            text: message,
-                            textStyle: const TextStyle(fontSize: 14, color: Colors.white),
-                            contentColor: Colors.blue,
-                            duration: const Duration(seconds: 10),
-                            contentPadding: const EdgeInsets.all(10),
-                          );
+                      final client = http.Client();
+                      final times = <int>[];
+                      Object? lastError;
+                      for (int i = 0; i < 4; i++) {
+                        final stopwatch = Stopwatch()..start();
+                        try {
+                          // A redirect means the API answered
+                          final request = http.Request("GET", Uri.parse("https://api.torn.com/"))
+                            ..followRedirects = false;
+                          await client
+                              .send(request)
+                              .then((response) => response.stream.drain())
+                              .timeout(const Duration(seconds: 15));
+                          times.add(stopwatch.elapsedMilliseconds);
+                        } catch (e) {
+                          lastError = e;
                         }
-                      });
+                      }
+                      client.close();
+
+                      BotToast.showText(
+                        clickClose: true,
+                        text: apiPingMessage(times, 4, lastError),
+                        textStyle: const TextStyle(fontSize: 14, color: Colors.white),
+                        contentColor: Colors.blue,
+                        duration: const Duration(seconds: 10),
+                        contentPadding: const EdgeInsets.all(10),
+                      );
                     },
                   ),
                 ],
@@ -3982,7 +4111,7 @@ class SettingsPageState extends State<SettingsPage> {
             ),
           ),
         ),
-        ...DrawerSection.values.map((section) {
+        ...DrawerSection.values.where((section) => !section.hiddenHere).map((section) {
           return DropdownMenuItem(
             value: section.name,
             child: SizedBox(
@@ -4510,6 +4639,38 @@ class SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  // A saved theme without a sky counts as city
+  String get _menuHeaderTheme {
+    final saved = _settingsProvider.menuHeaderTheme;
+    final drawn = skyThemes.keys.any((celebration) => celebration.name == saved);
+    return saved == menuHeaderAuto || drawn ? saved : menuHeaderCity;
+  }
+
+  DropdownButton _menuHeaderThemeDropdown() {
+    const style = TextStyle(fontSize: 14);
+    return DropdownButton<String>(
+      isExpanded: true,
+      value: _menuHeaderTheme,
+      items: [
+        const DropdownMenuItem(value: menuHeaderAuto, child: Text("Automatic (Torn's calendar)", style: style)),
+        const DropdownMenuItem(value: menuHeaderCity, child: Text("City only", style: style)),
+        for (final celebration in skyThemes.keys)
+          DropdownMenuItem(
+            value: celebration.name,
+            child: Text("Always: ${celebration.title}", style: style),
+          ),
+      ],
+      onChanged: !_settingsProvider.animatedMenuHeader
+          ? null
+          : (value) {
+              if (value == null) return;
+              setState(() {
+                _settingsProvider.menuHeaderTheme = value;
+              });
+            },
+    );
+  }
+
   DropdownButton _appBarPositionDropdown() {
     return DropdownButton<String>(
       value: _appBarPosition,
@@ -4559,6 +4720,7 @@ class SettingsPageState extends State<SettingsPage> {
 
   Future<void> _getApiDetails({required bool userTriggered, required String currentKey}) async {
     final InventoryProvider inventoryProvider = context.read<InventoryProvider>();
+    final territoryAlerts = context.read<TerritoryAlertsController>();
     int errorPlayerId = 0;
     dynamic firebaseErrorUser;
 
@@ -4589,6 +4751,7 @@ class SettingsPageState extends State<SettingsPage> {
           uc.factionId = myProfile.faction?.factionId ?? 0;
           uc.companyId = myProfile.job?.companyId ?? 0;
         }
+        if (userTriggered) territoryAlerts.resubscribe();
 
         errorPlayerId = uc.playerId;
 
@@ -4652,7 +4815,7 @@ class SettingsPageState extends State<SettingsPage> {
 
           // Update the home widget if it's installed
           if (Platform.isAndroid) {
-            if ((await pdaWidget_numberInstalled()).isNotEmpty) {
+            if ((await getInstalledWidgetsInfo()).anyWidgetInstalled) {
               fetchAndPersistWidgetData();
             }
           } else if (Platform.isIOS) {

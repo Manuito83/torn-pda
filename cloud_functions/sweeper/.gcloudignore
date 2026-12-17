@@ -1,0 +1,9 @@
+# Allowlist, never key/
+/*
+!/sweeper/
+!/functions/
+/functions/*
+!/functions/src/
+!/functions/package.json
+!/functions/package-lock.json
+!/functions/tsconfig.json

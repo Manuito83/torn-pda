@@ -124,7 +124,9 @@ struct RankedWarWidgetEntryView: View {
     let darkMode = entry.darkMode || colorScheme == .dark
     let primaryTextColor = darkMode ? Color.white : Color.black
 
-    if !entry.widgetVisible {
+    if PdaWidgetStore.isPaused(at: entry.date) {
+      PdaPausedView()
+    } else if !entry.widgetVisible {
       NoWarView(
         message: "No ranked war data", lastUpdated: entry.lastUpdated, reloading: entry.reloading,
         darkMode: darkMode,
@@ -209,7 +211,7 @@ struct HeaderView: View {
       Spacer()
 
       Button(intent: ReloadWidgetActionIntent()) {
-        SpinningReloadIcon(trigger: reloading, darkMode: darkMode)
+        SpinningReloadIcon(trigger: reloading, idleColor: darkMode ? Color(white: 0.6) : .gray)
           .font(.headline)
       }
       .buttonStyle(.plain)
@@ -438,46 +440,6 @@ extension View {
       return AnyView(self.modifier(_WidgetContainerBackground()))
     } else {
       return AnyView(self)
-    }
-  }
-}
-
-struct SpinningReloadIcon: View {
-  let trigger: Bool
-  let darkMode: Bool
-
-  @State private var isRotating = false
-
-  var body: some View {
-    let secondaryColor = darkMode ? Color(white: 0.6) : .gray
-
-    Image(systemName: "arrow.clockwise")
-      .rotationEffect(Angle.degrees(isRotating ? 360 : 0))
-      .foregroundColor(isRotating ? .accentColor : secondaryColor)
-      .onAppear {
-        if trigger { spinOnce() }
-      }
-      .onChange(of: trigger) { newValue in
-        if newValue {
-          spinOnce()
-        } else {
-          withAnimation(nil) {
-            isRotating = false
-          }
-        }
-      }
-  }
-
-  private func spinOnce() {
-    guard !isRotating else { return }
-
-    withAnimation(.linear(duration: 0.7)) {
-      isRotating = true
-    }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
-      withAnimation(.easeOut(duration: 0.1)) {
-        isRotating = false
-      }
     }
   }
 }

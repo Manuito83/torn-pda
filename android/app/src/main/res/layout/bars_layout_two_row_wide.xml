@@ -102,7 +102,7 @@
                         android:layout_height="wrap_content"
                         android:textSize="13sp"
                         android:layout_marginEnd="-1dp"
-                        android:textColor="#01C301"
+                        android:textColor="@color/widget_green"
                         android:textStyle="bold"
                         android:visibility="visible"
                         tools:text="0"/>
@@ -142,7 +142,7 @@
                         android:layout_height="wrap_content"
                         android:textSize="13sp"
                         android:layout_marginEnd="-1dp"
-                        android:textColor="#01C301"
+                        android:textColor="@color/widget_green"
                         android:textStyle="bold"
                         android:visibility="visible"
                         tools:text="0"/>
@@ -179,7 +179,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:textSize="12sp"
-                        android:textColor="#01C301"
+                        android:textColor="@color/widget_green"
                         android:layout_marginStart="3dp"
                         android:layout_marginTop="1dp"
                         android:textStyle="bold"

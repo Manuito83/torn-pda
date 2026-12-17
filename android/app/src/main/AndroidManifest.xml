@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     package="com.manuito.tornpda">
+    <!-- Video export is hidden below Android 8 -->
+    <uses-sdk tools:overrideLibrary="com.lucasveneno.flutter_story_encoder" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -14,7 +16,7 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <!-- For backups, see: https://github.com/juliansteenbakker/flutter_secure_storage/issues/43#issuecomment-471642126 -->
-    <application android:name="${applicationName}"
+    <application android:name=".TornPdaApplication"
         android:label="Torn PDA"
         android:icon="@mipmap/ic_launcher"
         android:networkSecurityConfig="@xml/network_security_config"
@@ -128,6 +130,117 @@
             <meta-data android:name="android.appwidget.provider"
                 android:resource="@xml/ranked_war_widget_info" />
         </receiver>
+        <receiver android:name=".HomeWidgetCooldowns"
+            android:exported="false"
+            android:label="@string/cooldowns_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/cooldowns_widget_info" />
+        </receiver>
+        <receiver android:name=".HomeWidgetCooldownSingle"
+            android:exported="false"
+            android:label="@string/cooldown_single_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/cooldown_single_widget_info" />
+        </receiver>
+        <receiver android:name=".HomeWidgetBarSingle"
+            android:exported="false"
+            android:label="@string/bar_single_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/bar_single_widget_info" />
+        </receiver>
+        <receiver android:name=".HomeWidgetTravel"
+            android:exported="false"
+            android:label="@string/travel_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/travel_widget_info" />
+        </receiver>
+        <receiver android:name=".HomeWidgetChain"
+            android:exported="false"
+            android:label="@string/chain_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/chain_widget_info" />
+        </receiver>
+        <receiver android:name=".HomeWidgetStatuses"
+            android:exported="false"
+            android:label="@string/statuses_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/statuses_widget_info" />
+        </receiver>
+        <receiver android:name=".HomeWidgetEvents"
+            android:exported="false"
+            android:label="@string/events_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/events_widget_info" />
+        </receiver>
+        <receiver android:name=".HomeWidgetMessages"
+            android:exported="false"
+            android:label="@string/messages_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/messages_widget_info" />
+        </receiver>
+        <receiver android:name=".HomeWidgetLogs"
+            android:exported="false"
+            android:label="@string/logs_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/logs_widget_info" />
+        </receiver>
+        <receiver android:name=".HomeWidgetStocks"
+            android:exported="false"
+            android:label="@string/stocks_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/stocks_widget_info" />
+        </receiver>
+        <receiver android:name=".HomeWidgetForeignRestock"
+            android:exported="false"
+            android:label="@string/restocks_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/foreign_restock_widget_info" />
+        </receiver>
+        <service android:name=".ListWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <activity android:name=".WidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.DeviceDefault.Light.Dialog.NoActionBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <receiver
             android:name=".liveupdates.LiveUpdateNotificationReceiver"
             android:exported="false" />
@@ -156,5 +269,10 @@
             android:value="false" />
         <meta-data android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Opt-in per process in HcppLaunchPolicy -->
+        <meta-data android:name="io.flutter.embedding.android.EnableHcpp"
+            android:value="false" />
+        <meta-data android:name="io.flutter.embedding.android.EnableFlutterGPU"
+            android:value="true" />
     </application>
 </manifest>

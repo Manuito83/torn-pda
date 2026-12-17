@@ -13,7 +13,7 @@ import 'package:android_intent_plus/android_intent.dart';
 // Package imports:
 import 'package:bot_toast/bot_toast.dart';
 import 'package:expandable/expandable.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_speed_dial/flutter_speed_dial.dart';
@@ -43,6 +43,7 @@ import 'package:torn_pda/models/profile/user_v2_selections/property_v2_model.dar
 import 'package:torn_pda/pages/profile/profile_options_page.dart';
 import 'package:torn_pda/pages/profile/shortcuts_page.dart';
 import 'package:torn_pda/providers/api/api_utils.dart';
+import 'package:torn_pda/providers/basket_ready_controller.dart';
 import 'package:torn_pda/providers/profile_api_calls_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/shortcuts_provider.dart';
@@ -60,6 +61,7 @@ import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/utils/time_formatter.dart';
 import 'package:torn_pda/widgets/chat/native_chat.dart';
 import 'package:torn_pda/widgets/profile/arrival_button.dart';
+import 'package:torn_pda/widgets/profile/basket_ready_icon.dart';
 import 'package:torn_pda/widgets/profile/bazaar_status.dart';
 import 'package:torn_pda/widgets/profile/disregard_crime_dialog.dart';
 import 'package:torn_pda/widgets/profile/event_icons.dart';
@@ -143,6 +145,7 @@ class ProfilePage extends StatefulWidget {
 class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   // API state in ProfileApiCallsController, exposed getters are here
   final ProfileApiCallsController _profileApi = Get.find<ProfileApiCallsController>();
+  late final BasketReadyController _basketReady;
   Future? get _apiFetched => _profileApi.apiFetched;
   bool get _apiGoodData => _profileApi.apiGoodData;
   ApiError? get _apiError => _profileApi.apiError;
@@ -339,6 +342,13 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
     _retrievePendingNotifications();
 
+    _basketReady = BasketReadyController(
+      settings: context.read<SettingsProvider>(),
+      visible: () =>
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+          (!_webViewProvider.browserShowInForeground || _webViewProvider.webViewSplitActive),
+    );
+
     _profileApi.activate(
       settingsProvider: context.read<SettingsProvider>(),
       webViewProvider: context.read<WebViewProvider>(),
@@ -385,9 +395,10 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   @override
   void dispose() {
     _profileApi.deactivate();
+    _basketReady.dispose();
     _browserHasClosedSubscription.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    NativeChat.dialOpen.value = false;
+    pdaChat().windows.dialOpen.value = false;
     super.dispose();
   }
 
@@ -1776,6 +1787,8 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                 launchBrowser: _launchBrowser,
                 updateCallback: _updateCallback,
               ),
+              if (_settingsProvider!.basketReadyIconEnabledRemoteConfig)
+                BasketReadyIcon(controller: _basketReady, profile: _user, launchBrowser: _launchBrowser),
             ],
           ),
           TravelReturnWidget(
@@ -1866,6 +1879,8 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                 launchBrowser: _launchBrowser,
                 updateCallback: _updateCallback,
               ),
+              if (_settingsProvider!.basketReadyIconEnabledRemoteConfig)
+                BasketReadyIcon(controller: _basketReady, profile: _user, launchBrowser: _launchBrowser),
             ],
           ),
           ocStatus,
@@ -1984,6 +1999,8 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                 launchBrowser: _launchBrowser,
                 updateCallback: _updateCallback,
               ),
+              if (_settingsProvider!.basketReadyIconEnabledRemoteConfig)
+                BasketReadyIcon(controller: _basketReady, profile: _user, launchBrowser: _launchBrowser),
               const SizedBox(width: 20),
               alertsButton,
             ],
@@ -5346,8 +5363,8 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
   SpeedDial buildSpeedDial() {
     return SpeedDial(
-      onOpen: () => NativeChat.dialOpen.value = true,
-      onClose: () => NativeChat.dialOpen.value = false,
+      onOpen: () => pdaChat().windows.dialOpen.value = true,
+      onClose: () => pdaChat().windows.dialOpen.value = false,
       animationDuration: const Duration(),
       direction: MediaQuery.orientationOf(context) == Orientation.portrait
           ? SpeedDialDirection.up
@@ -5766,11 +5783,11 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     }
 
     await flutterLocalNotificationsPlugin.zonedSchedule(
-      notificationId,
-      notificationTitle,
-      notificationSubtitle,
-      tz.TZDateTime.now(tz.local).add(Duration(seconds: scheduleInSeconds)),
-      platformChannelSpecifics,
+      id: notificationId,
+      title: notificationTitle,
+      body: notificationSubtitle,
+      scheduledDate: tz.TZDateTime.now(tz.local).add(Duration(seconds: scheduleInSeconds)),
+      notificationDetails: platformChannelSpecifics,
       payload: notificationPayload,
       androidScheduleMode: exactAlarmsPermissionAndroid
           ? AndroidScheduleMode
@@ -5870,31 +5887,31 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   Future<void> _cancelNotifications(ProfileNotification profileNotification) async {
     switch (profileNotification) {
       case ProfileNotification.travel:
-        await flutterLocalNotificationsPlugin.cancel(201);
+        await flutterLocalNotificationsPlugin.cancel(id: 201);
       case ProfileNotification.energy:
-        await flutterLocalNotificationsPlugin.cancel(101);
+        await flutterLocalNotificationsPlugin.cancel(id: 101);
       case ProfileNotification.nerve:
-        await flutterLocalNotificationsPlugin.cancel(102);
+        await flutterLocalNotificationsPlugin.cancel(id: 102);
       case ProfileNotification.life:
-        await flutterLocalNotificationsPlugin.cancel(103);
+        await flutterLocalNotificationsPlugin.cancel(id: 103);
       case ProfileNotification.drugs:
-        await flutterLocalNotificationsPlugin.cancel(104);
+        await flutterLocalNotificationsPlugin.cancel(id: 104);
       case ProfileNotification.medical:
-        await flutterLocalNotificationsPlugin.cancel(105);
+        await flutterLocalNotificationsPlugin.cancel(id: 105);
       case ProfileNotification.booster:
-        await flutterLocalNotificationsPlugin.cancel(106);
+        await flutterLocalNotificationsPlugin.cancel(id: 106);
       case ProfileNotification.hospital:
-        await flutterLocalNotificationsPlugin.cancel(107);
+        await flutterLocalNotificationsPlugin.cancel(id: 107);
       case ProfileNotification.jail:
-        await flutterLocalNotificationsPlugin.cancel(108);
+        await flutterLocalNotificationsPlugin.cancel(id: 108);
       case ProfileNotification.rankedWar:
-        await flutterLocalNotificationsPlugin.cancel(109);
+        await flutterLocalNotificationsPlugin.cancel(id: 109);
       case ProfileNotification.raceStart:
-        await flutterLocalNotificationsPlugin.cancel(110);
+        await flutterLocalNotificationsPlugin.cancel(id: 110);
       case ProfileNotification.education:
-        await flutterLocalNotificationsPlugin.cancel(113);
+        await flutterLocalNotificationsPlugin.cancel(id: 113);
       case ProfileNotification.virus:
-        await flutterLocalNotificationsPlugin.cancel(114);
+        await flutterLocalNotificationsPlugin.cancel(id: 114);
     }
 
     _retrievePendingNotifications();

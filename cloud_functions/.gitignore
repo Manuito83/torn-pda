@@ -12,11 +12,15 @@ firebase-debug.log*
 # Firebase config
 functions/key/serviceAccountKey.json
 
+# Checker, built locally
+functions/checker/
+
 # Key folder as a whole
 key/
 
 # Library folder (build)
 lib/
+lib-test/
 
 # Uncomment this if you'd like others to create their own Firebase project.
 # For a team working on the same Firebase project(s), it is recommended to leave
@@ -70,5 +74,6 @@ node_modules/
 
 # dotenv environment variables file
 .env
+*.local
 
 /database.rules.json

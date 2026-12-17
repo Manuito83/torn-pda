@@ -3,17 +3,18 @@ import 'dart:developer';
 
 import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_material_design_icons/flutter_material_design_icons.dart';
 
 // Package imports:
 import 'package:provider/provider.dart';
-import 'package:toggle_switch/toggle_switch.dart';
 
 // Project imports:
 import 'package:torn_pda/models/userscript_model.dart';
+import 'package:torn_pda/models/userscripts/script_source_preview.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/providers/userscripts_provider.dart';
+import 'package:torn_pda/widgets/segmented_toggle.dart';
 import 'package:torn_pda/widgets/settings/gold_storage_icon.dart';
 import 'package:torn_pda/widgets/settings/script_storage_quota_dialog.dart';
 import 'package:torn_pda/widgets/webviews/webview_simple_dialog.dart';
@@ -45,6 +46,10 @@ class UserScriptsAddDialogState extends State<UserScriptsAddDialog> with TickerP
   final _nameFormKey = GlobalKey<FormState>();
   final _sourceFormKey = GlobalKey<FormState>();
 
+  String? _fullSource;
+  String? _sourceNotice;
+  String get _mainSource => _fullSource ?? _addSourceController.text;
+
   // Custom API Key handling
   bool _mainTabFirstSavePress = true;
   bool _remoteTabFirstLoadOrSavePress = true;
@@ -59,6 +64,7 @@ class UserScriptsAddDialogState extends State<UserScriptsAddDialog> with TickerP
   final _remoteSourceFormKey = GlobalKey<FormState>();
   bool _remoteSourceFetching = false;
   final _remoteSourceController = TextEditingController();
+  String? _remoteSourceNotice;
   final _remoteNameController = TextEditingController();
   final _remoteRunTimeController = TextEditingController();
 
@@ -87,7 +93,7 @@ class UserScriptsAddDialogState extends State<UserScriptsAddDialog> with TickerP
       for (final script in _userScriptsProvider.userScriptList) {
         if (script.name == widget.scriptBeingEdited!.name) {
           _addNameController.text = script.name;
-          _addSourceController.text = script.source;
+          _setMainSource(script.source);
           _originalSource = script.source;
           _originalName = script.name;
           _originalTime = script.time;
@@ -112,10 +118,24 @@ class UserScriptsAddDialogState extends State<UserScriptsAddDialog> with TickerP
     });
   }
 
+  void _setMainSource(String source) {
+    final preview = previewScriptSource(source);
+    _fullSource = preview.notice == null ? null : source;
+    _sourceNotice = preview.notice;
+    _addSourceController.value = TextEditingValue(
+      text: preview.text,
+      selection: const TextSelection.collapsed(offset: 0),
+    );
+  }
+
   void _onMainTabSourceChanged() {
     // Only main tab
     if (_tabController.index == 0) {
-      final pdaLogicFound = _addSourceController.text.contains(apiKeyPlaceholder);
+      if (_fullSource == null && _addSourceController.text.length > scriptPreviewThreshold) {
+        _setMainSource(_addSourceController.text);
+        setState(() {});
+      }
+      final pdaLogicFound = _mainSource.contains(apiKeyPlaceholder);
 
       // Update state if the candidate status changes or needs to be corrected
       if (pdaLogicFound != _isCurrentScriptCandidateForCustomApiKey || pdaLogicFound != _showCustomApiKeyButton) {
@@ -268,56 +288,68 @@ class UserScriptsAddDialogState extends State<UserScriptsAddDialog> with TickerP
                 const Row(
                   children: [Icon(MdiIcons.lightningBoltOutline, size: 16), SizedBox(width: 4), Text("Injection time")],
                 ),
-                ToggleSwitch(
-                  minHeight: 28,
-                  customHeights: const [30, 30],
-                  borderColor: _themeProvider.currentTheme == AppTheme.light ? [Colors.blueGrey] : [Colors.grey[900]!],
-                  initialLabelIndex: _originalTime == UserScriptTime.start ? 0 : 1,
-                  activeBgColor: _themeProvider.currentTheme == AppTheme.light
-                      ? [Colors.blueGrey[400]!]
-                      : _themeProvider.currentTheme == AppTheme.dark
-                      ? [Colors.blueGrey]
-                      : [Colors.blueGrey[700]!],
-                  activeFgColor: _themeProvider.currentTheme == AppTheme.light ? Colors.black : Colors.white,
-                  inactiveBgColor: _themeProvider.currentTheme == AppTheme.light
-                      ? Colors.white
-                      : _themeProvider.currentTheme == AppTheme.dark
-                      ? Colors.grey[800]
-                      : Colors.black,
-                  inactiveFgColor: _themeProvider.currentTheme == AppTheme.light ? Colors.black : Colors.white,
-                  borderWidth: 1,
-                  cornerRadius: 5,
-                  totalSwitches: 2,
-                  animate: true,
-                  animationDuration: 500,
-                  labels: const ["START", "END"],
-                  onToggle: (index) {
-                    index == 0 ? _originalTime = UserScriptTime.start : _originalTime = UserScriptTime.end;
-                  },
+                SizedBox(
+                  height: 31,
+                  child: SegmentedToggle(
+                    selectedIndex: _originalTime == UserScriptTime.start ? 0 : 1,
+                    activeColor: _themeProvider.currentTheme == AppTheme.light
+                        ? Colors.blueGrey[400]!
+                        : _themeProvider.currentTheme == AppTheme.dark
+                        ? Colors.blueGrey
+                        : Colors.blueGrey[700]!,
+                    labels: const ["START", "END"],
+                    onToggle: (index) {
+                      index == 0 ? _originalTime = UserScriptTime.start : _originalTime = UserScriptTime.end;
+                    },
+                  ),
                 ),
               ],
             ),
           ),
+          if (_fullSource != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 28),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  child: const Text("Clear"),
+                  onPressed: () {
+                    _fullSource = null;
+                    _sourceNotice = null;
+                    _addSourceController.clear();
+                    setState(() {});
+                  },
+                ),
+              ),
+            ),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
               child: Form(
                 key: _sourceFormKey,
                 child: TextFormField(
+                  readOnly: _fullSource != null,
                   maxLines: null,
                   expands: true,
                   autocorrect: false,
+                  smartQuotesType: SmartQuotesType.disabled,
+                  smartDashesType: SmartDashesType.disabled,
                   style: const TextStyle(fontSize: 12),
                   controller: _addSourceController,
                   keyboardType: TextInputType.multiline,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     isDense: true,
                     counterText: "",
-                    border: OutlineInputBorder(),
-                    labelText: 'Paste source code',
+                    border: const OutlineInputBorder(),
+                    labelText: _sourceNotice ?? 'Paste source code',
                   ),
-                  validator: (value) {
-                    if (value!.isEmpty) {
+                  validator: (_) {
+                    final value = _mainSource;
+                    if (value.isEmpty) {
                       return "Cannot be empty!";
                     }
                     try {
@@ -559,7 +591,9 @@ class UserScriptsAddDialogState extends State<UserScriptsAddDialog> with TickerP
 
                       if (fetchWasSuccessful) {
                         _fetchedRemoteModel = resultModel;
-                        _remoteSourceController.text = resultModel.source;
+                        final preview = previewScriptSource(resultModel.source);
+                        _remoteSourceController.text = preview.text;
+                        _remoteSourceNotice = preview.notice;
                         _remoteNameController.text = resultModel.name;
                         _remoteRunTimeController.text = resultModel.time.name;
                         newRemoteSourceIsCandidate = resultModel.source.contains(apiKeyPlaceholder);
@@ -653,6 +687,7 @@ class UserScriptsAddDialogState extends State<UserScriptsAddDialog> with TickerP
                           setState(() {
                             _remoteUrlController.clear();
                             _remoteSourceController.clear();
+                            _remoteSourceNotice = null;
                             _remoteNameController.clear();
                             _remoteRunTimeController.clear();
                             _fetchedRemoteModel = null;
@@ -660,13 +695,13 @@ class UserScriptsAddDialogState extends State<UserScriptsAddDialog> with TickerP
 
                             if (widget.editingExistingScript && widget.scriptBeingEdited != null) {
                               // If editing, candidate status based on the source currently in the main tab editor
-                              _isCurrentScriptCandidateForCustomApiKey = _addSourceController.text.contains(apiKeyPlaceholder);
+                              _isCurrentScriptCandidateForCustomApiKey = _mainSource.contains(apiKeyPlaceholder);
                               _showCustomApiKeyButton = _isCurrentScriptCandidateForCustomApiKey;
                               // Allow main tab to prompt again if needed by resetting its first save press flag
                               _mainTabFirstSavePress = true;
                             } else {
                               // If we were adding a new script, the main tab's source determines candidate status
-                              _isCurrentScriptCandidateForCustomApiKey = _addSourceController.text.contains(apiKeyPlaceholder);
+                              _isCurrentScriptCandidateForCustomApiKey = _mainSource.contains(apiKeyPlaceholder);
                               _showCustomApiKeyButton = _isCurrentScriptCandidateForCustomApiKey;
                             }
                           });
@@ -702,6 +737,8 @@ class UserScriptsAddDialogState extends State<UserScriptsAddDialog> with TickerP
                           border: const OutlineInputBorder(),
                           label: _remoteSourceController.text.isEmpty
                               ? const Center(child: Text("Remote source"))
+                              : _remoteSourceNotice != null
+                              ? Text(_remoteSourceNotice!)
                               : null,
                         ),
                         validator: (value) {
@@ -810,7 +847,7 @@ class UserScriptsAddDialogState extends State<UserScriptsAddDialog> with TickerP
     if (_nameFormKey.currentState!.validate() && _sourceFormKey.currentState!.validate()) {
       final inputName = _addNameController.text;
       final inputTime = _originalTime;
-      final inputSource = _addSourceController.text;
+      final inputSource = _mainSource;
       Map<String, dynamic>? metaMap;
 
       try {

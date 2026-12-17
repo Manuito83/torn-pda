@@ -1,11 +1,13 @@
 import 'dart:io';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:expandable/expandable.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_pda/models/profile/own_profile_basic.dart';
 import 'package:torn_pda/providers/inventory_provider.dart';
+import 'package:torn_pda/providers/restock_widget_topics_controller.dart';
+import 'package:torn_pda/providers/territory_alerts_controller.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
 import 'package:torn_pda/utils/user_helper.dart';
@@ -172,6 +174,8 @@ class _ApiKeySectionWidgetState extends State<ApiKeySectionWidget> {
                                     widget.apiKeyInputController.clear();
                                     UserHelper.removeUser();
                                     context.read<InventoryProvider>().clear();
+                                    context.read<TerritoryAlertsController>().forget();
+                                    context.read<RestockWidgetTopicsController>().reconcile();
                                     setState(() => _removingUser = !Platform.isWindows);
                                     widget.setStateOnParent();
                                     widget.changeUserProfile(null);

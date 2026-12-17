@@ -292,6 +292,7 @@ class ProfileApiCallsController extends GetxController {
           bars_model.Travel chainTravelModel = bars_model.Travel()
             ..departed = apiResponse.travel!.departed
             ..destination = apiResponse.travel!.destination
+            ..method = apiResponse.travel!.method
             ..timeLeft = apiResponse.travel!.timeLeft
             ..timestamp = apiResponse.travel!.timestamp;
 

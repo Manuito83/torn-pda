@@ -21,9 +21,11 @@ object LiveUpdatePlugin {
         val eligibilityEvaluator = LiveUpdateEligibilityEvaluator(appContext, capabilityStore)
         val travelManager = createManager(appContext, LiveUpdateActivityType.TRAVEL, eligibilityEvaluator)
         val racingManager = createManager(appContext, LiveUpdateActivityType.RACING, eligibilityEvaluator)
+        val scriptManager = createManager(appContext, LiveUpdateActivityType.SCRIPT, eligibilityEvaluator)
         val bridge = LiveUpdateChannelBridge(
             travelManager = travelManager,
             racingManager = racingManager,
+            scriptManager = scriptManager,
             eventEmitter = MethodChannelEventEmitter(channel),
             context = appContext,
         )
@@ -55,6 +57,7 @@ object LiveUpdatePlugin {
             when (activityType) {
                 LiveUpdateActivityType.TRAVEL -> AndroidTravelLiveUpdateAdapter(context, tapIntentFactory)
                 LiveUpdateActivityType.RACING -> AndroidRacingLiveUpdateAdapter(context, tapIntentFactory)
+                LiveUpdateActivityType.SCRIPT -> AndroidScriptLiveUpdateAdapter(context, tapIntentFactory)
             }
         } else {
             NoOpLiveUpdateAdapter()

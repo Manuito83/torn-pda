@@ -5,6 +5,7 @@
 import 'dart:convert';
 
 import 'package:torn_pda/models/profile/own_profile_model.dart';
+import 'package:torn_pda/models/stockmarket/stockmarket_user_model.dart' show StockMarketUserModel;
 
 AppWidgetApiModel appWidgetApiModelFromJson(String str) => AppWidgetApiModel.fromJson(json.decode(str));
 
@@ -54,6 +55,7 @@ class AppWidgetApiModel {
     this.messages,
     this.travel,
     this.cityBank,
+    this.stocks,
   });
 
   String? rank;
@@ -98,6 +100,7 @@ class AppWidgetApiModel {
   dynamic events;
   Travel? travel;
   CityBank? cityBank;
+  StockMarketUserModel? stocks;
 
   factory AppWidgetApiModel.fromJson(Map<String, dynamic> json) => AppWidgetApiModel(
         rank: json["rank"],
@@ -149,6 +152,7 @@ class AppWidgetApiModel {
         messages: json["messages"],
         travel: Travel.fromJson(json["travel"]),
         cityBank: CityBank.fromJson(json["city_bank"]),
+        stocks: json["stocks"] == null ? null : StockMarketUserModel.fromJson(json),
       );
 
   Map<String, dynamic> toJson() => {

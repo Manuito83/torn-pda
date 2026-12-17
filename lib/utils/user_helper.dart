@@ -33,7 +33,7 @@ class UserHelper {
   // User management methods
   static void removeUser() {
     _uc.removeUser();
-    NativeChat.forgetAccount();
+    pdaChat().session.forgetAccount();
     if (Platform.isIOS) forgetIosWidgetAccount();
   }
   static void setUserDetails({required OwnProfileBasic userDetails}) => _uc.setUserDetails(userDetails: userDetails);

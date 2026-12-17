@@ -4,6 +4,14 @@
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:html/parser.dart';
 
+Future<String> currentWebViewPackage() async {
+  try {
+    final pkg = await InAppWebViewController.getCurrentWebViewPackage();
+    if (pkg != null) return "${pkg.packageName} ${pkg.versionName}";
+  } catch (_) {}
+  return "unknown";
+}
+
 class WebViewUtils {
   /// Checks for a specific element by [selector] in the HTML from [webViewController]
   /// It will attempt to find the element(s) up to [maxSeconds] total, checking every [intervalSeconds]

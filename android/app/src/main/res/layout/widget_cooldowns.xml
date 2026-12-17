@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background_dark"
+    android:padding="4dp">
+
+    <LinearLayout
+        android:id="@+id/widget_content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/cooldown_drug_box"
+            style="@style/WidgetCooldownBox">
+
+            <ImageView
+                android:id="@+id/cooldown_drug_icon"
+                style="@style/WidgetCooldownIcon"
+                android:src="@drawable/drug1" />
+
+            <LinearLayout style="@style/WidgetCooldownLine">
+
+                <ImageView
+                    android:id="@+id/cooldown_drug_mode"
+                    style="@style/WidgetCooldownMode"
+                    android:visibility="gone" />
+
+                <Chronometer
+                    android:id="@+id/cooldown_drug_timer"
+                    style="@style/WidgetCooldownTimer"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/cooldown_drug_text"
+                    style="@style/WidgetCooldownText" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <FrameLayout style="@style/WidgetCooldownDivider" />
+
+        <LinearLayout
+            android:id="@+id/cooldown_medical_box"
+            style="@style/WidgetCooldownBox">
+
+            <ImageView
+                android:id="@+id/cooldown_medical_icon"
+                style="@style/WidgetCooldownIcon"
+                android:src="@drawable/medical1" />
+
+            <LinearLayout style="@style/WidgetCooldownLine">
+
+                <ImageView
+                    android:id="@+id/cooldown_medical_mode"
+                    style="@style/WidgetCooldownMode"
+                    android:visibility="gone" />
+
+                <Chronometer
+                    android:id="@+id/cooldown_medical_timer"
+                    style="@style/WidgetCooldownTimer"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/cooldown_medical_text"
+                    style="@style/WidgetCooldownText" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <FrameLayout style="@style/WidgetCooldownDivider" />
+
+        <LinearLayout
+            android:id="@+id/cooldown_booster_box"
+            style="@style/WidgetCooldownBox">
+
+            <ImageView
+                android:id="@+id/cooldown_booster_icon"
+                style="@style/WidgetCooldownIcon"
+                android:src="@drawable/booster1" />
+
+            <LinearLayout style="@style/WidgetCooldownLine">
+
+                <ImageView
+                    android:id="@+id/cooldown_booster_mode"
+                    style="@style/WidgetCooldownMode"
+                    android:visibility="gone" />
+
+                <Chronometer
+                    android:id="@+id/cooldown_booster_timer"
+                    style="@style/WidgetCooldownTimer"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/cooldown_booster_text"
+                    style="@style/WidgetCooldownText" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_open_app"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:text="Open Torn PDA"
+        android:textColor="#FFFFFF"
+        android:textSize="11sp"
+        android:visibility="gone" />
+</FrameLayout>

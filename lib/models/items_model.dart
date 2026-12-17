@@ -183,18 +183,21 @@ class Coverage {
   double? headCoverage;
   double? throatCoverage;
 
+  // Torn sometimes sends numeric text
+  static double _toDouble(dynamic value) => value is num ? value.toDouble() : double.tryParse('$value') ?? 0;
+
   factory Coverage.fromJson(Map<String, dynamic> json) => Coverage(
-        fullBodyCoverage: json["Full Body Coverage"] == null ? 0 : json["Full Body Coverage"].toDouble(),
-        heartCoverage: json["Heart Coverage"] == null ? 0 : json["Heart Coverage"].toDouble(),
-        stomachCoverage: json["Stomach Coverage"] == null ? 0 : json["Stomach Coverage"].toDouble(),
-        chestCoverage: json["Chest Coverage"] == null ? 0 : json["Chest Coverage"].toDouble(),
-        armCoverage: json["Arm Coverage"] == null ? 0 : json["Arm Coverage"].toDouble(),
-        legCoverage: json["Leg Coverage"] == null ? 0 : json["Leg Coverage"].toDouble(),
-        groinCoverage: json["Groin Coverage"] == null ? 0 : json["Groin Coverage"].toDouble(),
-        handCoverage: json["Hand Coverage"] == null ? 0 : json["Hand Coverage"].toDouble(),
-        footCoverage: json["Foot Coverage"] == null ? 0 : json["Foot Coverage"].toDouble(),
-        headCoverage: json["Head Coverage"] == null ? 0 : json["Head Coverage"].toDouble(),
-        throatCoverage: json["Throat Coverage"] == null ? 0 : json["Throat Coverage"].toDouble(),
+        fullBodyCoverage: _toDouble(json["Full Body Coverage"]),
+        heartCoverage: _toDouble(json["Heart Coverage"]),
+        stomachCoverage: _toDouble(json["Stomach Coverage"]),
+        chestCoverage: _toDouble(json["Chest Coverage"]),
+        armCoverage: _toDouble(json["Arm Coverage"]),
+        legCoverage: _toDouble(json["Leg Coverage"]),
+        groinCoverage: _toDouble(json["Groin Coverage"]),
+        handCoverage: _toDouble(json["Hand Coverage"]),
+        footCoverage: _toDouble(json["Foot Coverage"]),
+        headCoverage: _toDouble(json["Head Coverage"]),
+        throatCoverage: _toDouble(json["Throat Coverage"]),
       );
 
   Map<String, dynamic> toJson() => {

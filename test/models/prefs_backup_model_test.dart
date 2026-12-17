@@ -205,6 +205,16 @@ void main() {
       expect(scriptsUsingApiKey(prefs, onlyActive: true), ['War only']);
     });
 
+    test('old chat keys are left out, other keys stay', () {
+      final prefs = shareablePrefs({
+        'pda_sendbirdSessionToken': 'a',
+        'pda_sendbirdNotificationsEnabled': true,
+        'com.sendbird.chat.session_key': 'b',
+        'pda_theme': 'dark',
+      });
+      expect(prefs.keys, ['pda_theme']);
+    });
+
     test('export keeps scripts, drops keys', () {
       final script = _scriptsIn(shareablePrefs(shared)).first;
       expect(script['enabled'], isTrue);

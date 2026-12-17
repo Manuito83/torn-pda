@@ -1,5 +1,7 @@
 // Project imports:
+import 'package:torn_pda/models/travel/basket.dart';
 import 'package:torn_pda/models/userscript_model.dart';
+import 'package:torn_pda/utils/js_snippets/city_map_snippets.dart';
 import 'package:torn_pda/utils/js_snippets/js_faction_fold.dart';
 import 'package:torn_pda/utils/js_snippets/js_quick_items.dart';
 
@@ -30,10 +32,19 @@ class RemoteSnippets {
   RemoteSnippets._();
 
   static const String cityItemsHighlight = 'city_items_highlight';
+  static const String cityMapEarlyHide = 'city_map_early_hide';
+  static const String cityMapClean = 'city_map_clean';
+  static const String cityMapData = 'city_map_data';
+  static const String cityItemPick = 'city_item_pick';
+  static const String cityMapPause = 'city_map_pause';
+  static const String cityMapHole = 'city_map_hole';
+  static const String cityMapRect = 'city_map_rect';
+  static const String cityMapFocus = 'city_map_focus';
   static const String cityShopsMax = 'city_shops_max';
   static const String cityShopsPurchase = 'city_shops_purchase';
   static const String travelRemovePlane = 'travel_remove_plane';
   static const String travelBuyMax = 'travel_buy_max';
+  static const String travelBasket = 'travel_basket';
   static const String barsDoubleClick = 'bars_double_click';
   static const String factionDescriptionFold = 'faction_description_fold';
   static const String pdaApi = 'pda_api';
@@ -41,6 +52,7 @@ class RemoteSnippets {
   static const String quickItemsPicker = 'quick_items_picker';
   static const String quickItemsMassCheck = 'quick_items_mass_check';
   static const String quickItemsLoadout = 'quick_items_loadout';
+  static const String profileImagesHttps = 'profile_images_https';
 
   static final Map<String, RemoteSnippet> _registry = {
     pdaApi: const RemoteSnippet(id: pdaApi, version: '1.0.2', buildBase: _pdaApiBaseJS),
@@ -49,6 +61,14 @@ class RemoteSnippets {
       version: '1.0.0',
       buildBase: _cityItemsHighlightBaseJS,
     ),
+    cityMapEarlyHide: const RemoteSnippet(id: cityMapEarlyHide, version: '1.0.0', buildBase: cityMapEarlyHideBaseJS),
+    cityMapClean: const RemoteSnippet(id: cityMapClean, version: '1.0.0', buildBase: cityMapCleanBaseJS),
+    cityMapData: const RemoteSnippet(id: cityMapData, version: '1.0.0', buildBase: cityMapDataBaseJS),
+    cityItemPick: const RemoteSnippet(id: cityItemPick, version: '1.0.0', buildBase: cityItemPickBaseJS),
+    cityMapPause: const RemoteSnippet(id: cityMapPause, version: '1.0.0', buildBase: cityMapPauseBaseJS),
+    cityMapHole: const RemoteSnippet(id: cityMapHole, version: '1.0.0', buildBase: cityMapHoleBaseJS),
+    cityMapRect: const RemoteSnippet(id: cityMapRect, version: '1.0.0', buildBase: cityMapRectBaseJS),
+    cityMapFocus: const RemoteSnippet(id: cityMapFocus, version: '1.0.0', buildBase: cityMapFocusBaseJS),
     cityShopsMax: const RemoteSnippet(id: cityShopsMax, version: '1.0.1', buildBase: _cityShopsMaxBaseJS),
     cityShopsPurchase: const RemoteSnippet(
       id: cityShopsPurchase,
@@ -60,21 +80,27 @@ class RemoteSnippets {
       version: '1.0.0',
       buildBase: _travelRemovePlaneBaseJS,
     ),
-    travelBuyMax: const RemoteSnippet(id: travelBuyMax, version: '1.0.2', buildBase: _travelBuyMaxBaseJS),
+    travelBuyMax: const RemoteSnippet(id: travelBuyMax, version: '1.0.3', buildBase: _travelBuyMaxBaseJS),
+    travelBasket: const RemoteSnippet(id: travelBasket, version: '1.0.0', buildBase: _travelBasketBaseJS),
     barsDoubleClick: const RemoteSnippet(id: barsDoubleClick, version: '1.0.2', buildBase: _barsDoubleClickBaseJS),
     factionDescriptionFold: const RemoteSnippet(
       id: factionDescriptionFold,
       version: '1.0.0',
       buildBase: factionDescriptionFoldBaseJS,
     ),
-    quickItemsRun: const RemoteSnippet(id: quickItemsRun, version: '1.0.0', buildBase: quickItemsRunBaseJS),
-    quickItemsPicker: const RemoteSnippet(id: quickItemsPicker, version: '1.0.0', buildBase: quickItemsPickerBaseJS),
+    quickItemsRun: const RemoteSnippet(id: quickItemsRun, version: '1.0.1', buildBase: quickItemsRunBaseJS),
+    quickItemsPicker: const RemoteSnippet(id: quickItemsPicker, version: '1.0.1', buildBase: quickItemsPickerBaseJS),
     quickItemsMassCheck: const RemoteSnippet(
       id: quickItemsMassCheck,
-      version: '1.0.0',
+      version: '1.0.1',
       buildBase: quickItemsMassCheckBaseJS,
     ),
-    quickItemsLoadout: const RemoteSnippet(id: quickItemsLoadout, version: '1.0.0', buildBase: quickItemsLoadoutBaseJS),
+    quickItemsLoadout: const RemoteSnippet(id: quickItemsLoadout, version: '1.0.1', buildBase: quickItemsLoadoutBaseJS),
+    profileImagesHttps: const RemoteSnippet(
+      id: profileImagesHttps,
+      version: '1.0.0',
+      buildBase: _profileImagesHttpsBaseJS,
+    ),
   };
 
   static final Map<String, _Override> _overrides = {};
@@ -883,17 +909,6 @@ $wait
                         }
                     }
 
-                    // 3. Capacity
-                    const msgEl = document.querySelector('.messageContent___LhCmx');
-                    if (msgEl) {
-                        const match = msgEl.textContent.match(new RegExp('purchased[ ]*([0-9]+)[ ]*/[ ]*([0-9]+)'));
-                        if (match) {
-                            const current = parseInt(match[1]);
-                            const maxCap = parseInt(match[2]);
-                            capacityLeft = maxCap - current;
-                        }
-                    }
-
                 } else {
                     // ===== VERTICAL MODE =====
                     const buyPanel = btn.closest('div[class*="buyPanel___"]');
@@ -943,13 +958,12 @@ $wait
                         }
                     }
 
-                    const itemsBar = document.querySelector('[class*="items-"]');
-                    if (itemsBar) {
-                        const capMatch = itemsBar.textContent.match(new RegExp('([0-9]+)[ ]*/[ ]*([0-9]+)'));
-                        if (capMatch) {
-                            capacityLeft = parseInt(capMatch[2]) - parseInt(capMatch[1]);
-                        }
-                    }
+                }
+
+                const msgEl = document.querySelector('[class*="messageContent___"]');
+                const carrying = msgEl ? msgEl.textContent.match(new RegExp('carrying[ ]*([0-9,]+)[ ]*/[ ]*([0-9,]+)')) : null;
+                if (carrying) {
+                    capacityLeft = parseInt(carrying[2].split(',').join('')) - parseInt(carrying[1].split(',').join(''));
                 }
 
                 let max = 0;
@@ -1040,6 +1054,160 @@ $wait
     ''';
   }
 
+  // travel_basket base (marks and raises basket rows in foreign stock shops)
+  // RC keys: snippet_travel_basket_js + snippet_travel_basket_version
+  static String _travelBasketBaseJS() {
+    return '''
+    (function() {
+      var args = window.__pdaBasketArgs || {};
+      var items = args.items || [];
+      var marks = ['pda-basket-item', 'pda-basket-alternative', 'pda-basket-empty'];
+
+      function unmark(li) {
+        li.classList.remove.apply(li.classList, marks);
+        li.style.order = '';
+        var qty = li.querySelector('[data-pda-qty]');
+        if (qty) qty.removeAttribute('data-pda-qty');
+      }
+
+      function clear() {
+        window.__pdaBasketCarried = null;
+        var marked = document.querySelectorAll('.pda-basket-item, .pda-basket-alternative, .pda-basket-empty');
+        for (var i = 0; i < marked.length; i++) unmark(marked[i]);
+        var shops = document.querySelectorAll('.pda-basket-shop');
+        for (var j = 0; j < shops.length; j++) shops[j].classList.remove('pda-basket-shop');
+        var top = document.querySelector('.pda-basket-top');
+        if (top) {
+          top.classList.remove('pda-basket-top');
+          top.removeAttribute('data-pda-basket');
+        }
+      }
+
+      if (!items.length) {
+        clear();
+        window.__pdaBasketApply = function() {};
+        return;
+      }
+
+      function rowItemId(row) {
+        var img = row.querySelector('img.torn-item');
+        var src = img ? (img.getAttribute('src') || '') : '';
+        var at = src.indexOf('/items/');
+        return at === -1 ? '' : src.substring(at + 7).split('/')[0];
+      }
+
+      // -1 when the stock can't be read
+      function rowStock(row) {
+        var spans = row.querySelectorAll('span');
+        for (var i = 0; i < spans.length; i++) {
+          if (spans[i].textContent.toLowerCase().indexOf('stock') !== -1 && spans[i].parentNode) {
+            var digits = spans[i].parentNode.textContent.replace(new RegExp('[^0-9]', 'g'), '');
+            return digits ? parseInt(digits, 10) : 0;
+          }
+        }
+        var cell = row.querySelector('[class*="tabletColC___"]');
+        var match = cell ? cell.textContent.match(new RegExp('[0-9,]+')) : null;
+        return match ? parseInt(match[0].split(',').join(''), 10) : -1;
+      }
+
+      function readCarrying() {
+        var msg = document.querySelector('[class*="messageContent___"]');
+        var match = msg ? msg.textContent.match(new RegExp('carrying[ ]*([0-9,]+)[ ]*/[ ]*([0-9,]+)')) : null;
+        if (match) window.__pdaBasketCarried = { country: args.country, carried: parseInt(match[1].split(',').join(''), 10) };
+        var last = window.__pdaBasketCarried;
+        return last && last.country === args.country ? last.carried : null;
+      }
+
+      if (!document.getElementById('pda-basket-style')) {
+        var style = document.createElement('style');
+        style.id = 'pda-basket-style';
+        style.innerHTML =
+          '.pda-basket-shop { display: flex !important; flex-direction: column; }' +
+          '.pda-basket-shop > [class*="itemsHeader___"] { order: -100; }' +
+          '.pda-basket-item > [class*="row___"] { box-shadow: inset 0 0 0 2px #43a047 !important; background-color: rgba(67, 160, 71, 0.18) !important; }' +
+          '.pda-basket-alternative > [class*="row___"] { box-shadow: inset 0 0 0 2px #ffa000 !important; background-color: rgba(255, 160, 0, 0.2) !important; }' +
+          '.pda-basket-empty > [class*="row___"] { box-shadow: inset 0 0 0 2px #757575 !important; opacity: 0.5; }' +
+          'button[data-pda-qty]::after { content: attr(data-pda-qty) !important; display: inline !important; margin-left: 6px; font-weight: bold; color: #7cc47f; }' +
+          '.pda-basket-alternative button[data-pda-qty]::after { color: #ffb74d; }' +
+          '.pda-basket-empty button[data-pda-qty]::after { color: #9e9e9e; }' +
+          '.pda-basket-top::before { content: attr(data-pda-basket); display: block; padding: 6px 10px; margin-bottom: 6px; border-radius: 5px; background: #2e7d32; color: #fff; font-weight: bold; }';
+        document.head.appendChild(style);
+      }
+
+      function mark(li, css, qty, position) {
+        if (!li.classList.contains(css)) {
+          li.classList.remove.apply(li.classList, marks);
+          li.classList.add(css);
+        }
+        var order = String(position - 50);
+        if (li.style.order !== order) li.style.order = order;
+        var shop = li.parentElement;
+        if (shop && !shop.classList.contains('pda-basket-shop')) shop.classList.add('pda-basket-shop');
+        var name = li.querySelector('[class*="itemName___"] button');
+        var text = '×' + qty;
+        if (name && name.getAttribute('data-pda-qty') !== text) name.setAttribute('data-pda-qty', text);
+      }
+
+      function apply() {
+        var rows = document.querySelectorAll('div[class*="stockTableWrapper"] div[class*="row___"]');
+        if (!rows.length) return;
+        var byId = {};
+        for (var i = 0; i < rows.length; i++) byId[rowItemId(rows[i])] = rows[i];
+
+        var wanted = [];
+        var total = 0;
+        for (var j = 0; j < items.length; j++) {
+          var entry = items[j];
+          var row = byId[String(entry.id)];
+          if (!row) {
+            total += entry.qty;
+            continue;
+          }
+          var alt = entry.alternative ? byId[String(entry.alternative)] : null;
+          var chosen = row;
+          var css = 'pda-basket-item';
+          if (rowStock(row) === 0) {
+            if (alt && rowStock(alt) !== 0) {
+              chosen = alt;
+              css = 'pda-basket-alternative';
+            } else {
+              css = 'pda-basket-empty';
+            }
+          }
+          if (css !== 'pda-basket-empty') total += entry.qty;
+          wanted.push({ li: chosen.closest('li') || chosen, css: css, qty: entry.qty, position: j });
+        }
+
+        var keep = wanted.map(function(w) { return w.li; });
+        var marked = document.querySelectorAll('.pda-basket-item, .pda-basket-alternative, .pda-basket-empty');
+        for (var k = 0; k < marked.length; k++) {
+          if (keep.indexOf(marked[k]) === -1) unmark(marked[k]);
+        }
+        for (var m = 0; m < wanted.length; m++) mark(wanted[m].li, wanted[m].css, wanted[m].qty, wanted[m].position);
+
+        var carried = readCarrying();
+        var bought = carried === null ? 0 : Math.max(0, carried - (args.carriedAtLanding || 0));
+        var line = 'Basket ' + bought + '/' + total;
+        var firstShop = document.querySelector('div[class*="stockTableWrapper"]');
+        var top = firstShop ? firstShop.parentElement : null;
+        if (top) {
+          if (!top.classList.contains('pda-basket-top')) top.classList.add('pda-basket-top');
+          if (top.getAttribute('data-pda-basket') !== line) top.setAttribute('data-pda-basket', line);
+        }
+      }
+
+      window.__pdaBasketApply = apply;
+      apply();
+      if (!window.__pdaBasketObserver) {
+        window.__pdaBasketObserver = new MutationObserver(function() {
+          window.__pdaBasketApply();
+        });
+        window.__pdaBasketObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+      }
+    })();
+    ''';
+  }
+
   // bars_double_click base
   // RC keys: snippet_bars_double_click_js + snippet_bars_double_click_version
   static String _barsDoubleClickBaseJS() {
@@ -1125,6 +1293,49 @@ $wait
       })();
     ''';
   }
+
+  // profile_images_https base
+  // RC keys: snippet_profile_images_https_js + snippet_profile_images_https_version
+  static String _profileImagesHttpsBaseJS() {
+    return '''
+      (function() {
+        var insecure = 'http://profileimages.torn.com/';
+        var secure = 'https://profileimages.torn.com/';
+
+        function fix(img) {
+          var src = img.getAttribute('src');
+          if (src && src.indexOf(insecure) === 0) img.setAttribute('src', secure + src.substring(insecure.length));
+          var srcset = img.getAttribute('srcset');
+          if (srcset && srcset.indexOf(insecure) > -1) img.setAttribute('srcset', srcset.split(insecure).join(secure));
+        }
+
+        function scan(node) {
+          if (node.nodeType !== 1 && node.nodeType !== 9) return;
+          if (node.tagName === 'IMG') return fix(node);
+          var imgs = node.getElementsByTagName('img');
+          for (var i = 0; i < imgs.length; i++) fix(imgs[i]);
+        }
+
+        // May run before the html element exists
+        scan(document);
+        new MutationObserver(function(records) {
+          for (var r = 0; r < records.length; r++) {
+            var rec = records[r];
+            if (rec.type === 'attributes') {
+              if (rec.target.tagName === 'IMG') fix(rec.target);
+              continue;
+            }
+            for (var n = 0; n < rec.addedNodes.length; n++) scan(rec.addedNodes[n]);
+          }
+        }).observe(document, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['src', 'srcset'],
+        });
+      })();
+    ''';
+  }
 }
 
 // city item highlighter (RC-overridable)
@@ -1145,8 +1356,23 @@ String buyMaxAbroadJS({bool preventBasketKeyboard = true}) {
   ''';
 }
 
+// Basket rows in foreign shops (RC-overridable)
+String basketAbroadJS(Basket? basket, {required int carriedAtLanding}) {
+  return snippetWithArgs(RemoteSnippets.travelBasket, '__pdaBasketArgs', {
+    'country': basket?.countryCode,
+    'items': [
+      for (final entry in basket?.items.entries ?? const <MapEntry<int, int>>[])
+        {'id': entry.key, 'qty': entry.value, 'alternative': basket!.alternatives[entry.key]},
+    ],
+    'carriedAtLanding': carriedAtLanding,
+  });
+}
+
 // remove the plane animation while traveling (RC-overridable)
 String travelRemovePlaneJS() => RemoteSnippets.resolve(RemoteSnippets.travelRemovePlane);
 
 // double-click the energy/nerve bars to jump to gym/crimes (RC-overridable)
 String barsDoubleClickRedirectJS() => RemoteSnippets.resolve(RemoteSnippets.barsDoubleClick);
+
+// http advert images to https (RC-overridable)
+String profileImagesHttpsJS() => RemoteSnippets.resolve(RemoteSnippets.profileImagesHttps);

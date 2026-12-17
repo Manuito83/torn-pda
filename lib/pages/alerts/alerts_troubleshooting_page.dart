@@ -2,10 +2,13 @@ import 'dart:developer';
 import 'dart:io';
 
 import 'package:bot_toast/bot_toast.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:torn_pda/main.dart';
+import 'package:provider/provider.dart';
 import 'package:torn_pda/models/firebase_user_model.dart';
+import 'package:torn_pda/models/test_notification_result.dart';
+import 'package:torn_pda/providers/notification_permission_controller.dart';
 import 'package:torn_pda/utils/firebase_firestore.dart';
 import 'package:torn_pda/utils/firebase_functions.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_bridge.dart';
@@ -13,6 +16,8 @@ import 'package:torn_pda/utils/live_activities/racing_live_activity_background.d
 import 'package:torn_pda/utils/live_activities/racing_live_activity_parser.dart';
 import 'package:torn_pda/utils/live_activities/live_update_models.dart';
 import 'package:torn_pda/utils/user_helper.dart';
+import 'package:torn_pda/widgets/alerts/chat_push_register_row.dart';
+import 'package:torn_pda/widgets/alerts/notifications_off_banner.dart';
 
 enum _MockLiveUpdateDirection {
   outbound,
@@ -70,6 +75,7 @@ class AlertsTroubleshootingPage extends StatefulWidget {
 class _AlertsTroubleshootingPageState extends State<AlertsTroubleshootingPage> {
   // Automatic notifications state
   bool _isTestingNotification = false;
+  TestNotificationOutcome? _testOutcome;
   bool _isResetting = false;
 
   // Live Updates mock testing state
@@ -249,16 +255,20 @@ class _AlertsTroubleshootingPageState extends State<AlertsTroubleshootingPage> {
   Widget _buildAutomaticNotificationsContent() {
     return SingleChildScrollView(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 40.0),
+        padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 40.0 + MediaQuery.paddingOf(context).bottom),
         child: _buildAutomaticNotificationsContentInner(),
       ),
     );
   }
 
   Widget _buildAutomaticNotificationsContentInner() {
+    final notificationsOff = context.watch<NotificationPermissionController>().notificationsOff;
+    final testOutcome = _testOutcome;
+    final testSent = testOutcome?.result == TestNotificationResult.accepted;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const NotificationsOffBanner(padding: EdgeInsets.only(bottom: 16)),
         const Text(
           "If you are having issues receiving alerts, it could be due to several causes. This section will guide "
           "you to try to resolve the problem.",
@@ -285,6 +295,25 @@ class _AlertsTroubleshootingPageState extends State<AlertsTroubleshootingPage> {
             onPressed: _isTestingNotification ? null : _testNotification,
           ),
         ),
+        if (testOutcome != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Column(
+              children: [
+                Text(
+                  testNotificationText(testOutcome, notificationsOff: notificationsOff, ios: Platform.isIOS),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: testSent && !notificationsOff ? Colors.green[700] : Colors.orange[800],
+                  ),
+                ),
+                if (testSent && notificationsOff)
+                  const TextButton(onPressed: openNotificationSettings, child: Text("Open settings")),
+              ],
+            ),
+          ),
         const SizedBox(height: 16),
         const Text(
           "Did it reach you?",
@@ -353,6 +382,10 @@ class _AlertsTroubleshootingPageState extends State<AlertsTroubleshootingPage> {
           "whatever option you like in the cloud (you can do this in Settings).",
           style: TextStyle(fontSize: 14),
         ),
+        if (Platform.isAndroid || Platform.isIOS) ...[
+          const SizedBox(height: 24),
+          const ChatPushRegisterRow(),
+        ],
       ],
     );
   }
@@ -360,7 +393,7 @@ class _AlertsTroubleshootingPageState extends State<AlertsTroubleshootingPage> {
   Widget _buildLiveUpdatesContent() {
     return SingleChildScrollView(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 40.0),
+        padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 40.0 + MediaQuery.paddingOf(context).bottom),
         child: _buildLiveUpdatesContentInner(),
       ),
     );
@@ -625,36 +658,19 @@ class _AlertsTroubleshootingPageState extends State<AlertsTroubleshootingPage> {
 
   // Automatic notifications methods
   Future<void> _testNotification() async {
-    bool success = false;
-
     setState(() {
       _isTestingNotification = true;
+      _testOutcome = null;
     });
 
-    success = await firebaseFunctions.sendAlertsTroubleshootingTest();
-
-    if (success) {
-      BotToast.showText(
-        text: "Request sent, please wait for a few seconds...",
-        textStyle: const TextStyle(fontSize: 14, color: Colors.white),
-        contentColor: Colors.green[800]!,
-        duration: const Duration(seconds: 5),
-        contentPadding: const EdgeInsets.all(10),
-      );
-    }
-
-    if (!success) {
-      BotToast.showText(
-        text: "There was a problem sending the request, no communication with the server!",
-        textStyle: const TextStyle(fontSize: 14, color: Colors.white),
-        contentColor: Colors.orange[800]!,
-        duration: const Duration(seconds: 5),
-        contentPadding: const EdgeInsets.all(10),
-      );
-    }
+    final permission = context.read<NotificationPermissionController>();
+    final outcome = await firebaseFunctions.sendAlertsTroubleshootingTest();
+    await permission.refresh();
+    if (!mounted) return;
 
     setState(() {
       _isTestingNotification = false;
+      _testOutcome = outcome;
     });
   }
 

@@ -1,11 +1,12 @@
 import 'dart:io';
 
 import 'package:android_intent_plus/android_intent.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:torn_pda/main.dart';
+import 'package:torn_pda/models/webview/webview_notification_payload.dart';
 import 'package:torn_pda/utils/alarm_kit_service_ios.dart';
 import 'package:torn_pda/utils/notification.dart';
 
@@ -24,25 +25,25 @@ class WebviewNotificationsHelper {
     String toastColor = 'blue',
     int toastDurationSeconds = 3,
     String payload = '',
+    String? tag,
     required Function assessNotificationPermissions,
   }) async {
     final int finalId = int.parse('$webviewNotificationIdPrefix$id');
     final notificationTimestamp = DateTime.fromMillisecondsSinceEpoch(timestampMillis);
 
     String finalPayload = "";
-    if (payload.isNotEmpty && payload.contains("##-88-##")) {
-      final parts = payload.split("##-88-##");
-
-      if (parts[1].isNotEmpty) {
-        final String urlPart = parts[1];
+    final incoming = parseWebviewNotificationPayload(payload);
+    if (incoming != null) {
+      if (incoming.url.isNotEmpty) {
+        final String urlPart = incoming.url;
         final uri = Uri.tryParse(urlPart);
         if (uri == null || !uri.hasScheme || !(uri.scheme == 'http' || uri.scheme == 'https')) {
           return 'Error: Provided payload does not contain a valid URL';
         }
         final validatedUrl = (uri.scheme == 'http') ? uri.replace(scheme: 'https').toString() : urlPart;
-        finalPayload = "$timestampMillis##-88-##$validatedUrl";
+        finalPayload = encodeWebviewNotificationPayload(timestampMillis: timestampMillis, url: validatedUrl, tag: tag);
       } else {
-        finalPayload = "$timestampMillis##-88-##";
+        finalPayload = encodeWebviewNotificationPayload(timestampMillis: timestampMillis, tag: tag);
       }
     } else {
       return 'Error: Payload error, no valid timestamp found!';
@@ -56,7 +57,7 @@ class WebviewNotificationsHelper {
     }
 
     if (exists && overwriteID) {
-      await _notificationsPlugin.cancel(finalId);
+      await _notificationsPlugin.cancel(id: finalId);
     }
 
     final modifier = await getNotificationChannelsModifiers();
@@ -82,11 +83,11 @@ class WebviewNotificationsHelper {
     }
 
     await _notificationsPlugin.zonedSchedule(
-      finalId,
-      title,
-      subtitle,
-      tz.TZDateTime.from(notificationTimestamp, tz.local),
-      details,
+      id: finalId,
+      title: title,
+      body: subtitle,
+      scheduledDate: tz.TZDateTime.from(notificationTimestamp, tz.local),
+      notificationDetails: details,
       payload: finalPayload,
       androidScheduleMode: exactAlarmsPermissionAndroid
           ? AndroidScheduleMode.exactAllowWhileIdle

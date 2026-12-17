@@ -7,24 +7,36 @@ import 'dart:developer';
 import 'dart:io';
 
 // Flutter imports:
-import 'package:flutter/material.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart' show InAppWebViewController;
 import 'package:flutter_refresh_rate_control/flutter_refresh_rate_control.dart';
 import 'package:get/get.dart';
+import 'package:home_widget/home_widget.dart';
 import 'package:torn_pda/config/webview_config.dart';
 import 'package:torn_pda/main.dart';
 import 'package:torn_pda/models/api_v2/torn_v2.swagger.dart';
+import 'package:torn_pda/models/app_orientations.dart';
 
 // Project imports:
 import 'package:torn_pda/models/discreet_schedule.dart';
 import 'package:torn_pda/models/faction/friendly_faction_model.dart';
+import 'package:torn_pda/models/menu_header/celebrations.dart';
 import 'package:torn_pda/models/oc/ts_members_model.dart';
+import 'package:torn_pda/models/travel/stock_sources.dart';
+import 'package:torn_pda/models/webview/hcpp_decision.dart';
 import 'package:torn_pda/providers/api/api_v2_calls.dart';
+import 'package:torn_pda/providers/flights_sharing.dart';
+import 'package:torn_pda/providers/user_controller.dart';
+import 'package:torn_pda/utils/appwidget/installed_widgets_info.dart';
 import 'package:torn_pda/utils/firebase_firestore.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_bridge.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
+import 'package:torn_pda/utils/topic_subscriptions.dart';
 import 'package:torn_pda/utils/travel/travel_times.dart';
+
+const _newItemTopic = 'stocks.new_item';
 
 enum BrowserSetting { app, external }
 
@@ -282,6 +294,15 @@ class SettingsProvider extends ChangeNotifier {
   set changeDisableTravelSection(bool disable) {
     _disableTravelSection = disable;
     Prefs().setDisableTravelSection(_disableTravelSection);
+    notifyListeners();
+  }
+
+  var _disableTerritoryMap = false;
+  bool get disableTerritoryMap => _disableTerritoryMap;
+  set changeDisableTerritoryMap(bool disable) {
+    _disableTerritoryMap = disable;
+    Prefs().setDisableTerritoryMap(disable);
+    if (disable) unawaited(stopSharingFlights());
     notifyListeners();
   }
 
@@ -728,6 +749,74 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // -1 untouched, 0 off, 1 on
+  var _modernWebviewRendering = -1;
+  bool get modernWebviewRendering => hcppRequested(
+    remoteEnabled: _hcppEnabledRemoteConfig,
+    mode: _hcppModeRemoteConfig,
+    userChoice: _modernWebviewRendering,
+  );
+  set modernWebviewRendering(bool value) {
+    _modernWebviewRendering = value ? 1 : 0;
+    Prefs().setModernWebviewRendering(_modernWebviewRendering);
+    _sendHcppRequest(rearm: true);
+    _reportHcppUserProperty();
+    analytics?.logEvent(name: "hcpp_toggled", parameters: {"enabled": value.toString()});
+    notifyListeners();
+  }
+
+  var _hcppEnabledRemoteConfig = true;
+  bool get hcppEnabledRemoteConfig => _hcppEnabledRemoteConfig;
+  var _hcppModeRemoteConfig = HcppMode.defaultOff;
+  bool get hcppForcedRemoteConfig => _hcppModeRemoteConfig.forced;
+
+  void setHcppRemoteConfig({required bool enabled, required HcppMode mode}) {
+    _hcppEnabledRemoteConfig = enabled;
+    _hcppModeRemoteConfig = mode;
+    _sendHcppRequest();
+    _reportHcppUserProperty();
+    notifyListeners();
+  }
+
+  String? _lastHcppProperty;
+  String? _lastHcppSource;
+
+  Future<void> _reportHcppUserProperty() async {
+    if (!Platform.isAndroid) return;
+    try {
+      const channel = MethodChannel('tornpda.channel');
+      final value = hcppUserProperty(
+        active: await HybridAndroidViewController.checkIfSupported(),
+        tripped: await channel.invokeMethod<bool>("hcppTripped") ?? false,
+        remoteEnabled: _hcppEnabledRemoteConfig,
+        mode: _hcppModeRemoteConfig,
+        userChoice: _modernWebviewRendering,
+      );
+      final source = hcppSourceProperty(
+        remoteEnabled: _hcppEnabledRemoteConfig,
+        mode: _hcppModeRemoteConfig,
+        userChoice: _modernWebviewRendering,
+      );
+      if (source != _lastHcppSource) {
+        _lastHcppSource = source;
+        await analytics?.setUserProperty(name: "webview_hcpp_src", value: source);
+        await FirebaseCrashlytics.instance.setCustomKey("webview_hcpp_src", source);
+      }
+      if (value == _lastHcppProperty) return;
+      _lastHcppProperty = value;
+      await analytics?.setUserProperty(name: "webview_hcpp", value: value);
+    } catch (_) {}
+  }
+
+  // Read at the next process start
+  Future<void> _sendHcppRequest({bool rearm = false}) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await const MethodChannel('tornpda.channel')
+          .invokeMethod("setHcppRequested", {"requested": modernWebviewRendering, "rearm": rearm});
+    } catch (_) {}
+  }
+
   var _removeForeignItemsDetails = false;
   bool get removeForeignItemsDetails => _removeForeignItemsDetails;
   set removeForeignItemsDetails(bool value) {
@@ -758,6 +847,29 @@ class SettingsProvider extends ChangeNotifier {
     _foreignStocksBuyMaxEnabled = value;
     Prefs().setForeignStocksBuyMaxEnabled(_foreignStocksBuyMaxEnabled);
     notifyListeners();
+  }
+
+  var _foreignStocksHighlightBasket = true;
+  bool get foreignStocksHighlightBasket => _foreignStocksHighlightBasket;
+  set foreignStocksHighlightBasket(bool value) {
+    _foreignStocksHighlightBasket = value;
+    Prefs().setForeignStocksHighlightBasket(_foreignStocksHighlightBasket);
+    notifyListeners();
+  }
+
+  final _newItemTopics = TopicSubscriptions('New item alerts');
+  var _newItemAlerts = false;
+  bool get newItemAlerts => _newItemAlerts;
+  set newItemAlerts(bool value) {
+    _newItemAlerts = value;
+    Prefs().setRestocksNewItemAlerts(value);
+    value ? _newItemTopics.subscribe([_newItemTopic]) : _newItemTopics.unsubscribe([_newItemTopic]);
+    notifyListeners();
+  }
+
+  // Startup and token refresh
+  void resubscribeNewItemAlerts() {
+    if (_newItemAlerts) _newItemTopics.subscribe([_newItemTopic]);
   }
 
   var _removeTravelQuickReturnButton = false;
@@ -876,10 +988,117 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // File first also shows the option
+  bool _foreignStocksShowPdaRemoteConfig = true;
+  bool get foreignStocksShowPdaRemoteConfig {
+    final first = _foreignStocksPdaDefaultRemoteConfig || _isForeignStockTester;
+    if (first) _pickFileFirstOnce();
+    return _foreignStocksShowPdaRemoteConfig || first;
+  }
+
+  set foreignStocksShowPdaRemoteConfig(bool value) {
+    _foreignStocksShowPdaRemoteConfig = value;
+    notifyListeners();
+  }
+
+  bool _foreignStocksPdaDefaultRemoteConfig = false;
+  set foreignStocksPdaDefaultRemoteConfig(bool value) {
+    _foreignStocksPdaDefaultRemoteConfig = value;
+    if (value) _pickFileFirstOnce();
+    notifyListeners();
+  }
+
+  void _pickFileFirstOnce() {
+    if (_foreignStocksFileDefaultDone) return;
+    _foreignStocksFileDefaultDone = true;
+    _foreignStocksFilePicked = true;
+    Prefs().setForeignStocksFileDefaultDone(true);
+    Prefs().setForeignStocksFilePicked(true);
+  }
+
+  // Checked against the current player
+  String _foreignStocksTesterIdsRemoteConfig = "";
+  set foreignStocksTesterIdsRemoteConfig(String value) {
+    _foreignStocksTesterIdsRemoteConfig = value;
+    notifyListeners();
+  }
+
+  bool get _isForeignStockTester {
+    if (_foreignStocksTesterIdsRemoteConfig.isEmpty || !Get.isRegistered<UserController>()) return false;
+    return isForeignStockTester(_foreignStocksTesterIdsRemoteConfig, Get.find<UserController>().playerId);
+  }
+
+  bool _foreignStocksPlayerDataRemoteConfig = true;
+  bool get foreignStocksPlayerDataRemoteConfig => _foreignStocksPlayerDataRemoteConfig || _isForeignStockTester;
+  set foreignStocksPlayerDataRemoteConfig(bool value) {
+    _foreignStocksPlayerDataRemoteConfig = value;
+    notifyListeners();
+  }
+
+  bool _foreignStocksPdaServerRemoteConfig = true;
+  bool get foreignStocksPdaServerRemoteConfig => _foreignStocksPdaServerRemoteConfig;
+  set foreignStocksPdaServerRemoteConfig(bool value) {
+    _foreignStocksPdaServerRemoteConfig = value;
+    notifyListeners();
+  }
+
+  bool _foreignStocksNewHistoryRemoteConfig = false;
+  bool get foreignStocksNewHistoryRemoteConfig => _foreignStocksNewHistoryRemoteConfig;
+  set foreignStocksNewHistoryRemoteConfig(bool value) {
+    _foreignStocksNewHistoryRemoteConfig = value;
+    notifyListeners();
+  }
+
+  bool get foreignStocksHistoryFromFile =>
+      _foreignStocksNewHistoryRemoteConfig && _foreignStocksPdaServerRemoteConfig;
+
+  Set<StockSource> _foreignStocksBlockedSourcesRemoteConfig = {};
+  set foreignStocksBlockedSourcesRemoteConfig(String value) {
+    _foreignStocksBlockedSourcesRemoteConfig = stockMixExcluded(value);
+    notifyListeners();
+  }
+
+  Set<StockSource> get foreignStocksRemoteExcluded => _foreignStocksBlockedSourcesRemoteConfig;
+
+  // Switch only counts with Torn PDA
+  Set<StockSource> get foreignStocksExcluded => stockExcluded(
+    switchedOff: !_foreignStocksMix && foreignStocksShowPdaRemoteConfig && _foreignStocksFilePicked,
+    workerFile: foreignStocksPlayerDataRemoteConfig,
+    remote: foreignStocksRemoteExcluded,
+  );
+
+  bool _worldFlightsEnabledRemoteConfig = true;
+  bool get worldFlightsEnabledRemoteConfig => _worldFlightsEnabledRemoteConfig;
+  set worldFlightsEnabledRemoteConfig(bool value) {
+    _worldFlightsEnabledRemoteConfig = value;
+    notifyListeners();
+  }
+
+  bool _travelBasketShopEnabledRemoteConfig = true;
+  bool get travelBasketShopEnabledRemoteConfig => _travelBasketShopEnabledRemoteConfig;
+  set travelBasketShopEnabledRemoteConfig(bool value) {
+    _travelBasketShopEnabledRemoteConfig = value;
+    notifyListeners();
+  }
+
+  bool _basketReadyIconEnabledRemoteConfig = false;
+  bool get basketReadyIconEnabledRemoteConfig => _basketReadyIconEnabledRemoteConfig;
+  set basketReadyIconEnabledRemoteConfig(bool value) {
+    _basketReadyIconEnabledRemoteConfig = value;
+    notifyListeners();
+  }
+
   bool _prometheusUploadEnabledRemoteConfig = true;
   bool get prometheusUploadEnabledRemoteConfig => _prometheusUploadEnabledRemoteConfig;
   set prometheusUploadEnabledRemoteConfig(bool value) {
     _prometheusUploadEnabledRemoteConfig = value;
+    notifyListeners();
+  }
+
+  bool _travelReportEnabledRemoteConfig = false;
+  bool get travelReportEnabledRemoteConfig => _travelReportEnabledRemoteConfig;
+  set travelReportEnabledRemoteConfig(bool value) {
+    _travelReportEnabledRemoteConfig = value;
     notifyListeners();
   }
 
@@ -1027,16 +1246,7 @@ class SettingsProvider extends ChangeNotifier {
   set changeAllowScreenRotation(bool allow) {
     _allowScreenRotation = allow;
 
-    if (allow) {
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.portraitUp,
-        DeviceOrientation.portraitDown,
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
-    } else {
-      SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-    }
+    SystemChrome.setPreferredOrientations(appOrientations(allowRotation: allow));
 
     Prefs().setAllowScreenRotation(_allowScreenRotation);
     notifyListeners();
@@ -1267,6 +1477,7 @@ class SettingsProvider extends ChangeNotifier {
     _iconsFiltered = icons;
     Prefs().setIconsFiltered(_iconsFiltered as List<String>);
     notifyListeners();
+    unawaited(syncAppWidgetSettings());
   }
 
   var _showCases = <String>[];
@@ -1317,11 +1528,27 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  String _foreignStocksDataProvider = "yata";
+  String _foreignStocksDataProvider = "prometheus";
   String get foreignStocksDataProvider => _foreignStocksDataProvider;
-  set foreignStocksDataProvider(String provider) {
-    _foreignStocksDataProvider = provider;
-    Prefs().setForeignStocksDataProvider(provider);
+
+  bool _foreignStocksFilePicked = false;
+  bool get foreignStocksFilePicked => _foreignStocksFilePicked;
+  bool _foreignStocksFileDefaultDone = false;
+
+  bool _foreignStocksMix = true;
+  bool get foreignStocksMix => _foreignStocksMix;
+  set foreignStocksMix(bool value) {
+    _foreignStocksMix = value;
+    Prefs().setForeignStocksMix(value);
+    notifyListeners();
+  }
+
+  // Picking Torn PDA keeps the backup order
+  set foreignStocksSource(StockSource source) {
+    _foreignStocksFilePicked = source == StockSource.tornPda;
+    Prefs().setForeignStocksFilePicked(_foreignStocksFilePicked);
+    if (source != StockSource.tornPda) _foreignStocksDataProvider = source.name;
+    Prefs().setForeignStocksDataProvider(_foreignStocksDataProvider);
     notifyListeners();
   }
 
@@ -1476,6 +1703,29 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  var _animatedMenuHeader = true;
+  bool get animatedMenuHeader => _animatedMenuHeader;
+  set animatedMenuHeader(bool value) {
+    _animatedMenuHeader = value;
+    Prefs().setAnimatedMenuHeader(value);
+    notifyListeners();
+  }
+
+  var _menuHeaderTheme = menuHeaderAuto;
+  String get menuHeaderTheme => _menuHeaderTheme;
+  set menuHeaderTheme(String value) {
+    _menuHeaderTheme = value;
+    Prefs().setMenuHeaderTheme(value);
+    notifyListeners();
+  }
+
+  var _menuHeaderAnimationRemoteConfig = true;
+  bool get menuHeaderAnimationRemoteConfig => _menuHeaderAnimationRemoteConfig;
+  set menuHeaderAnimationRemoteConfig(bool enabled) {
+    _menuHeaderAnimationRemoteConfig = enabled;
+    notifyListeners();
+  }
+
   var _dynamicAppIcons = true;
   bool get dynamicAppIcons => _dynamicAppIcons;
   set dynamicAppIcons(bool value) {
@@ -1532,6 +1782,14 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  var _attackHospitalTimerEnabled = true;
+  bool get attackHospitalTimerEnabled => _attackHospitalTimerEnabled;
+  set attackHospitalTimerEnabled(bool value) {
+    _attackHospitalTimerEnabled = value;
+    Prefs().setAttackHospitalTimerEnabled(value);
+    notifyListeners();
+  }
+
   var _showShortcutEditIcon = true;
   bool get showShortcutEditIcon => _showShortcutEditIcon;
   set showShortcutEditIcon(bool value) {
@@ -1546,6 +1804,7 @@ class SettingsProvider extends ChangeNotifier {
   set appwidgetDarkMode(bool value) {
     _appwidgetDarkMode = value;
     Prefs().setAppwidgetDarkMode(value);
+    unawaited(syncAppWidgetSettings());
     notifyListeners();
   }
 
@@ -1554,6 +1813,7 @@ class SettingsProvider extends ChangeNotifier {
   set appwidgetRemoveShortcutsOneRowLayout(bool value) {
     _appwidgetRemoveShortcutsOneRowLayout = value;
     Prefs().setAppwidgetRemoveShortcutsOneRowLayout(value);
+    unawaited(syncAppWidgetSettings());
     notifyListeners();
   }
 
@@ -1562,6 +1822,7 @@ class SettingsProvider extends ChangeNotifier {
   set appwidgetMoneyEnabled(bool value) {
     _appwidgetMoneyEnabled = value;
     Prefs().setAppwidgetMoneyEnabled(value);
+    unawaited(syncAppWidgetSettings());
     notifyListeners();
   }
 
@@ -1570,6 +1831,7 @@ class SettingsProvider extends ChangeNotifier {
   set appwidgetCooldownTapOpenBrowser(bool value) {
     _appwidgetCooldownTapOpenBrowser = value;
     Prefs().setAppwidgetCooldownTapOpensBrowser(value);
+    unawaited(syncAppWidgetSettings());
     notifyListeners();
   }
 
@@ -1586,7 +1848,43 @@ class SettingsProvider extends ChangeNotifier {
   set appwidgetRacingTapOpenBrowser(bool value) {
     _appwidgetRacingTapOpenBrowser = value;
     Prefs().setAppwidgetRacingTapOpensBrowser(value);
+    unawaited(syncAppWidgetSettings());
     notifyListeners();
+  }
+
+  var _appwidgetCooldownMode = "remaining";
+  String get appwidgetCooldownMode => _appwidgetCooldownMode;
+  set appwidgetCooldownMode(String value) {
+    _appwidgetCooldownMode = value;
+    Prefs().setAppwidgetCooldownMode(value);
+    unawaited(syncAppWidgetSettings());
+    notifyListeners();
+  }
+
+  // Keys the Android widget reads
+  Map<String, bool> get _appwidgetSettings => {
+        'darkMode': _appwidgetDarkMode,
+        'removeShortcutsOneRowLayout': _appwidgetRemoveShortcutsOneRowLayout,
+        'money_enabled': _appwidgetMoneyEnabled,
+        'cooldown_tap_opens_browser': _appwidgetCooldownTapOpenBrowser,
+        'racing_tap_opens_browser': _appwidgetRacingTapOpenBrowser,
+      };
+
+  /// Copies widget settings to widget storage
+  Future<void> syncAppWidgetSettings() async {
+    if (!Platform.isAndroid && !Platform.isIOS) return;
+    try {
+      await HomeWidget.saveWidgetData<String>('widget_cooldown_mode', _appwidgetCooldownMode);
+      await HomeWidget.saveWidgetData<String>('status_icons_hidden', jsonEncode(_iconsFiltered));
+      if (Platform.isAndroid) {
+        for (final setting in _appwidgetSettings.entries) {
+          await HomeWidget.saveWidgetData<bool>(setting.key, setting.value);
+        }
+      }
+      await updateInstalledWidgets();
+    } catch (e) {
+      log("Error syncing widget settings: $e");
+    }
   }
 
   var _pipEnabled = true;
@@ -1829,6 +2127,7 @@ class SettingsProvider extends ChangeNotifier {
     }
 
     _disableTravelSection = await Prefs().getDisableTravelSection();
+    _disableTerritoryMap = await Prefs().getDisableTerritoryMap();
 
     _testBrowserActive = await Prefs().getTestBrowserActive();
 
@@ -1913,10 +2212,13 @@ class SettingsProvider extends ChangeNotifier {
 
     _removeAirplane = await Prefs().getRemoveAirplane();
     _androidFastKeyboard = await Prefs().getAndroidFastKeyboard();
+    _modernWebviewRendering = await Prefs().getModernWebviewRendering();
     _removeForeignItemsDetails = await Prefs().getRemoveForeignItemsDetails();
     _preventBasketKeyboard = await Prefs().getPreventBasketKeyboard();
     _cityShopsBuyMaxEnabled = await Prefs().getCityShopsBuyMaxEnabled();
     _foreignStocksBuyMaxEnabled = await Prefs().getForeignStocksBuyMaxEnabled();
+    _foreignStocksHighlightBasket = await Prefs().getForeignStocksHighlightBasket();
+    _newItemAlerts = await Prefs().getRestocksNewItemAlerts();
     _removeTravelQuickReturnButton = await Prefs().getRemoveTravelQuickReturnButton();
 
     _extraPlayerInformation = await Prefs().getExtraPlayerInformation();
@@ -2047,6 +2349,9 @@ class SettingsProvider extends ChangeNotifier {
     _travelTimeReduction = await Prefs().getTravelTimeReduction();
 
     _foreignStocksDataProvider = await Prefs().getForeignStocksDataProvider();
+    _foreignStocksFilePicked = await Prefs().getForeignStocksFilePicked();
+    _foreignStocksFileDefaultDone = await Prefs().getForeignStocksFileDefaultDone();
+    _foreignStocksMix = await Prefs().getForeignStocksMix();
 
     _targetSkippingAll = await Prefs().getTargetSkippingAll();
     _targetSkippingFirst = await Prefs().getTargetSkippingFirst();
@@ -2069,6 +2374,8 @@ class SettingsProvider extends ChangeNotifier {
     _syncTornWebTheme = await Prefs().getSyncTornWebTheme();
     _syncDeviceTheme = await Prefs().getSyncDeviceTheme();
     _darkThemeToSync = await Prefs().getDarkThemeToSync();
+    _animatedMenuHeader = await Prefs().getAnimatedMenuHeader();
+    _menuHeaderTheme = await Prefs().getMenuHeaderTheme();
 
     _dynamicAppIcons = await Prefs().getDynamicAppIcons();
     _dynamicAppIconsManual = await Prefs().getDynamicAppIconsManual();
@@ -2078,6 +2385,7 @@ class SettingsProvider extends ChangeNotifier {
     _shortcutsEnabledProfile = await Prefs().getShortcutsEnabledProfile();
     _hideProfileFab = await Prefs().getHideProfileFab();
     _profileCheckAttackEnabled = await Prefs().getProfileCheckAttackEnabled();
+    _attackHospitalTimerEnabled = await Prefs().getAttackHospitalTimerEnabled();
     _showShortcutEditIcon = await Prefs().getShowShortcutEditIcon();
 
     _appwidgetDarkMode = await Prefs().getAppwidgetDarkMode();
@@ -2086,6 +2394,7 @@ class SettingsProvider extends ChangeNotifier {
     _appwidgetCooldownTapOpenBrowser = await Prefs().getAppwidgetCooldownTapOpensBrowser();
     _appwidgetCooldownTapOpenBrowserDestination = await Prefs().getAppwidgetCooldownTapOpensBrowserDestination();
     _appwidgetRacingTapOpenBrowser = await Prefs().getAppwidgetRacingTapOpensBrowser();
+    _appwidgetCooldownMode = await Prefs().getAppwidgetCooldownMode();
 
     _pipEnabled = await Prefs().getPipEnabled();
     _pipChainButton = await Prefs().getPipChainButton();

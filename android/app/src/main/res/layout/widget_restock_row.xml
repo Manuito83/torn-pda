@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row_root"
+    style="@style/WidgetListRow"
+    android:gravity="center_vertical">
+
+    <ImageView
+        android:id="@+id/row_flag"
+        android:layout_width="14dp"
+        android:layout_height="14dp"
+        android:layout_marginEnd="8dp"
+        android:src="@drawable/ball_mexico" />
+
+    <TextView
+        android:id="@+id/row_text"
+        style="@style/WidgetListText"
+        android:layout_width="0dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="Xanax" />
+
+    <TextView
+        android:id="@+id/row_restock"
+        style="@style/WidgetListText"
+        android:layout_marginStart="8dp"
+        android:fontFeatureSettings="tnum"
+        android:maxLines="1"
+        android:textSize="11sp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/row_stock"
+        style="@style/WidgetListText"
+        android:layout_marginStart="8dp"
+        android:fontFeatureSettings="tnum"
+        android:maxLines="1"
+        android:text="1,240"
+        android:textStyle="bold" />
+</LinearLayout>

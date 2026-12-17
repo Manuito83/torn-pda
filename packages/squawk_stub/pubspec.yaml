@@ -1,0 +1,12 @@
+name: squawk
+description: Public stub for the squawk package
+publish_to: none
+
+environment:
+  sdk: ">=3.10.0"
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  vector_math: ^2.4.4

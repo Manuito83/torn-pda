@@ -7,36 +7,54 @@ import 'dart:developer';
 import 'package:bot_toast/bot_toast.dart';
 // Flutter imports:
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_material_design_icons/flutter_material_design_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_pda/drawer.dart';
 import 'package:torn_pda/main.dart';
 // Project imports:
+import 'package:torn_pda/models/items/museum_sets.dart';
 import 'package:torn_pda/models/items_model.dart';
 import 'package:torn_pda/models/profile/own_profile_model.dart';
+import 'package:torn_pda/models/travel/basket.dart';
 import 'package:torn_pda/models/travel/foreign_stock_in.dart';
 import 'package:torn_pda/models/travel/foreign_stock_sort.dart';
+import 'package:torn_pda/models/travel/shop_capacity.dart';
+import 'package:torn_pda/models/travel/stock_sources.dart';
+import 'package:torn_pda/models/travel/travel_window.dart';
+import 'package:torn_pda/models/travel/trip_profit.dart';
+import 'package:torn_pda/pages/travel/world_flights_page.dart';
 import 'package:torn_pda/providers/api/api_utils.dart';
 import 'package:torn_pda/providers/api/api_v1_calls.dart';
+import 'package:torn_pda/providers/foreign_stock_basket_controller.dart';
+import 'package:torn_pda/providers/foreign_stock_forecast_controller.dart';
 import 'package:torn_pda/providers/inventory_provider.dart';
+import 'package:torn_pda/providers/restock_widget_topics_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
+import 'package:torn_pda/providers/travel_clocks_controller.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
 import 'package:torn_pda/torn-pda-native/stats/usage_counters.dart';
 import 'package:torn_pda/utils/country_check.dart';
+import 'package:torn_pda/utils/firebase_firestore.dart';
 import 'package:torn_pda/utils/firebase_rtdb.dart';
 import 'package:torn_pda/utils/inventory_feedback.dart';
+import 'package:torn_pda/utils/remote_files.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
+import 'package:torn_pda/utils/time_formatter.dart';
 import 'package:torn_pda/utils/travel/travel_times.dart';
 import 'package:torn_pda/widgets/pda_browser_icon.dart';
 import 'package:torn_pda/widgets/pda_scaffold.dart';
+import 'package:torn_pda/widgets/travel/basket_content.dart';
+import 'package:torn_pda/widgets/travel/basket_panel.dart';
 import 'package:torn_pda/widgets/travel/foreign_stock_card.dart';
-import 'package:torn_pda/widgets/travel/stock_options_dialog.dart';
+import 'package:torn_pda/widgets/travel/stock_more_options.dart';
+import 'package:torn_pda/widgets/travel/stock_options_sheet.dart';
+import 'package:torn_pda/widgets/travel/stock_window_header.dart';
+import 'package:torn_pda/widgets/travel/visit_country_icon.dart';
 
-// Debug flag to force timeout on external APIs (YATA/Prometheus) for testing fallback
-const bool kForceExternalApiTimeoutForeignStocks = kDebugMode && false;
+// Debug: these sources fail, to test fallback
+const Set<StockSource> kForceStockSourceFailures = {};
 
 // Debug flag to force Tourism Day for testing
 const bool kForceTourismDay = kDebugMode && false;
@@ -46,6 +64,17 @@ class ReturnFlagPressed {
   bool shortTap = true;
 
   ReturnFlagPressed({required this.flagPressed, required this.shortTap});
+}
+
+class ForeignStockCountryController extends ChangeNotifier {
+  String? _country;
+
+  String? get country => _country;
+
+  void show(String country) {
+    _country = country;
+    notifyListeners();
+  }
 }
 
 class ForeignStockPage extends StatefulWidget {
@@ -62,13 +91,20 @@ class ForeignStockPageState extends State<ForeignStockPage> {
   ThemeProvider? _themeProvider;
   SettingsProvider? _settingsProvider;
   late final InventoryProvider _inventoryProvider;
+  late final _stockForecast = ForeignStockForecastController(
+    useFile: () => _settingsProvider!.foreignStocksHistoryFromFile,
+  );
+  late final _basket = ForeignStockBasketController(forecasts: _stockForecast, tourismDay: _tourismDay)
+    ..addListener(_onControllerChanged);
   Timer? _inventoryTimer;
   bool _inventoryWanted = false;
   late bool _previousRouteWithDrawer;
   late String _previousRouteName;
 
-  // Filter sheet state
-  bool _isFilterSheetOpen = false;
+  final _sheetController = DraggableScrollableController();
+  bool _sheetOpen = false;
+  bool _basketOpen = false;
+  bool _flightTicketDismissed = false;
 
   bool _autoFilterOnTravel = true;
 
@@ -86,8 +122,10 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     return resolved;
   }
 
+  late String? _tapDestination = widget.temporaryDestinationCountry;
+
   String? get _effectiveDestinationCountry {
-    final tapDestination = widget.temporaryDestinationCountry;
+    final tapDestination = _tapDestination;
     if (tapDestination != null && tapDestination.isNotEmpty) return tapDestination;
     return _autoDerivedDestinationCountry;
   }
@@ -107,7 +145,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
   }
 
   bool get _temporaryDestinationFromTap {
-    final tap = widget.temporaryDestinationCountry;
+    final tap = _tapDestination;
     return tap != null && tap.isNotEmpty && CountryHelper.fromName(tap) != CountryName.TORN;
   }
 
@@ -115,9 +153,13 @@ class ForeignStockPageState extends State<ForeignStockPage> {
 
   Future? _apiCalled;
   late final Future _prefsRestored;
-  late bool _apiSuccess;
-  bool _yataSuccess = false;
-  bool _prometheusSuccess = false;
+  bool _apiSuccess = false;
+  int _loadId = 0;
+  int _finishedLoad = 0;
+  StockSource? _source;
+  final _client = stockHttpClient();
+  late final _files = RemoteFiles(client: _client);
+  late final _stockFiles = StockFileCache(_files);
   bool _isDataFromCache = false;
 
   Map<String, dynamic>? _activeRestocks = <String, dynamic>{};
@@ -140,7 +182,6 @@ class ForeignStockPageState extends State<ForeignStockPage> {
   bool _showArrivalTime = true;
   bool _showBarsCooldownAnalysis = true;
   OwnProfileExtended? _profile;
-  int _capacity = 1;
 
   // Filter types indices:
   // 0: Flowers
@@ -153,36 +194,38 @@ class ForeignStockPageState extends State<ForeignStockPage> {
 
   bool _alphabeticalFilter = false;
 
-  // Tourism Day detection (26-28 September each year, 10:30 UTC)
-  bool _isTourismDay() {
-    if (kForceTourismDay) return true;
+  bool _onlyTripsThatFit = false;
+  late final _clocks = TravelClocksController()..addListener(_onControllerChanged);
 
-    final now = DateTime.now().toUtc();
-    final currentYear = now.year;
-    final tourismStart = DateTime.utc(currentYear, 9, 26, 10, 30); // 26 Sept 10:30 UTC
-    final tourismEnd = DateTime.utc(currentYear, 9, 28, 10, 30); // 28 Sept 10:30 UTC
-
-    return now.isAfter(tourismStart) && now.isBefore(tourismEnd);
-  }
-
-  // Effective capacity (doubled during Tourism Day)
-  int get _effectiveCapacity => _isTourismDay() ? _capacity * 2 : _capacity;
+  bool _tourismDay() => kForceTourismDay || isTourismDay(DateTime.now());
 
   String _countriesFilteredText = '';
-  final List<String> _countryCodesAlphabetical = [
-    'ARG',
-    'CAN',
-    'CAY',
-    'CHN',
-    'HAW',
-    'JPN',
-    'MEX',
-    'AFR',
-    'SWI',
-    'UAE',
-    'UK',
+  final List<CountryName> _countriesAlphabetical = [
+    CountryName.ARGENTINA,
+    CountryName.CANADA,
+    CountryName.CAYMAN_ISLANDS,
+    CountryName.CHINA,
+    CountryName.HAWAII,
+    CountryName.JAPAN,
+    CountryName.MEXICO,
+    CountryName.SOUTH_AFRICA,
+    CountryName.SWITZERLAND,
+    CountryName.UAE,
+    CountryName.UNITED_KINGDOM,
   ];
-  final List<String> _countryCodesTime = ['MEX', 'CAY', 'CAN', 'HAW', 'UK', 'ARG', 'SWI', 'JPN', 'CHN', 'UAE', 'AFR'];
+  final List<CountryName> _countriesByTime = [
+    CountryName.MEXICO,
+    CountryName.CAYMAN_ISLANDS,
+    CountryName.CANADA,
+    CountryName.HAWAII,
+    CountryName.UNITED_KINGDOM,
+    CountryName.ARGENTINA,
+    CountryName.SWITZERLAND,
+    CountryName.JAPAN,
+    CountryName.CHINA,
+    CountryName.UAE,
+    CountryName.SOUTH_AFRICA,
+  ];
 
   String _typesFilteredText = '';
   final List<String> _typeCodes = ['Flowers', 'Plushies', 'Drugs', 'Others', 'OC Items'];
@@ -194,6 +237,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     StockSort(type: StockSortType.type),
     StockSort(type: StockSortType.quantity),
     StockSort(type: StockSortType.inventoryQuantity),
+    StockSort(type: StockSortType.inventoryFewest),
     StockSort(type: StockSortType.price),
     StockSort(type: StockSortType.value),
     StockSort(type: StockSortType.profit),
@@ -201,21 +245,38 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     StockSort(type: StockSortType.rarity),
   ];
 
-  bool _isSortAvailable(StockSort choice) => _inventoryEnabled || choice.type != StockSortType.inventoryQuantity;
+  bool _isSortAvailable(StockSort choice) => _inventoryEnabled || !_sortsByInventory(choice.type);
+
+  bool _sortsByInventory(StockSortType? type) =>
+      type == StockSortType.inventoryQuantity || type == StockSortType.inventoryFewest;
 
   final List<ForeignStock> _hiddenStocks = <ForeignStock>[];
   final Set<int> _blacklistedItemIds = <int>{};
 
   late StreamSubscription _willPopSubscription;
+  late final ForeignStockCountryController _countryController;
+
+  void _onCountryRequested() {
+    final country = _countryController.country;
+    if (!mounted || country == null) return;
+    setState(() {
+      _tapDestination = country;
+      _destinationFilterDismissedForSession = false;
+    });
+  }
 
   @override
   void initState() {
     super.initState();
+    _countryController = Provider.of<ForeignStockCountryController>(context, listen: false)
+      ..addListener(_onCountryRequested);
     _settingsProvider = Provider.of<SettingsProvider>(context, listen: false);
     _inventoryProvider = Provider.of<InventoryProvider>(context, listen: false);
     _inventoryProvider.addListener(_onInventoryChanged);
-    _apiCalled = _fetchApiInformation();
+    _apiCalled = _fetchApiInformation(++_loadId);
     _prefsRestored = _restoreSharedPreferences();
+    _prefsRestored.then((_) => _loadOcClock());
+    _basket.load();
 
     _previousRouteWithDrawer = routeWithDrawer;
     _previousRouteName = routeName;
@@ -230,8 +291,15 @@ class ForeignStockPageState extends State<ForeignStockPage> {
   @override
   void dispose() {
     _willPopSubscription.cancel();
+    _countryController.removeListener(_onCountryRequested);
     _inventoryProvider.removeListener(_onInventoryChanged);
     _inventoryTimer?.cancel();
+    _basket.dispose();
+    _stockForecast.dispose();
+    _clocks.dispose();
+    _sheetController.dispose();
+    _loadId++;
+    _client.close();
     super.dispose();
   }
 
@@ -245,12 +313,13 @@ class ForeignStockPageState extends State<ForeignStockPage> {
         child: FutureBuilder(
           future: _apiCalled,
           builder: (BuildContext context, AsyncSnapshot<dynamic> snapshot) {
-            if (snapshot.connectionState == ConnectionState.done) {
-              if (_apiSuccess) {
-                return Stack(
-                  children: [
-                    // Main list
-                    RefreshIndicator(
+            final done = snapshot.connectionState == ConnectionState.done;
+            final hasData = done && _apiSuccess;
+            return Stack(
+              children: [
+                if (hasData)
+                  Positioned.fill(
+                    child: RefreshIndicator(
                       onRefresh: _onRefresh,
                       child: Builder(
                         builder: (context) {
@@ -265,82 +334,112 @@ class ForeignStockPageState extends State<ForeignStockPage> {
                         },
                       ),
                     ),
-                    if (!_temporaryDestinationFilterActive)
-                      AnimatedPositioned(
-                        duration: const Duration(milliseconds: 250),
-                        curve: Curves.easeOut,
-                        left: 0,
-                        right: 0,
-                        bottom: _isFilterSheetOpen ? 0 : -200,
-                        child: _filterSheetContent(),
+                  )
+                else if (done && _finishedLoad == _loadId)
+                  Positioned.fill(child: _buildFailedBody())
+                else
+                  const Positioned.fill(
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[Text('Fetching data...'), SizedBox(height: 30), CircularProgressIndicator()],
                       ),
-                    if (!_temporaryDestinationFilterActive)
-                      AnimatedPositioned(
-                        duration: const Duration(milliseconds: 250),
-                        curve: Curves.easeOut,
-                        right: 35.0,
-                        bottom: _isFilterSheetOpen ? 215.0 : 25.0,
-                        child: FloatingActionButton.extended(
-                          icon: Icon(_isFilterSheetOpen ? Icons.close : Icons.filter_list),
-                          label: Text(_isFilterSheetOpen ? "Close" : "Filter"),
-                          elevation: 4,
-                          onPressed: _toggleFilterSheet,
-                          backgroundColor: Colors.orange,
-                        ),
-                      ),
-                  ],
-                );
-              } else {
-                // Error case handling
-                final errorTiles = <Widget>[];
-                errorTiles.add(
-                  Center(
-                    child: Column(
-                      children: [
-                        Image.asset('images/icons/airplane.png', height: 100),
-                        const SizedBox(height: 15),
-                        const Text(
-                          'OOPS!',
-                          style: TextStyle(color: Colors.red, fontSize: 20, fontWeight: FontWeight.bold),
-                        ),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 30, vertical: 20),
-                          child: Text(
-                            'There was an error getting the information, please '
-                            'try again later or pull to refresh!',
-                          ),
-                        ),
-                      ],
                     ),
                   ),
-                );
-
-                return RefreshIndicator(
-                  onRefresh: _onRefresh,
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: [
-                      SizedBox(
-                        height: MediaQuery.sizeOf(context).height / 2,
-                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: errorTiles),
-                      ),
-                    ],
+                if (_sheetOpen)
+                  Positioned.fill(child: _buildOptionsSheet())
+                else
+                  Positioned(
+                    right: 35,
+                    bottom: 25,
+                    child: FloatingActionButton(
+                      tooltip: "Options",
+                      elevation: 4,
+                      backgroundColor: Colors.orange,
+                      onPressed: () => setState(() => _sheetOpen = true),
+                      child: const Icon(Icons.tune),
+                    ),
                   ),
-                );
-              }
-            } else {
-              // Loading case
-              return const Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[Text('Fetching data...'), SizedBox(height: 30), CircularProgressIndicator()],
-                ),
-              );
-            }
+                if (hasData)
+                  Positioned.fill(
+                    child: BasketPanel(
+                      open: _basketOpen,
+                      onClose: () => setState(() => _basketOpen = false),
+                      color: _themeProvider!.secondBackground,
+                      child: BasketContent(
+                        basket: _basket,
+                        forecasts: _stockForecast,
+                        clocks: _clocks,
+                        stocksModel: _stocksModel,
+                        items: _allTornItems,
+                        profile: _profile,
+                        onClose: () => setState(() => _basketOpen = false),
+                      ),
+                    ),
+                  ),
+              ],
+            );
           },
         ),
       ),
     );
+  }
+
+  Widget _buildFailedBody() {
+    return RefreshIndicator(
+      onRefresh: _onRefresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(
+            height: MediaQuery.sizeOf(context).height / 2,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Image.asset('images/icons/airplane.png', height: 100),
+                const SizedBox(height: 15),
+                const Text(
+                  'OOPS!',
+                  style: TextStyle(color: Colors.red, fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 30, vertical: 20),
+                  child: Text('There was an error getting the information, please try again later or pull to refresh!'),
+                ),
+                ElevatedButton(onPressed: _reload, child: const Text('Retry')),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _reload() {
+    final load = _fetchApiInformation(++_loadId);
+    setState(() {
+      _basketOpen = false;
+      _stocksModel = ForeignStockInModel();
+      _filteredStocksCards.clear();
+      _stockCategories = null;
+      _apiCalled = load;
+    });
+  }
+
+  void _onSourceChanged(StockSource source) {
+    final changed = source != _sources.first;
+    _settingsProvider!.foreignStocksSource = source;
+    final loading = _finishedLoad != _loadId;
+    if (changed || loading || !_apiSuccess || _isDataFromCache) {
+      _reload();
+    } else {
+      setState(() {});
+    }
+  }
+
+  void _onMixChanged(bool mix) {
+    _settingsProvider!.foreignStocksMix = mix;
+    _reload();
   }
 
   void _goBack(bool flag, bool shortTap) {
@@ -370,255 +469,184 @@ class ForeignStockPageState extends State<ForeignStockPage> {
         ],
       ),
       actions: <Widget>[
+        if (_clocks.abroad)
+          Tooltip(
+            message: "Visit country",
+            triggerMode: TooltipTriggerMode.manual,
+            child: InkResponse(
+              radius: 24,
+              onTap: () => _goBack(true, true),
+              onLongPress: () => _goBack(true, false),
+              child: const SizedBox.square(dimension: 48, child: Center(child: VisitCountryIcon())),
+            ),
+          ),
+        if (_settingsProvider!.worldFlightsEnabledRemoteConfig && !_files.sample)
+          IconButton(
+            icon: const Icon(MdiIcons.earth),
+            tooltip: "World flights",
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WorldFlightsPage())),
+          ),
         if (_inventoryEnabled)
           IconButton(
             icon: Icon(MdiIcons.packageVariantClosed, color: _inventoryComplete ? Colors.green : Colors.white),
             tooltip: "Load inventory",
             onPressed: _requestInventory,
           ),
-        PopupMenuButton<StockSort>(
-          icon: const Icon(Icons.sort),
-          onSelected: (choice) {
-            if (choice.type == StockSortType.inventoryQuantity) _requestInventory();
-            _sortStocks(choice);
-          },
-          itemBuilder: (BuildContext context) {
-            return _popupChoices.where(_isSortAvailable).map((StockSort choice) {
-              return PopupMenuItem<StockSort>(
-                value: choice,
-                child: Text(
-                  choice.description!,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: choice.description == _currentSort!.description ? FontWeight.bold : FontWeight.normal,
-                    fontStyle: choice.description == _currentSort!.description ? FontStyle.italic : FontStyle.normal,
-                  ),
-                ),
-              );
-            }).toList();
-          },
-        ),
-        IconButton(
-          icon: const Icon(MdiIcons.eyeRemoveOutline),
-          onPressed: _hiddenStocks.isEmpty && _blacklistedItemIds.isEmpty
-              ? null
-              : () {
-                  showDialog<void>(
-                    context: context,
-                    builder: (BuildContext context) {
-                      return HiddenForeignStockDialog(
-                        hiddenStocks: _hiddenStocks,
-                        blacklistedItemIds: _blacklistedItemIds,
-                        allTornItems: _allTornItems,
-                        themeProvider: _themeProvider,
-                        unhide: _unhideMember,
-                        unblacklist: _unblacklistItem,
-                      );
-                    },
-                  );
-                },
-        ),
-        IconButton(
-          icon: const Icon(Icons.settings),
-          onPressed: () {
-            _showOptionsDialog();
-          },
+        BasketIconButton(
+          basket: _basket,
+          open: _basketOpen,
+          onPressed: _apiSuccess ? () => setState(() => _basketOpen = !_basketOpen) : null,
         ),
       ],
     );
   }
 
-  void _toggleFilterSheet() {
-    setState(() => _isFilterSheetOpen = !_isFilterSheetOpen);
-  }
-
-  Widget _filterSheetContent() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 15.0),
-      child: Container(
-        decoration: BoxDecoration(
-          color: _themeProvider!.secondBackground,
-          borderRadius: const BorderRadius.only(topLeft: Radius.circular(24.0), topRight: Radius.circular(24.0)),
-          boxShadow: [BoxShadow(blurRadius: 2.0, color: Colors.orange[800]!)],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const SizedBox(height: 18.0),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Container(
-                  width: 30,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: Colors.grey[400],
-                    borderRadius: const BorderRadius.all(Radius.circular(12.0)),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 40.0),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const SizedBox(width: 40),
-                Flexible(child: SizedBox(height: 90, width: 220, child: _toggleFlagsFilterWidget())),
-                SizedBox(
-                  width: 40,
-                  child: Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: GestureDetector(
-                      child: const Icon(MdiIcons.filterVariant, size: 30),
-                      onTap: () {
-                        var orderType = "";
-                        if (!_alphabeticalFilter) {
-                          orderType = "Showing countries alphabetically";
-                        } else {
-                          orderType = "Showing countries by flight time";
-                        }
-                        _transformAlphabeticalTime();
-                        BotToast.showText(
-                          text: orderType,
-                          textStyle: const TextStyle(fontSize: 14, color: Colors.white),
-                          contentColor: Colors.grey[700]!,
-                          contentPadding: const EdgeInsets.all(10),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20.0),
-            SizedBox(height: 35, child: _toggleTypeFilterWidget()),
-            const SizedBox(height: 30.0),
-          ],
-        ),
-      ),
+  Widget _buildOptionsSheet() {
+    return StockOptionsSheet(
+      controller: _sheetController,
+      onClose: () {
+        if (_sheetOpen) setState(() => _sheetOpen = false);
+      },
+      countries: _alphabeticalFilter ? _countriesAlphabetical : _countriesByTime,
+      flags: _filteredFlags,
+      alphabetical: _alphabeticalFilter,
+      onFlagTapped: (index) {
+        final all = index == _filteredFlags.length - 1;
+        setState(() {
+          if (all) {
+            _filteredFlags.fillRange(0, _filteredFlags.length, !_filteredFlags[index]);
+          } else {
+            _filteredFlags[index] = !_filteredFlags[index];
+            _filteredFlags[_filteredFlags.length - 1] = !_filteredFlags.take(_filteredFlags.length - 1).contains(false);
+          }
+        });
+        _saveFilteredFlags();
+        _filterAndSortTopLists();
+      },
+      onCountryOrderTapped: _transformAlphabeticalTime,
+      typeNames: _typeCodes,
+      types: _filteredTypes,
+      onTypeTapped: (index) {
+        _filteredTypes[index] = !_filteredTypes[index];
+        Prefs().setStockTypeFilter([for (final enabled in _filteredTypes) enabled ? '1' : '0']);
+        _filterAndSortTopLists();
+      },
+      onShowAllTypes: _showAllItemFilters,
+      museumSets: _museumSets(),
+      more: _buildMoreOptions(),
     );
   }
 
-  Widget _toggleFlagsFilterWidget() {
-    var flags = [];
-    if (_alphabeticalFilter) {
-      flags = [
-        Image.asset('images/flags/stock/argentina.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/canada.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/cayman.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/china.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/hawaii.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/japan.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/mexico.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/south-africa.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/switzerland.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/uae.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/uk.png', width: 25, height: 25),
-        Icon(Icons.select_all, color: _themeProvider!.mainText),
-      ];
-    } else {
-      flags = [
-        Image.asset('images/flags/stock/mexico.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/cayman.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/canada.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/hawaii.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/uk.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/argentina.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/switzerland.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/japan.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/china.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/uae.png', width: 25, height: 25),
-        Image.asset('images/flags/stock/south-africa.png', width: 25, height: 25),
-        Icon(Icons.select_all, color: _themeProvider!.mainText),
-      ];
-    }
+  Widget _buildMoreOptions() {
+    final now = DateTime.now();
+    final limit = _travelLimit;
 
-    return GridView.count(
-      shrinkWrap: true,
-      crossAxisCount: 6,
-      mainAxisSpacing: 2.0,
-      crossAxisSpacing: 2.0,
-      children: flags.asMap().entries.map((widget) {
-        return ToggleButtons(
-          constraints: const BoxConstraints(minWidth: 30.0),
-          highlightColor: Colors.orange,
-          selectedBorderColor: Colors.green,
-          isSelected: [_filteredFlags[widget.key]],
-          children: [widget.value],
-          onPressed: (_) {
-            setState(() {
-              if (widget.key == 11) {
-                if (_filteredFlags[widget.key]) {
-                  for (int i = 0; i < _filteredFlags.length; i++) {
-                    _filteredFlags[i] = false;
-                  }
-                } else {
-                  for (int i = 0; i < _filteredFlags.length; i++) {
-                    _filteredFlags[i] = true;
-                  }
-                }
-              } else {
-                _filteredFlags[widget.key] = !_filteredFlags[widget.key];
-                bool allFlagsSelected = true;
-                for (int i = 0; i < _filteredFlags.length - 1; i++) {
-                  if (_filteredFlags[i] == false) {
-                    allFlagsSelected = false;
-                  }
-                }
-                _filteredFlags[11] = allFlagsSelected;
-              }
-            });
-            _saveFilteredFlags();
-            _filterAndSortTopLists();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        StockTripOptions(
+          flightTicket: _askedFlightTicket,
+          onFlightTicketAnswer: _answerFlightTicket,
+          ticket: _settingsProvider!.travelTicket ?? TravelTicket.private,
+          onTicketChanged: (ticket) {
+            _settingsProvider!.changeTravelTicket = ticket;
+            _recalculateProfit();
+            setState(() {});
           },
-        );
-      }).toList(),
+          capacity: _basket.baseCapacity,
+          onCapacityChanged: _basket.setCapacity,
+          fee: _settingsProvider!.foreignStockSellingFee,
+          onFeeChanged: (fee) {
+            _settingsProvider!.changeForeignStockSellingFee = fee;
+            _recalculateProfit();
+            setState(() {});
+          },
+        ),
+        StockClockOptions(
+          onlyFits: _onlyTripsThatFit,
+          onOnlyFitsChanged: (value) {
+            setState(() => _onlyTripsThatFit = value);
+            Prefs().setStockOnlyTripsThatFit(value);
+            _loadOcClock();
+          },
+          clocks: _clocks.active,
+          clockTimes: {
+            for (final MapEntry(key: clock, value: at) in _clocks.readyAt(now).entries)
+              if (at != null && at.isAfter(now)) clock: _formatHour(at),
+          },
+          onClockTapped: (clock) {
+            _clocks.toggle(clock);
+            _loadOcClock();
+          },
+          limit: limit,
+          limitTime: limit == null ? null : _formatHour(limit.at),
+          ocLoading: _clocks.ocLoading,
+          ocFailed: _clocks.ocFailed && _onlyTripsThatFit && _clocks.active.contains(TravelClock.oc),
+        ),
+        _viewOptions(),
+      ],
     );
   }
 
-  Widget _toggleTypeFilterWidget() {
-    return GridView.count(
-      shrinkWrap: true,
-      crossAxisCount: 1,
-      scrollDirection: Axis.horizontal,
-      mainAxisSpacing: 2.0,
-      crossAxisSpacing: 2.0,
-      children:
-          [
-            Image.asset(
-              'images/icons/ic_flower_black_48dp.png',
-              width: 25,
-              height: 25,
-              color: _themeProvider!.mainText,
-            ),
-            Image.asset('images/icons/ic_dog_black_48dp.png', width: 25, height: 25, color: _themeProvider!.mainText),
-            Image.asset('images/icons/ic_pill_black_48dp.png', width: 25, height: 25, color: _themeProvider!.mainText),
-            Icon(MdiIcons.fingerprint, color: _themeProvider!.mainText),
-            Icon(MdiIcons.packageVariantClosed, color: _themeProvider!.mainText),
-          ].asMap().entries.map((widget) {
-            int dataIndex = widget.key;
-            if (widget.key == 3) dataIndex = 4;
-            if (widget.key == 4) dataIndex = 3;
-
-            return ToggleButtons(
-              constraints: const BoxConstraints(minWidth: 30.0),
-              highlightColor: Colors.orange,
-              selectedBorderColor: Colors.green,
-              isSelected: [_filteredTypes[dataIndex]],
-              onPressed: (_) {
-                setState(() {
-                  _filteredTypes[dataIndex] = !_filteredTypes[dataIndex];
-                });
-                final saveList = <String>[];
-                for (final b in _filteredTypes) {
-                  b ? saveList.add('1') : saveList.add('0');
-                }
-                Prefs().setStockTypeFilter(saveList);
-                _filterAndSortTopLists();
-              },
-              children: [widget.value],
-            );
-          }).toList(),
+  Widget _viewOptions() {
+    return StockViewOptions(
+      sorts: _popupChoices.where(_isSortAvailable).toList(),
+      sort: _currentSort?.type,
+      onSortSelected: (choice) {
+        if (_sortsByInventory(choice.type)) _requestInventory();
+        _sortStocks(choice);
+      },
+      lastUpdate: _finishedLoad != _loadId ? null : _shownUpdate,
+      provider: _providerName,
+      displaySwitches: [
+        (
+          label: "Show inventory quantities",
+          value: _inventoryEnabled,
+          onChanged: (value) {
+            setState(() => _inventoryEnabled = value);
+            Prefs().setShowForeignInventory(value);
+            if (value) _requestInventory();
+            if (!value && _sortsByInventory(_currentSort?.type)) {
+              _sortStocks(StockSort(type: StockSortType.country));
+            }
+          },
+        ),
+        (
+          label: "Show arrival time",
+          value: _showArrivalTime,
+          onChanged: (value) {
+            setState(() => _showArrivalTime = value);
+            Prefs().setShowArrivalTime(value);
+          },
+        ),
+        (
+          label: "Bars/cooldown analysis",
+          value: _showBarsCooldownAnalysis,
+          onChanged: (value) {
+            setState(() => _showBarsCooldownAnalysis = value);
+            Prefs().setShowBarsCooldownAnalysis(value);
+          },
+        ),
+        (
+          label: "Auto-filter by destination",
+          value: _autoFilterOnTravel,
+          onChanged: (value) {
+            setState(() => _autoFilterOnTravel = value);
+            Prefs().setStockAutoFilterOnTravel(value);
+          },
+        ),
+      ],
+      sources: _sources,
+      onSourceChanged: _onSourceChanged,
+      mix: _settingsProvider!.foreignStocksPlayerDataRemoteConfig ? _settingsProvider!.foreignStocksMix : null,
+      excluded: _settingsProvider!.foreignStocksExcluded,
+      onMixChanged: _onMixChanged,
+      hiddenStocks: _hiddenStocks,
+      blacklistedItems: {
+        for (final id in _blacklistedItemIds) id: _allTornItems?.items?[id.toString()]?.name ?? 'Item #$id',
+      },
+      onUnhide: _unhideMember,
+      onUnblacklist: _unblacklistItem,
     );
   }
 
@@ -711,8 +739,11 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     return _filteredFlags[flagIndex];
   }
 
-  List<ForeignStock> get _visibleStocks {
-    Iterable<ForeignStock> visibleStocks = _filteredStocksCards;
+  List<ForeignStock> get _visibleStocks =>
+      _inShownCountries(_filteredStocksCards).where((stock) => !_isHidden(stock)).toList();
+
+  Iterable<ForeignStock> _inShownCountries(Iterable<ForeignStock> stocks) {
+    Iterable<ForeignStock> visibleStocks = stocks;
 
     // The destination filter replaces the saved country filter, it does not add to it,
     // otherwise a narrow country selection would hide the place we are traveling to
@@ -723,28 +754,143 @@ class ForeignStockPageState extends State<ForeignStockPage> {
       visibleStocks = visibleStocks.where(_countryFlagEnabled);
     }
 
-    if (_hiddenStocks.isEmpty && _blacklistedItemIds.isEmpty) {
-      return List<ForeignStock>.from(visibleStocks);
+    final limit = _travelLimit;
+    if (_onlyTripsThatFit && limit != null && temporaryCountry == null) {
+      final fits = tripsThatFit(
+        now: DateTime.now(),
+        limit: limit.at,
+        ticket: _settingsProvider!.travelTicket ?? TravelTicket.private,
+        reductionPercent: _settingsProvider!.travelTimeReduction,
+      ).toSet();
+      visibleStocks = visibleStocks.where((stock) => fits.contains(stock.country));
     }
 
-    return visibleStocks.where((stock) {
-      if (_blacklistedItemIds.contains(stock.id)) return false;
-      for (final h in _hiddenStocks) {
-        if (h.id == stock.id && h.countryCode == stock.countryCode) {
-          return false;
-        }
-      }
-      return true;
-    }).toList();
+    return visibleStocks;
   }
+
+  List<CountryOrigin> get _shownOrigins => _source != StockSource.tornPda
+      ? const []
+      : countryOrigins(
+          _inShownCountries([
+            for (final details in _stocksModel.countries?.values ?? <CountryDetails>[]) ...?details.stocks,
+          ]),
+        );
+
+  // Newest record in view
+  int? get _shownTimestamp {
+    final updated = [for (final origin in _shownOrigins) origin.updated];
+    return updated.isEmpty ? _stocksModel.timestamp : updated.reduce((a, b) => a > b ? a : b);
+  }
+
+  String get _shownUpdate => _shownTimestamp == null ? 'unknown' : _timeStampToString(_shownTimestamp!);
+
+  TravelLimit? get _travelLimit => _clocks.limit(DateTime.now());
+
+  void _onControllerChanged() {
+    if (mounted) setState(() {});
+  }
+
+  String _formatHour(DateTime time) => TimeFormatter(
+    inputTime: time,
+    timeFormatSetting: _settingsProvider!.currentTimeFormat,
+    timeZoneSetting: _settingsProvider!.currentTimeZone,
+  ).formatHour!;
+
+  String? get _providerName => _isDataFromCache ? 'Torn PDA backup' : _source?.label;
+
+  TravelTicket? get _askedFlightTicket => flightTicketToAsk(
+    state: _profile?.status?.state,
+    method: _profile?.travel?.method,
+    usual: _settingsProvider!.travelTicket,
+    dismissed: _flightTicketDismissed,
+  );
+
+  void _answerFlightTicket(bool keep) {
+    final flight = _askedFlightTicket;
+    if (keep && flight != null) {
+      _settingsProvider!.changeTravelTicket = flight;
+      _recalculateProfit();
+    }
+    setState(() => _flightTicketDismissed = !keep);
+  }
+
+  ({String name, MuseumSetCount count})? _museumSets() {
+    final bool flowers = _filteredTypes[0];
+    if (flowers == _filteredTypes[1] || _filteredTypes.skip(2).any((enabled) => enabled)) return null;
+
+    final catalog = _allTornItems?.items;
+    final amounts = _inventoryEnabled ? _inventoryProvider.amountsById(flowers ? 'Flower' : 'Plushie') : null;
+    if (catalog == null || amounts == null) return null;
+
+    String? nameOf(int id) => catalog[id.toString()]?.name;
+    return (
+      name: flowers ? 'Flower' : 'Plushie',
+      count: countMuseumSets(
+        flowers ? flowerSetItems : plushieSetItems,
+        inventory: amountsByName(amounts.inventory, nameOf),
+        display: amountsByName(amounts.display, nameOf),
+      ),
+    );
+  }
+
+  void _loadOcClock() {
+    _clocks.loadOc(wanted: (_onlyTripsThatFit || _clocks.abroad) && _settingsProvider!.travelOrganizedCrimeWarning);
+  }
+
+  Widget _buildHeader() {
+    final limit = _onlyTripsThatFit ? _travelLimit : null;
+    return StockWindowHeader(
+      countries: _temporaryDestinationFilterActive
+          ? 'Travel destination: $_effectiveDestinationCountry only'
+          : 'Countries: $_countriesFilteredText',
+      types: _typesFilteredText,
+      museumSets: _museumSets(),
+      onShowAllTypes: _hasItemFiltersApplied ? _showAllItemFilters : null,
+      limit: limit,
+      limitTime: limit == null ? null : _formatHour(limit.at),
+      leaveBefore: _clocks.lastDeparture(_settingsProvider!, DateTime.now()) == null ? null : _clocks,
+      hiddenStocks: _hiddenStocks.length,
+      blacklistedItems: _blacklistedItemIds.length,
+      flightTicket: _askedFlightTicket,
+      onFlightTicketAnswer: _answerFlightTicket,
+      source: _source,
+      origins: [
+        for (final origin in _shownOrigins)
+          (
+            source: origin.source,
+            country: CountryHelper.getFullName(origin.country),
+            sourceName: origin.source?.label ?? 'Unknown',
+            age: stockAgeText(
+              DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(origin.updated * 1000)),
+            ),
+          ),
+      ],
+      lastUpdate: _shownUpdate,
+      background: _themeProvider!.canvas,
+      cardColor: _themeProvider!.cardColor,
+      textColor: _themeProvider!.mainText,
+    );
+  }
+
+  // Each record names its writer
+  String? _providerNameOf(ForeignStock stock) =>
+      _source == StockSource.tornPda ? stockSourceOf(stock.source)?.label ?? _providerName : _providerName;
+
+  bool _isHidden(ForeignStock stock) =>
+      _blacklistedItemIds.contains(stock.id) ||
+      _hiddenStocks.any((hidden) => hidden.id == stock.id && hidden.countryCode == stock.countryCode);
 
   Widget _buildStockListItem(int index, List<ForeignStock> visibleStocks) {
     if (index == 0) {
       return Column(
         children: [
-          if (_isTourismDay()) _tourismBanner(),
+          if (_tourismDay()) _tourismBanner(),
           if (_temporaryDestinationFilterActive) _temporaryDestinationBanner(),
           _buildHeader(),
+          if (_source == StockSource.tornPda &&
+              stockPlayersOnly(_settingsProvider!.foreignStocksExcluded) &&
+              _stocksModel.countries!.isEmpty)
+            const Padding(padding: EdgeInsets.all(30), child: Text('No data from Torn PDA players yet')),
         ],
       );
     }
@@ -758,161 +904,17 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     return _buildStockCard(stock, displayShowcase: displayShowcase);
   }
 
-  Widget _buildHeader() {
-    final Widget lastUpdateDetails = Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-      child: Row(
-        children: <Widget>[
-          Flexible(
-            child: Row(
-              children: [
-                const Text('Last server update: ', style: TextStyle(fontSize: 11)),
-                const SizedBox(width: 2),
-                Flexible(
-                  child: Text(_timeStampToString(_stocksModel.timestamp!), style: const TextStyle(fontSize: 11)),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-
-    final Widget countriesFilterDetails = Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-      child: Row(
-        children: <Widget>[
-          Text(
-            _temporaryDestinationFilterActive ? 'Travel destination: ' : 'Countries: ',
-            style: const TextStyle(fontSize: 11),
-          ),
-          const SizedBox(width: 2),
-          Flexible(
-            child: Text(
-              _temporaryDestinationFilterActive ? '$_effectiveDestinationCountry only' : _countriesFilteredText,
-              style: const TextStyle(fontSize: 11),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    final Widget typesFilterDetails = Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 15),
-      child: Row(
-        children: <Widget>[
-          const Text('Items: ', style: TextStyle(fontSize: 11)),
-          const SizedBox(width: 2),
-          Flexible(child: Text(_typesFilteredText, style: const TextStyle(fontSize: 11))),
-          if (_hasItemFiltersApplied)
-            GestureDetector(
-              onTap: _showAllItemFilters,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 10),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.orange[800]!, width: 1),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    'SHOW ALL',
-                    style: TextStyle(fontSize: 10, color: Colors.orange[800], fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-
-    Widget hiddenDetails = const SizedBox.shrink();
-    if (_hiddenStocks.isNotEmpty || _blacklistedItemIds.isNotEmpty) {
-      final parts = <String>[];
-      if (_hiddenStocks.isNotEmpty) {
-        parts.add('${_hiddenStocks.length} hidden stock${_hiddenStocks.length == 1 ? "" : "s"}');
-      }
-      if (_blacklistedItemIds.isNotEmpty) {
-        parts.add('${_blacklistedItemIds.length} blacklisted item${_blacklistedItemIds.length == 1 ? "" : "s"}');
-      }
-      hiddenDetails = Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 15),
-        child: Row(
-          children: <Widget>[Text(parts.join(', '), style: TextStyle(fontSize: 11, color: Colors.orange[800]))],
-        ),
-      );
-    }
-
-    Widget providerIcon = const SizedBox.shrink();
-    if (_yataSuccess) {
-      providerIcon = GestureDetector(
-        child: Column(
-          children: [
-            const Text("PROVIDER", style: TextStyle(fontSize: 10)),
-            const SizedBox(height: 4),
-            Image.asset('images/icons/yata_logo.png', height: 36),
-          ],
-        ),
-        onTap: () {
-          BotToast.showText(
-            text: "Data provided by YATA",
-            textStyle: const TextStyle(fontSize: 13, color: Colors.white),
-            contentColor: Colors.blue,
-            clickClose: true,
-            duration: const Duration(seconds: 4),
-            contentPadding: const EdgeInsets.all(10),
-          );
-        },
-      );
-    } else if (_prometheusSuccess) {
-      providerIcon = GestureDetector(
-        child: Column(
-          children: [
-            const Text("PROVIDER", style: TextStyle(fontSize: 10)),
-            const SizedBox(height: 4),
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.grey[800]!, width: 2),
-                shape: BoxShape.circle,
-                image: const DecorationImage(fit: BoxFit.fill, image: AssetImage('images/icons/prometheus_logo.png')),
-              ),
-            ),
-          ],
-        ),
-        onTap: () {
-          BotToast.showText(
-            text: "Data provided by Prometheus",
-            textStyle: const TextStyle(fontSize: 13, color: Colors.white),
-            contentColor: Colors.blue,
-            clickClose: true,
-            duration: const Duration(seconds: 4),
-            contentPadding: const EdgeInsets.all(10),
-          );
-        },
-      );
-    }
-
-    return Row(
-      children: [
-        Flexible(
-          child: Column(children: [lastUpdateDetails, countriesFilterDetails, typesFilterDetails, hiddenDetails]),
-        ),
-        Padding(padding: const EdgeInsets.fromLTRB(0, 8, 15, 8), child: providerIcon),
-      ],
-    );
-  }
-
   Widget _buildStockCard(ForeignStock stock, {required bool displayShowcase}) {
     return ForeignStockCard(
       foreignStock: stock,
-      capacity: _effectiveCapacity,
+      capacity: _basket.capacity,
       inventoryEnabled: _inventoryEnabled,
       showArrivalTime: _showArrivalTime,
       showBarsCooldownAnalysis: _showBarsCooldownAnalysis,
       profile: _profile,
       flagPressedCallback: _onFlagPressed,
+      inBasket: _inBasket(stock),
+      basketCallback: _toggleBasket,
       requestMoneyRefresh: _refreshMoney,
       memberHiddenCallback: _hideMember,
       memberBlacklistCallback: _blacklistItem,
@@ -923,11 +925,9 @@ class ForeignStockPageState extends State<ForeignStockPage> {
       travelingCountryFullName: _profile!.travel!.destination,
       displayShowcase: displayShowcase,
       isDataFromCache: _isDataFromCache,
-      providerName: _yataSuccess
-          ? "YATA"
-          : _prometheusSuccess
-          ? "Prometheus"
-          : null,
+      providerName: _providerNameOf(stock),
+      stockForecast: _stockForecast,
+      countryStocks: [...?_stocksModel.countries?[stock.countryCode]?.stocks?.where((other) => !_isHidden(other))],
       key: ValueKey('${stock.id}-${stock.countryCode}'),
     );
   }
@@ -950,7 +950,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Text(
-                  'Tourism Day: capacity doubled ($_capacity → $_effectiveCapacity)\n',
+                  'Tourism Day: capacity doubled (${_basket.baseCapacity} → ${_basket.capacity})\n',
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
                 ),
                 const Text(
@@ -1033,11 +1033,11 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     _filterAndSortTopLists();
   }
 
-  Future<void> _fetchApiInformation() async {
+  Future<void> _fetchApiInformation(int load) async {
     try {
       // Get all APIs with fallback system
-      var apiReturn = await fetchApiProviders();
-      if (!apiReturn.providersSuccess) {
+      var apiReturn = await fetchApiProviders(load);
+      if (load != _loadId || !apiReturn.providersSuccess) {
         return;
       } else {
         // Show success message for debugging if needed
@@ -1049,7 +1049,8 @@ class ForeignStockPageState extends State<ForeignStockPage> {
         );
       }
 
-      await Future.wait<void>([tornItems(), profileMisc()]);
+      await Future.wait<void>([tornItems(load), profileMisc(load)]);
+      if (load != _loadId) return;
 
       if (_isDataFromCache && !_apiSuccess) {
         // Allow rendering with cached data
@@ -1062,6 +1063,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
       }
 
       await _inventoryProvider.restored;
+      if (load != _loadId) return;
 
       _stocksModel.countries!.forEach((countryKey, countryDetails) {
         for (final stock in countryDetails.stocks!) {
@@ -1069,19 +1071,9 @@ class ForeignStockPageState extends State<ForeignStockPage> {
           final itemMatch = _allTornItems?.items?[stock.id!.toString()];
 
           if (itemMatch != null) {
-            // Calculate value as market_value - cost
-            // stock.value = (itemMatch.marketValue ?? 1) - (stock.cost ?? 1);
-            // Apply selling fee
-            double sellPrice = (itemMatch.marketValue ?? 1).toDouble();
-            double feePercent = _settingsProvider!.foreignStockSellingFee.toDouble();
-            double fee = sellPrice * (feePercent / 100.0);
-            double cost = (stock.cost ?? 1).toDouble();
-            stock.value = (sellPrice - fee - cost).round();
-
             // Assign item type based on Torn API data
             stock.itemType = itemMatch.type ?? ItemType.OTHER;
           } else {
-            stock.value = 0;
             stock.itemType = ItemType.OTHER;
           }
 
@@ -1091,21 +1083,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
           stock.countryFullName = CountryHelper.getFullName(stock.country);
 
           // Other fields contained in Yata and in Torn
-          stock.profit =
-              (stock.value /
-                      (TravelTimes.travelTimeMinutesOneWay(
-                            ticket: _settingsProvider!.travelTicket,
-                            countryCode: stock.country,
-                            reductionPercent: _settingsProvider!.travelTimeReduction,
-                          ) *
-                          2 /
-                          60))
-                  .round();
-
-          // For live data: use country timestamp; for cached data: preserve individual timestamps
-          if (!_isDataFromCache) {
-            stock.timestamp = countryDetails.update;
-          }
+          _assignProfit(stock, itemMatch);
 
           stock.arrivalTime = DateTime.now().add(
             Duration(
@@ -1126,39 +1104,61 @@ class ForeignStockPageState extends State<ForeignStockPage> {
 
       unawaited(_loadInventory());
     } catch (e, t) {
-      _apiSuccess = false;
+      if (load == _loadId) _apiSuccess = false;
 
       logToUser("YATA debug catch: $e, $t", duration: 4);
+    } finally {
+      if (load == _loadId) _finishedLoad = load;
     }
   }
 
   /// Get data from external API providers (YATA/Prometheus)
-  Future<({bool apiSuccess, String apiMessage})> _getFromExternalProvider({required String provider}) async {
-    // Debug mode: Force timeout to test Torn PDA Database fallback
-    if (kForceExternalApiTimeoutForeignStocks) {
-      log("🚨 DEBUG MODE: Forcing timeout for $provider API to test fallback");
-      return (apiSuccess: false, apiMessage: "DEBUG: Forced timeout for testing fallback");
+  Future<({ForeignStockInModel? model, String message, bool unreachable})> _getFromSource(
+    StockSource source, {
+    required bool quick,
+    required int load,
+  }) async {
+    if (kDebugMode && kForceStockSourceFailures.contains(source)) {
+      log("🚨 DEBUG MODE: Forcing timeout for ${source.label} to test fallback");
+      return (model: null, message: "DEBUG: Forced timeout for testing fallback", unreachable: true);
     }
 
-    String url = "https://yata.yt/api/v1/travel/export/";
-    if (provider == "prometheus") url = "https://api.prombot.co.uk/api/travel";
-
+    final provider = source.name;
+    final excluded = _settingsProvider!.foreignStocksExcluded;
     String lastError = "";
     Object? failure;
     int? status;
     for (int attempt = 0; attempt < 2; attempt++) {
       try {
-        final responseDB = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 6));
-        if (responseDB.statusCode == 200) {
-          _stocksModel = foreignStockInModelFromJson(responseDB.body);
-          _stockCategories = null;
-          if (provider == "yata") _yataSuccess = true;
-          if (provider == "prometheus") _prometheusSuccess = true;
-          return (apiSuccess: true, apiMessage: "");
+        Uint8List? body;
+        Uint8List? workerFile;
+        if (source == StockSource.tornPda) {
+          final files = await _stockFiles.read(
+            viaWorker: _settingsProvider!.foreignStocksPdaServerRemoteConfig,
+            workerFile: _settingsProvider!.foreignStocksPlayerDataRemoteConfig,
+            timeout: stockResponseTimeout,
+            r2WhenUnreachable: false,
+          );
+          // Player data only comes from the worker
+          final playersOnly = stockPlayersOnly(excluded);
+          if (files.error case final error? when files.worker == null && (playersOnly || files.firebase == null)) {
+            throw error;
+          }
+          body = files.firebase;
+          workerFile = files.worker;
+        } else {
+          final response = await _client.get(Uri.parse(source.url!)).timeout(stockResponseTimeout);
+          if (response.statusCode != 200) throw HttpStatusException(response.statusCode);
+          body = response.bodyBytes;
         }
-        lastError = "Status code ${responseDB.statusCode}";
-        status = responseDB.statusCode;
+        final model = stockSourceModel(source, body, workerFile: workerFile, now: DateTime.now(), excluded: excluded);
+        if (model == null) return (model: null, message: "Outdated or empty", unreachable: false);
+        return (model: model, message: "", unreachable: false);
+      } on HttpStatusException catch (e) {
+        lastError = "Status code ${e.status}";
+        status = e.status;
         failure = null;
+        if (source == StockSource.tornPda && status == 404) break;
       } on TimeoutException catch (e) {
         // Already waited long enough: move on to the next provider
         lastError = "Timed out";
@@ -1167,33 +1167,31 @@ class ForeignStockPageState extends State<ForeignStockPage> {
       } catch (e) {
         lastError = e.toString();
         failure = e;
+        if (quick && stockSourceUnreachable(e)) break;
       }
+      if (load != _loadId) break;
       if (attempt == 0) await Future.delayed(const Duration(seconds: 2));
     }
 
+    if (load != _loadId) return (model: null, message: "Superseded by a newer load", unreachable: false);
     unawaited(UsageCounters.apiError(provider, failure, status: failure == null ? status : null));
     logToUser("Provider: $provider, Error: $lastError");
-    return (apiSuccess: false, apiMessage: lastError);
+    return (model: null, message: lastError, unreachable: stockSourceUnreachable(failure));
   }
 
-  /// Get data from Torn PDA Database (Firebase fallback)
-  Future<({bool apiSuccess, String apiMessage})> _getFromTornPDADatabase() async {
+  /// Get data from Torn PDA backup (Firebase fallback)
+  Future<({ForeignStockInModel? model, String message})> _getFromTornPDADatabase(Set<StockSource> excluded) async {
     try {
       final tornPDAData = await FirebaseRtdbHelper().getTornPDAStocksData();
-      if (tornPDAData != null && tornPDAData.isNotEmpty) {
-        // Convert Torn PDA Database format to expected model
-        _stocksModel = _convertTornPDADataToModel(tornPDAData);
-        _stockCategories = null;
-
-        if (_stocksModel.countries != null && _stocksModel.countries!.isNotEmpty) {
-          return (apiSuccess: true, apiMessage: "Valid cached data retrieved from Torn PDA Database");
-        } else {
-          return (apiSuccess: false, apiMessage: "Torn PDA Database contains no valid stock data");
-        }
+      if (tornPDAData == null || tornPDAData.isEmpty) {
+        return (model: null, message: "No data available in Torn PDA backup");
       }
-      return (apiSuccess: false, apiMessage: "No data available in Torn PDA Database");
+
+      final model = stockDatabaseModel(tornPDAData, excluded: excluded);
+      if (model.countries!.isEmpty) return (model: null, message: "Torn PDA backup contains no valid stock data");
+      return (model: model, message: "");
     } catch (e) {
-      return (apiSuccess: false, apiMessage: "Torn PDA Database error: $e");
+      return (model: null, message: "Torn PDA backup error: $e");
     }
   }
 
@@ -1208,222 +1206,93 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     );
   }
 
-  /// Show cached data notification
-  void _showCachedDataNotification() {
-    BotToast.showCustomText(
-      duration: const Duration(seconds: 15),
-      onlyOne: true,
-      clickClose: false,
-      crossPage: false,
-      animationDuration: const Duration(milliseconds: 300),
-      animationReverseDuration: const Duration(milliseconds: 300),
-      toastBuilder: (_) => Align(
-        alignment: Alignment.center,
-        child: Card(
-          margin: const EdgeInsets.all(20),
-          color: Colors.orange.shade600,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.warning_amber_outlined, size: 24),
-                    SizedBox(width: 10),
-                    Text('SHOWING CACHED DATA', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  ],
-                ),
-                const SizedBox(height: 15),
-                const Text(
-                  'Main providers could not be reached. Showing cached data from Torn PDA Database.\n\n'
-                  '⚠️ Stock quantities may be outdated\n'
-                  '⚠️ Restock information (charts, flight suggestions) may be incorrect\n\n'
-                  'Please refresh to get live data when APIs are available again.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 14),
-                ),
-                const SizedBox(height: 15),
-                ElevatedButton.icon(
-                  onPressed: () => BotToast.cleanAll(),
-                  icon: const Icon(Icons.close, size: 18, color: Colors.black),
-                  label: const Text('Got it', style: TextStyle(color: Colors.black)),
-                  style: ElevatedButton.styleFrom(foregroundColor: Colors.orange.shade600),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Show all sources failed dialog
-  void _showAllSourcesFailedDialog() {
-    BotToast.showCustomText(
-      duration: const Duration(seconds: 8),
-      onlyOne: true,
-      clickClose: false,
-      crossPage: false,
-      animationDuration: const Duration(milliseconds: 300),
-      animationReverseDuration: const Duration(milliseconds: 300),
-      toastBuilder: (_) => Align(
-        alignment: Alignment.center,
-        child: Card(
-          margin: const EdgeInsets.all(20),
-          color: Colors.orange.shade600,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.error_outline, size: 24),
-                    SizedBox(width: 10),
-                    Text('ALL SOURCES UNAVAILABLE', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  ],
-                ),
-                const SizedBox(height: 15),
-                const Text(
-                  'All data sources (YATA, Prometheus, and Torn PDA Database) are currently unavailable.\n\nPlease try again later.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 14),
-                ),
-                const SizedBox(height: 15),
-                ElevatedButton.icon(
-                  onPressed: () => BotToast.cleanAll(),
-                  icon: const Icon(Icons.close, size: 18, color: Colors.black),
-                  label: const Text('Got it', style: TextStyle(color: Colors.black)),
-                  style: ElevatedButton.styleFrom(foregroundColor: Colors.orange.shade600),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+  void _showBackupNotification(int updated) {
+    final difference = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(updated * 1000));
+    final age = stockAgeText(difference);
+    final color = switch (stockFreshness(difference)) {
+      StockFreshness.fresh => Colors.blue.shade800,
+      StockFreshness.aging => Colors.orange.shade800,
+      StockFreshness.old => Colors.red.shade800,
+    };
+    BotToast.showText(
+      text: "Torn PDA backup, updated ${age == 'now' ? 'seconds' : age} ago",
+      textStyle: const TextStyle(fontSize: 14, color: Colors.white),
+      contentColor: color,
+      duration: const Duration(seconds: 4),
+      contentPadding: const EdgeInsets.all(10),
     );
   }
 
   /// Try providers with fallback system
-  Future<({bool providersSuccess, String providersMessage})> _tryProvidersWithFallback({
-    required String primary,
-    required String backup,
-  }) async {
-    // 1. Try primary provider first
-    final primaryResult = await _getFromExternalProvider(provider: primary);
-    if (primaryResult.apiSuccess) {
-      _apiSuccess = true;
-      return (providersSuccess: true, providersMessage: "Live data from ${primary.toUpperCase()} API");
+  Future<({bool providersSuccess, String providersMessage})> _tryProvidersWithFallback(
+    List<StockSource> sources,
+    int load,
+  ) async {
+    const superseded = (providersSuccess: false, providersMessage: "Superseded by a newer load");
+    // None when the mix is players only
+    final primary = sources.where((source) => source.url != null).firstOrNull;
+    // Hand picks keep the whole backup
+    final backupExcluded = sources.first == StockSource.tornPda
+        ? _settingsProvider!.foreignStocksExcluded
+        : const <StockSource>{};
+    ({ForeignStockInModel? model, String message})? database;
+    final errors = <String>[];
+    for (final source in sources) {
+      final first = source == sources.first;
+      final result = await _getFromSource(source, quick: first || database != null, load: load);
+      if (load != _loadId) return superseded;
+      // An empty reserve does not count
+      if (result.model case final model? when first || (model.countries?.isNotEmpty ?? false)) {
+        _stocksModel = model;
+        _stockCategories = null;
+        _source = source;
+        _apiSuccess = true;
+        final label = source.label.toUpperCase();
+        if (source.url != null && source != primary) {
+          _showBackupProviderNotification(primary!.label.toUpperCase(), label);
+        }
+        final backup = first ? "" : " (${sources.first.label} backup)";
+        return (providersSuccess: true, providersMessage: "Live data from $label API$backup");
+      }
+      errors.add("${source.label.toUpperCase()}: ${result.model == null ? result.message : 'Empty'}");
+      // Quick backup before the other sources
+      if (first && result.unreachable) {
+        database = await _getFromTornPDADatabase(backupExcluded);
+        if (load != _loadId) return superseded;
+        if (database.model != null) break;
+      }
     }
 
-    // 2. Try backup external provider
-    final backupResult = await _getFromExternalProvider(provider: backup);
-    if (backupResult.apiSuccess) {
+    // Try Torn PDA backup as final fallback
+    database ??= await _getFromTornPDADatabase(backupExcluded);
+    if (load != _loadId) return superseded;
+    if (database.model case final model?) {
+      _stocksModel = model;
+      _stockCategories = null;
       _apiSuccess = true;
-      _showBackupProviderNotification(primary.toUpperCase(), backup.toUpperCase());
-      return (providersSuccess: true, providersMessage: "Live data from ${backup.toUpperCase()} API ($primary backup)");
+      _isDataFromCache = true;
+      _showBackupNotification(model.timestamp!);
+      return (providersSuccess: true, providersMessage: "Cached data from Torn PDA backup");
     }
 
-    // 3. Try Torn PDA Database as final fallback
-    final tornPDAResult = await _getFromTornPDADatabase();
-    if (tornPDAResult.apiSuccess) {
-      _apiSuccess = true;
-      _isDataFromCache = true; // MARK AS CACHED - data comes from Firebase
-      _showCachedDataNotification();
-      return (providersSuccess: true, providersMessage: "Cached data from Torn PDA Database");
-    }
-
-    // All three sources failed
-    _showAllSourcesFailedDialog();
-    return (
-      providersSuccess: false,
-      providersMessage:
-          "${primary.toUpperCase()}: ${primaryResult.apiMessage}\n${backup.toUpperCase()}: ${backupResult.apiMessage}\nTorn PDA DB: ${tornPDAResult.apiMessage}",
-    );
+    return (providersSuccess: false, providersMessage: [...errors, "Torn PDA DB: ${database.message}"].join("\n"));
   }
 
-  Future<({bool providersSuccess, String providersMessage})> fetchApiProviders() async {
+  Future<({bool providersSuccess, String providersMessage})> fetchApiProviders(int load) async {
     _apiSuccess = false;
-    _yataSuccess = false;
-    _prometheusSuccess = false;
+    _source = null;
     _isDataFromCache = false;
 
-    // Determine provider order based on user settings
-    final preferYata = _settingsProvider!.foreignStocksDataProvider == "yata";
-
-    return await _tryProvidersWithFallback(
-      primary: preferYata ? "yata" : "prometheus",
-      backup: preferYata ? "prometheus" : "yata",
-    );
+    return await _tryProvidersWithFallback(stockFetchSources(_sources, _settingsProvider!.foreignStocksExcluded), load);
   }
 
-  /// Convert Torn PDA Database format to ForeignStockInModel format
-  /// Now uses real data from Realtime Database: id, cost, lastUpdated
-  ForeignStockInModel _convertTornPDADataToModel(Map<String, dynamic> tornPDAData) {
-    Map<String, CountryDetails> countries = {};
-    Map<String, List<ForeignStock>> stocksByCountry = {};
+  List<StockSource> get _sources => stockSources(
+    fileOption: _settingsProvider!.foreignStocksShowPdaRemoteConfig && !_files.sample,
+    filePicked: _settingsProvider!.foreignStocksFilePicked,
+    preferred: _settingsProvider!.foreignStocksDataProvider,
+  );
 
-    try {
-      tornPDAData.forEach((key, value) {
-        if (value is Map) {
-          final stockData = Map<String, dynamic>.from(value.cast<String, dynamic>());
-
-          final country = stockData['country']?.toString() ?? '';
-          final name = stockData['name']?.toString() ?? 'Unknown Item';
-          final quantity = stockData['quantity'] is int ? stockData['quantity'] : 0;
-
-          // Skip items without valid id, cost, or lastUpdated (obsolete data)
-          if (stockData['id'] is! int || stockData['cost'] is! int || stockData['lastUpdated'] is! int) {
-            return;
-          }
-
-          final id = stockData['id'] as int;
-          final cost = stockData['cost'] as int;
-          final lastUpdated = stockData['lastUpdated'] as int;
-
-          // Skip if no country or name
-          if (country.isEmpty || name.isEmpty || name == 'Unknown Item') return;
-
-          // Use centralized helper for country code conversion
-          final countryCode = CountryHelper.getCodeFromName(country) ?? country.toLowerCase().replaceAll(' ', '');
-
-          final stock = ForeignStock(id: id, name: name, quantity: quantity, cost: cost, countryCode: countryCode);
-
-          // Use real timestamp from Firebase cache
-          stock.timestamp = lastUpdated;
-
-          // Will be calculated later with Torn API data
-          stock.value = 0;
-
-          if (!stocksByCountry.containsKey(countryCode)) {
-            stocksByCountry[countryCode] = [];
-          }
-          stocksByCountry[countryCode]!.add(stock);
-        }
-      });
-
-      // Convert to CountryDetails format only if we have data
-      if (stocksByCountry.isNotEmpty) {
-        stocksByCountry.forEach((countryCode, stocks) {
-          if (stocks.isNotEmpty) {
-            countries[countryCode] = CountryDetails(
-              update: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-              stocks: stocks,
-            );
-          }
-        });
-      }
-    } catch (e) {
-      countries = {};
-    }
-
-    return ForeignStockInModel(countries: countries, timestamp: DateTime.now().millisecondsSinceEpoch ~/ 1000);
-  }
-
-  Future tornItems() async {
+  Future tornItems(int load) async {
     dynamic itemsResponse = await ApiCallsV1.getItems();
 
     String error = "";
@@ -1444,7 +1313,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     }
 
     if (itemsResponse is ApiError) {
-      _apiSuccess = false;
+      if (load == _loadId) _apiSuccess = false;
       if (itemsResponse.errorReason.isNotEmpty) {
         BotToast.showText(
           text: "Torn API response with error: $error",
@@ -1511,12 +1380,12 @@ class ForeignStockPageState extends State<ForeignStockPage> {
         for (final stock in _allStocks) {
           stock.inventoryQuantity = _inventoryQuantity(stock);
         }
-        if (_currentSort?.type == StockSortType.inventoryQuantity) _sortStocks(_currentSort);
+        if (_sortsByInventory(_currentSort?.type)) _sortStocks(_currentSort);
       });
     });
   }
 
-  Future profileMisc() async {
+  Future profileMisc(int load) async {
     dynamic profileResponse = await ApiCallsV1.getOwnProfileExtended(limit: 3);
 
     String error = "";
@@ -1537,7 +1406,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     }
 
     if (profileResponse is ApiError) {
-      _apiSuccess = false;
+      if (load == _loadId) _apiSuccess = false;
       if (profileResponse.errorReason.isNotEmpty) {
         BotToast.showText(
           text: "Torn API response with error: $error",
@@ -1551,6 +1420,8 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     }
 
     _profile = profileResponse;
+    _clocks.useProfile(_profile);
+    _loadOcClock();
   }
 
   void _filterAndSortTopLists() {
@@ -1560,11 +1431,8 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     int totalCountriesShown = 0;
     for (var i = 0; i < _filteredFlags.length - 1; i++) {
       if (_filteredFlags[i]) {
-        if (_alphabeticalFilter) {
-          _countriesFilteredText += firstCountry ? _countryCodesAlphabetical[i] : ', ${_countryCodesAlphabetical[i]}';
-        } else {
-          _countriesFilteredText += firstCountry ? _countryCodesTime[i] : ', ${_countryCodesTime[i]}';
-        }
+        final code = (_alphabeticalFilter ? _countriesAlphabetical : _countriesByTime)[i].code;
+        _countriesFilteredText += firstCountry ? code : ', $code';
         firstCountry = false;
         totalCountriesShown++;
       }
@@ -1605,7 +1473,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     }
 
     final countryMap = <String, CountryDetails>{};
-    _stocksModel.countries!.forEach((countryKey, countryDetails) {
+    _stocksModel.countries?.forEach((countryKey, countryDetails) {
       final stockList = CountryDetails()..stocks = <ForeignStock>[];
       stockList.update = countryDetails.update;
 
@@ -1650,7 +1518,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
         }
       });
 
-      _sortStocks(_currentSort);
+      if (_currentSort != null) _sortStocks(_currentSort);
     });
   }
 
@@ -1691,24 +1559,17 @@ class ForeignStockPageState extends State<ForeignStockPage> {
           });
           Prefs().setStockSort('rarity');
         case StockSortType.inventoryQuantity:
-          _filteredStocksCards.sort(_compareInventory);
+          _filteredStocksCards.sort((a, b) => compareByInventory(a, b, fewestFirst: false));
           Prefs().setStockSort('inventoryQuantity');
+        case StockSortType.inventoryFewest:
+          _filteredStocksCards.sort((a, b) => compareByInventory(a, b, fewestFirst: true));
+          Prefs().setStockSort('inventoryFewest');
         default:
           _filteredStocksCards.sort((a, b) => a.name!.compareTo(b.name!));
           Prefs().setStockSort('name');
           break;
       }
     });
-  }
-
-  // Most owned first, stocks without data last
-  int _compareInventory(ForeignStock a, ForeignStock b) {
-    final int? qa = a.inventoryQuantity;
-    final int? qb = b.inventoryQuantity;
-    if (qa == qb) return 0;
-    if (qa == null) return 1;
-    if (qb == null) return -1;
-    return qb.compareTo(qa);
   }
 
   Future _restoreSharedPreferences() async {
@@ -1757,20 +1618,24 @@ class ForeignStockPageState extends State<ForeignStockPage> {
       sortType = StockSortType.rarity;
     } else if (sortString == 'inventoryQuantity') {
       sortType = StockSortType.inventoryQuantity;
+    } else if (sortString == 'inventoryFewest') {
+      sortType = StockSortType.inventoryFewest;
     }
     _currentSort = StockSort(type: sortType);
 
-    _capacity = await Prefs().getStockCapacity();
     _inventoryEnabled = await Prefs().getShowForeignInventory();
-    if (!_inventoryEnabled && sortType == StockSortType.inventoryQuantity) {
+    if (!_inventoryEnabled && _sortsByInventory(sortType)) {
       _currentSort = StockSort(type: StockSortType.country);
     }
     _showArrivalTime = await Prefs().getShowArrivalTime();
     _showBarsCooldownAnalysis = await Prefs().getShowBarsCooldownAnalysis();
     _autoFilterOnTravel = await Prefs().getStockAutoFilterOnTravel();
+    _onlyTripsThatFit = await Prefs().getStockOnlyTripsThatFit();
+    await _clocks.reloadActive();
     _inventoryWanted = _inventoryWanted || await Prefs().getInventoryAutoLoad();
 
     _activeRestocks = await json.decode(await Prefs().getActiveRestocks());
+    _syncActiveRestocks();
 
     List<String> savedHiddenRaw = await Prefs().getHiddenForeignStocks();
     for (final s in savedHiddenRaw) {
@@ -1784,29 +1649,20 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     }
   }
 
-  Future<void> _showOptionsDialog() {
-    return showDialog<void>(
-      context: context,
-      barrierDismissible: false, // user must tap button!
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          elevation: 0.0,
-          backgroundColor: Colors.transparent,
-          content: SingleChildScrollView(
-            child: StocksOptionsDialog(
-              capacity: _capacity,
-              callBack: _onStocksOptionsChanged,
-              inventoryEnabled: _inventoryEnabled,
-              showArrivalTime: _showArrivalTime,
-              showBarsCooldownAnalysis: _showBarsCooldownAnalysis,
-              autoFilterOnTravel: _autoFilterOnTravel,
-              settingsProvider: _settingsProvider,
-            ),
-          ),
-        );
-      },
-    );
+  // Prefs only if Firestore fails
+  Future<void> _syncActiveRestocks() async {
+    Map<String, dynamic>? remote;
+    try {
+      remote = await FirestoreHelper().getRestockActiveAlerts().timeout(const Duration(seconds: 8));
+    } catch (e) {
+      log("Restock alerts sync failed: $e");
+      return;
+    }
+    if (remote == null) return;
+    await Prefs().setActiveRestocks(json.encode(remote));
+    if (!mounted) return;
+    context.read<RestockWidgetTopicsController>().reconcile();
+    setState(() => _activeRestocks = remote);
   }
 
   void _recalculateProfit() {
@@ -1816,24 +1672,7 @@ class ForeignStockPageState extends State<ForeignStockPage> {
       if (countryDetails.stocks == null) return;
       for (final stock in countryDetails.stocks!) {
         final itemMatch = _allTornItems?.items?[stock.id!.toString()];
-        if (itemMatch != null) {
-          double sellPrice = (itemMatch.marketValue ?? 1).toDouble();
-          double feePercent = _settingsProvider!.foreignStockSellingFee.toDouble();
-          double fee = sellPrice * (feePercent / 100.0);
-          double cost = (stock.cost ?? 1).toDouble();
-          stock.value = (sellPrice - fee - cost).round();
-
-          stock.profit =
-              (stock.value /
-                      (TravelTimes.travelTimeMinutesOneWay(
-                            ticket: _settingsProvider!.travelTicket,
-                            countryCode: stock.country,
-                            reductionPercent: _settingsProvider!.travelTimeReduction,
-                          ) *
-                          2 /
-                          60))
-                  .round();
-        }
+        if (itemMatch != null) _assignProfit(stock, itemMatch);
       }
     });
 
@@ -1842,27 +1681,20 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     }
   }
 
-  void _onStocksOptionsChanged(
-    int newCapacity,
-    bool inventoryEnabled,
-    bool showArrivalTime,
-    bool showBarsCooldownAnalysis,
-    bool autoFilterOnTravel,
-  ) {
-    final bool inventoryTurnedOn = inventoryEnabled && !_inventoryEnabled;
-    _recalculateProfit();
-    setState(() {
-      _capacity = newCapacity;
-      _inventoryEnabled = inventoryEnabled;
-      _showArrivalTime = showArrivalTime;
-      _showBarsCooldownAnalysis = showBarsCooldownAnalysis;
-      _autoFilterOnTravel = autoFilterOnTravel;
-    });
-
-    if (inventoryTurnedOn) _requestInventory();
-    if (!inventoryEnabled && _currentSort?.type == StockSortType.inventoryQuantity) {
-      _sortStocks(StockSort(type: StockSortType.country));
-    }
+  void _assignProfit(ForeignStock stock, Item? itemMatch) {
+    stock.value = itemMatch == null
+        ? 0
+        : unitProfit(
+            marketValue: itemMatch.marketValue,
+            cost: stock.cost,
+            feePercent: _settingsProvider!.foreignStockSellingFee,
+          );
+    stock.profit = hourlyProfit(
+      stock.value,
+      country: stock.country,
+      ticket: _settingsProvider!.travelTicket,
+      reductionPercent: _settingsProvider!.travelTimeReduction,
+    );
   }
 
   String _timeStampToString(int timeStamp) {
@@ -1885,12 +1717,39 @@ class ForeignStockPageState extends State<ForeignStockPage> {
     }
   }
 
-  void _onFlagPressed(bool flagPressed, bool shortTap) {
+  void _onFlagPressed(bool shortTap, ForeignStock stock, int? alternativeId) {
+    if (_inBasket(stock)) {
+      _basket.repeat(stock.countryCode!);
+    } else {
+      _toggleBasket(stock, alternativeId);
+    }
+    if (stock.countryCode case final code?) {
+      final view = _basket.view(
+        code,
+        basketStocks(_stocksModel, _allTornItems, code),
+        flight: null,
+        feePercent: _settingsProvider!.foreignStockSellingFee,
+      );
+      _basket.countTrip(code, profit: view?.trip.profit);
+    }
     _goBack(true, shortTap);
   }
 
+  bool _inBasket(ForeignStock stock) => _basket.basket(stock.countryCode ?? '')?.items.containsKey(stock.id) ?? false;
+
+  void _toggleBasket(ForeignStock stock, int? alternativeId) {
+    final code = stock.countryCode;
+    if (stock.id == null || code == null) return;
+    if (_inBasket(stock)) {
+      _basket.setQuantity(code, stock.id!, 0);
+    } else {
+      _basket.add(code, stock.id!, alternativeId: alternativeId, type: stock.itemType);
+    }
+  }
+
   Future<void> _onRefresh() async {
-    await _fetchApiInformation();
+    setState(() => _basketOpen = false);
+    await _fetchApiInformation(++_loadId);
     if (mounted) setState(() {});
   }
 
@@ -1900,6 +1759,8 @@ class ForeignStockPageState extends State<ForeignStockPage> {
       setState(() {
         _profile = profileModel;
       });
+      _clocks.useProfile(profileModel);
+      _loadOcClock();
     }
   }
 
@@ -1949,152 +1810,5 @@ class ForeignStockPageState extends State<ForeignStockPage> {
 
   void _saveBlacklistedItems() {
     Prefs().setBlacklistedForeignStockItems(_blacklistedItemIds.map((id) => id.toString()).toList());
-  }
-}
-
-class HiddenForeignStockDialog extends StatefulWidget {
-  final ThemeProvider? themeProvider;
-  final List<ForeignStock> hiddenStocks;
-  final Set<int> blacklistedItemIds;
-  final ItemsModel? allTornItems;
-  final Function(int?, String?) unhide;
-  final Function(int) unblacklist;
-
-  const HiddenForeignStockDialog({
-    super.key,
-    required this.themeProvider,
-    required this.hiddenStocks,
-    required this.blacklistedItemIds,
-    required this.allTornItems,
-    required this.unhide,
-    required this.unblacklist,
-  });
-
-  @override
-  State<HiddenForeignStockDialog> createState() => HiddenForeignStockDialogState();
-}
-
-class HiddenForeignStockDialogState extends State<HiddenForeignStockDialog> {
-  @override
-  Widget build(BuildContext context) {
-    List<Widget> hiddenCards = _buildHiddenCards(context);
-    List<Widget> blacklistCards = _buildBlacklistCards(context);
-    return AlertDialog(
-      backgroundColor: widget.themeProvider!.secondBackground,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      actions: [
-        TextButton(
-          child: const Text("Close"),
-          onPressed: () {
-            Navigator.of(context).pop();
-          },
-        ),
-      ],
-      elevation: 0.0,
-      content: SizedBox(
-        width: double.maxFinite,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (hiddenCards.isNotEmpty) ...[
-              const Text("Hidden stocks", style: TextStyle(fontSize: 14)),
-              const SizedBox(height: 10),
-              Flexible(child: ListView(shrinkWrap: true, children: hiddenCards)),
-            ],
-            if (hiddenCards.isNotEmpty && blacklistCards.isNotEmpty) const SizedBox(height: 15),
-            if (blacklistCards.isNotEmpty) ...[
-              const Column(
-                children: [
-                  Text("Blacklisted items", style: TextStyle(fontSize: 14)),
-                  Text("(ALL COUNTRIES)", style: TextStyle(fontSize: 9)),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Flexible(child: ListView(shrinkWrap: true, children: blacklistCards)),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _buildHiddenCards(BuildContext context) {
-    List<Widget> cards = <Widget>[];
-    for (final ForeignStock s in widget.hiddenStocks) {
-      cards.add(
-        Row(
-          children: [
-            IconButton(
-              icon: const Icon(Icons.undo),
-              onPressed: () {
-                setState(() {
-                  widget.unhide(s.id, s.countryCode);
-                });
-
-                if (widget.hiddenStocks.isEmpty && widget.blacklistedItemIds.isEmpty) {
-                  Navigator.of(context).pop();
-                }
-              },
-            ),
-            Expanded(
-              child: Card(
-                color: widget.themeProvider!.cardColor,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 3, 8, 3),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(s.name!, style: const TextStyle(fontSize: 13)),
-                          CountryCodeAndFlag(stock: s, dense: true),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    return cards;
-  }
-
-  List<Widget> _buildBlacklistCards(BuildContext context) {
-    List<Widget> cards = <Widget>[];
-    for (final id in widget.blacklistedItemIds) {
-      final itemName = widget.allTornItems?.items?[id.toString()]?.name ?? 'Item #$id';
-      cards.add(
-        Row(
-          children: [
-            IconButton(
-              icon: const Icon(Icons.undo),
-              onPressed: () {
-                setState(() {
-                  widget.unblacklist(id);
-                });
-
-                if (widget.hiddenStocks.isEmpty && widget.blacklistedItemIds.isEmpty) {
-                  Navigator.of(context).pop();
-                }
-              },
-            ),
-            Expanded(
-              child: Card(
-                color: widget.themeProvider!.cardColor,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 3, 8, 3),
-                  child: Text('$itemName (all countries)', style: const TextStyle(fontSize: 13)),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    return cards;
   }
 }

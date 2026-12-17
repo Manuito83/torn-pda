@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 // Flutter imports:
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
@@ -48,6 +48,8 @@ class _MItem {
   final bool androidOnly;
   final bool iosOnly;
   final String? docUrl;
+  // Public suggestion in feedback.tornpda.com
+  final int? feedbackNumber;
   final List<FeatureDiagramScene> diagrams;
   final List<_MImage> images;
   final bool pinned;
@@ -58,6 +60,7 @@ class _MItem {
     this.androidOnly = false,
     this.iosOnly = false,
     this.docUrl,
+    this.feedbackNumber,
     this.diagrams = const [],
     this.images = const [],
     this.pinned = false,
@@ -104,6 +107,95 @@ class _MVersion {
 }
 
 List<_MVersion> _modernChangelog() => [
+  const _MVersion(
+    version: 'v4.1.0',
+    date: '18 December 2026',
+    hotfixes: [],
+    sections: [
+      _MSection(
+        icon: Icons.auto_awesome,
+        title: 'New',
+        color: Color(0xFF1565C0),
+        items: [
+          _MItem(
+            'Map: new Territory Map of Torn City',
+            pinned: true,
+            detail:
+                'See who holds each territory and follow the wars as they happen. Switch to 3D, play back the '
+                'territory history, or share the map as a picture or a video.\n\n'
+                'Open it from City to see the City Finder items over the real streets. In the flights globe you '
+                'can follow the faction members who choose to share their flights.\n\n'
+                'In chat, map links show a preview, and the Territory map quick action shares any territory.',
+            diagrams: [
+              FeatureDiagramScene.mapTerritories,
+              FeatureDiagramScene.map3d,
+              FeatureDiagramScene.mapFlights,
+              FeatureDiagramScene.mapHistory,
+            ],
+          ),
+          _MItem(
+            'Widgets: added cooldowns, statuses, travel, chain, events, messages, logs, stocks and foreign restocks',
+            pinned: true,
+            detail: 'Add them to your home screen. Tap a row in a list widget to open it in the app.',
+            diagrams: [
+              FeatureDiagramScene.widgetMain,
+              FeatureDiagramScene.widgetLists,
+              FeatureDiagramScene.widgetStocks,
+            ],
+          ),
+          _MItem(
+            'Foreign stocks: added shopping basket, highlighted in foreign shops',
+            pinned: true,
+            detail:
+                'Add items to a basket in Foreign Stock to see the trip profit and capacity. The items are '
+                'highlighted in the shop when you land.',
+            diagrams: [FeatureDiagramScene.foreignBasket],
+          ),
+          _MItem('Chat: added chat rooms'),
+          _MItem('Foreign stocks: added Torn PDA as provider, with mixed sources'),
+          _MItem('Menu: added animated header'),
+          _MItem('Browser: added option to hide the hospital timer in attacks'),
+          _MItem("Chat: seller's bazaar status on offers"),
+          _MItem('Chat: online status in chat list'),
+          _MItem('Chat: faction online count'),
+          _MItem('Chat: bubble goes back to the edge after use'),
+          _MItem('Chat: format text from the selection menu'),
+          _MItem('Chat: copy notes without title'),
+          _MItem('Login: added option to stop the session expired window'),
+          _MItem('Feedback: suggest ideas and report bugs'),
+          _MItem('Alerts: events filter for received items', feedbackNumber: 139),
+          _MItem('Scripts: list and cancel notifications by tag [bombel]'),
+          _MItem('Scripts: show a Live Update with a countdown [bombel]', androidOnly: true),
+        ],
+      ),
+      _MSection(
+        icon: Icons.handyman,
+        title: 'Fixed',
+        color: Color(0xFF2E7D32),
+        items: [
+          _MItem('App: fixed preferences not persisting correctly for some users'),
+          _MItem('Chat: fixed swapped names in lost attack summaries'),
+          _MItem('Chat: fixed DM alerts arriving with DM notifications off'),
+          _MItem('Login: fixed captcha reopening in a loop'),
+          _MItem('Login: fixed session expired window while still logged in to Torn'),
+          _MItem('Chat: fixed errors with broken links'),
+          _MItem('Chat: fixed market price check errors'),
+          _MItem('Scripts: fixed freeze with very large scripts'),
+          _MItem('Widget: fixed reported home screen widget issues'),
+          _MItem('Browser: fixed full lock letting some sections through'),
+          _MItem('Browser: fixed broken advert images in Messaging Inc', androidOnly: true),
+          _MItem('Foreign stocks: fixed restock alerts that could not be turned off'),
+          _MItem('Foreign stocks: fixed list not loading with some Torn items'),
+          _MItem('Foreign stocks: faster loading when sources can\'t be reached'),
+          _MItem('Browser: fixed new windows opening the wrong page', androidOnly: true),
+          _MItem('Scripts: turned off smart quotes and dashes in the editor [hexly]', iosOnly: true),
+          _MItem('War: fixed slowdowns when updating all members [bombel]'),
+          _MItem('App: fixed slow scrolling after using the browser [bombel]', androidOnly: true),
+        ],
+      ),
+    ],
+  ),
+
   const _MVersion(
     version: 'v4.0.1',
     date: '20 November 2026',
@@ -4221,6 +4313,7 @@ class _ModernSectionTile extends StatelessWidget {
                       children: [
                         _AuthorDot(author: item.author, contributors: contributors),
                         Expanded(child: Text(item.description, style: const TextStyle(fontSize: 15, height: 1.4))),
+                        if (item.feedbackNumber != null) _FeedbackNumber(number: item.feedbackNumber!, color: accent),
                       ],
                     )
                   : _FlipItem(item: item, contributors: contributors, accent: accent),
@@ -4296,6 +4389,8 @@ class _FlipItemState extends State<_FlipItem> with SingleTickerProviderStateMixi
       children: [
         _AuthorDot(author: widget.item.author, contributors: widget.contributors),
         Expanded(child: Text(widget.item.description, style: const TextStyle(fontSize: 15, height: 1.4))),
+        if (widget.item.feedbackNumber != null)
+          _FeedbackNumber(number: widget.item.feedbackNumber!, color: widget.accent),
         if (!pinned)
           GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -4369,6 +4464,37 @@ class _FlipItemState extends State<_FlipItem> with SingleTickerProviderStateMixi
             ),
             if (!pinned) ...[const SizedBox(width: 8), Icon(Icons.close, size: 18, color: widget.accent)],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedbackNumber extends StatelessWidget {
+  final int number;
+  final Color color;
+
+  const _FeedbackNumber({required this.number, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => context.read<WebViewProvider>().openBrowserPreference(
+        context: context,
+        url: 'https://feedback.tornpda.com/n/$number',
+        browserTapType: BrowserTapType.short,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Text(
+          '#$number',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: color,
+            decoration: TextDecoration.underline,
+          ),
         ),
       ),
     );

@@ -4,9 +4,11 @@ import 'dart:developer';
 import 'dart:io';
 
 // Package imports:
+import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sembast/sembast_io.dart';
 import 'package:synchronized/synchronized.dart';
+import 'package:torn_pda/utils/safe_file.dart';
 
 class PrefsDatabase {
   static Database? _database;
@@ -23,19 +25,98 @@ class PrefsDatabase {
       if (_database != null && _isInitialized) return _database!;
 
       try {
-        final Directory appDocDir = await getApplicationDocumentsDirectory();
-        final Directory dbDir = Directory('${appDocDir.path}/database');
-        if (!await dbDir.exists()) {
-          await dbDir.create(recursive: true);
+        final file = await _file();
+        if (!await file.parent.exists()) {
+          await file.parent.create(recursive: true);
         }
-        final String dbPath = '${dbDir.path}/torn_pda_preferences.db';
-        _database = await databaseFactoryIo.openDatabase(dbPath);
+        final repair = await _repair(file);
+        final db = await databaseFactoryIo.openDatabase(file.path);
+        if (repair.isNotEmpty) await _store.record(repairKey).put(db, repair);
+        _database = db;
         _isInitialized = true;
-        log(name: 'PrefsDB', 'Preferences database initialized at $dbPath');
-        return _database!;
+        if (!Platform.isWindows) {
+          unawaited(flushFileToDisk(file).catchError((Object e) => log(name: 'PrefsDB', 'Flush failed: $e')));
+        }
+        log(name: 'PrefsDB', 'Preferences database initialized at ${file.path}');
+        return db;
       } catch (e) {
         log(name: 'PrefsDB', 'CRITICAL: Failed to initialize preferences database: $e');
         rethrow;
+      }
+    });
+  }
+
+  /// Set at startup, cleared after loading scripts
+  static const repairKey = 'pda_prefsRepair';
+
+  static Future<File> _file() async =>
+      File('${(await getApplicationDocumentsDirectory()).path}/database/torn_pda_preferences.db');
+
+  // Only access errors stop the opening
+  static Future<String> _repair(File file) async {
+    try {
+      // Sembast compacts here, then renames it
+      final compacted = File('${file.parent.path}/~${file.uri.pathSegments.last}');
+      final missing = !await file.exists();
+      final damaged = await isDamagedJsonFile(missing ? compacted : file);
+      if (missing && !damaged && await compacted.exists()) return '';
+      if (await restoreFromCopy(file, _copyOf(file)) || await restoreFromCopy(file, compacted)) return 'restored';
+      return damaged ? 'damaged' : '';
+    } catch (e) {
+      if (e is PathAccessException && e.path == file.path) rethrow;
+      log(name: 'PrefsDB', 'Repair failed: $e');
+      return '';
+    }
+  }
+
+  static File _copyOf(File file) => File('${file.path}.copy');
+
+  static Future<bool> _isReadable() async {
+    try {
+      final file = await _file();
+      if (await file.exists()) await (await file.open()).close();
+      return true;
+    } on PathAccessException {
+      return false;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// iOS locks files until the first unlock
+  static Future<void> waitUntilReadable() async {
+    if (!Platform.isIOS) return;
+    var secondsInFront = 0;
+    while (secondsInFront < 10 && !await _isReadable()) {
+      await Future.delayed(const Duration(seconds: 1));
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) secondsInFront++;
+    }
+  }
+
+  static Future<bool> canOpen() async {
+    try {
+      await database;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static const _copyEvery = Duration(hours: 1);
+
+  static Future<void> keepCopy() async {
+    return _opLock.synchronized(() async {
+      if (!_isInitialized) return;
+      try {
+        final file = await _file();
+        await flushFileToDisk(file);
+        final copy = _copyOf(file);
+        if (await copy.exists() && DateTime.now().difference(await copy.lastModified()) < _copyEvery) return;
+        final bytes = await file.readAsBytes();
+        if (bytes.isEmpty || bytes.contains(0)) return;
+        await writeFileSafely(copy, bytes);
+      } catch (e) {
+        log(name: 'PrefsDB', 'Error keeping a copy: $e');
       }
     });
   }

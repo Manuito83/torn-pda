@@ -9,7 +9,7 @@ export default [
     languageOptions: {
       parser: tsparser,
       parserOptions: {
-        project: ['./tsconfig.json', './tsconfig.dev.json'],
+        project: ['./tsconfig.json', './tsconfig.test.json', './tsconfig.dev.json'],
         sourceType: 'module',
       },
       globals: {
@@ -49,6 +49,6 @@ export default [
     },
   },
   {
-    ignores: ['lib/**/*', 'key/**/*'],
+    ignores: ['lib/**/*', 'lib-test/**/*', 'key/**/*', 'checker/**/*', 'territory_map_key.example.js'],
   },
 ];

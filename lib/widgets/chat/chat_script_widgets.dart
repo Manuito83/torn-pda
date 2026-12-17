@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_pda/models/chat/chat_links.dart';
 import 'package:torn_pda/models/chat/chat_script_link.dart';
@@ -16,7 +16,7 @@ class ChatScriptCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final script = ChatScriptLink.of(link)!;
-    final scriptsContext = NativeChat.navigatorKey?.currentContext;
+    final scriptsContext = NativeChat.of(context).windows.navigatorKey?.currentContext;
     final provider = scriptsContext == null ? null : Provider.of<UserScriptsProvider>(scriptsContext, listen: false);
     return ListenableBuilder(
       listenable: provider ?? Listenable.merge(const []),

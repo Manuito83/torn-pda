@@ -10,7 +10,6 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 // Useful for functions debugging
-import 'package:dart_ping_ios/dart_ping_ios.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
@@ -21,7 +20,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, kProfileMode;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 // ignore: depend_on_referenced_packages
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -35,14 +34,19 @@ import 'package:toastification/toastification.dart';
 // Project imports:
 import 'package:torn_pda/drawer.dart';
 import 'package:torn_pda/firebase_options.dart';
+import 'package:torn_pda/models/backup/prefs_backup_model.dart';
+import 'package:torn_pda/pages/travel/foreign_stock_page.dart';
 import 'package:torn_pda/providers/api/api_caller.dart';
 import 'package:torn_pda/providers/attacks_provider.dart';
 import 'package:torn_pda/providers/audio_controller.dart';
 import 'package:torn_pda/providers/awards_provider.dart';
 import 'package:torn_pda/providers/chain_status_controller.dart';
+import 'package:torn_pda/providers/chat/pda_chat_hosts.dart';
 import 'package:torn_pda/providers/profile_api_calls_controller.dart';
 import 'package:torn_pda/providers/pip_controller.dart';
 import 'package:torn_pda/providers/crimes_provider.dart';
+import 'package:torn_pda/providers/feedback_account_controller.dart';
+import 'package:torn_pda/providers/feedback_controller.dart';
 import 'package:torn_pda/providers/friends_provider.dart';
 import 'package:torn_pda/providers/inventory_provider.dart';
 import 'package:torn_pda/providers/periodic_execution_controller.dart';
@@ -55,6 +59,15 @@ import 'package:torn_pda/providers/spies_controller.dart';
 import 'package:torn_pda/providers/stakeouts_controller.dart';
 import 'package:torn_pda/providers/targets_provider.dart';
 import 'package:torn_pda/providers/terminal_provider.dart';
+import 'package:torn_pda/providers/notification_permission_controller.dart';
+import 'package:torn_pda/providers/restock_widget_topics_controller.dart';
+import 'package:torn_pda/providers/squawk_controller.dart';
+import 'package:torn_pda/providers/territory_alerts_controller.dart';
+import 'package:torn_pda/providers/territory_history_controller.dart';
+import 'package:torn_pda/providers/territory_map_controller.dart';
+import 'package:torn_pda/providers/territory_map_usage.dart';
+import 'package:torn_pda/providers/territory_share_controller.dart';
+import 'package:torn_pda/providers/territory_wars_controller.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/providers/trades_provider.dart';
 import 'package:torn_pda/providers/user_controller.dart';
@@ -65,6 +78,7 @@ import 'package:torn_pda/providers/ffscouter_flights_controller.dart';
 import 'package:torn_pda/providers/ffscouter_hit_calling_controller.dart';
 import 'package:torn_pda/providers/ffscouter_notes_controller.dart';
 import 'package:torn_pda/providers/ffscouter_premium_controller.dart';
+import 'package:torn_pda/providers/map_hosts_controller.dart';
 import 'package:torn_pda/providers/war_controller.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
 import 'package:torn_pda/torn-pda-native/auth/native_auth_provider.dart';
@@ -84,6 +98,7 @@ import 'package:torn_pda/utils/live_activities/live_activity_bridge.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_racing_controller.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_travel_controller.dart';
 import 'package:torn_pda/utils/notification.dart';
+import 'package:torn_pda/utils/sembast_db.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/utils/shared_prefs_backup.dart';
 import 'package:torn_pda/widgets/chaining/chain_mini_window.dart';
@@ -99,9 +114,9 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:workmanager/workmanager.dart';
 
 // TODO (App release)
-const String appVersion = '4.0.1';
-const String androidCompilation = '714';
-const String iosCompilation = '714';
+const String appVersion = '4.1.0';
+const String androidCompilation = '734';
+const String iosCompilation = '734';
 
 /// All Firestore fields related to alerts configuration
 /// Used for auth recovery and local backup restoration
@@ -209,6 +224,8 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 Future<void> main() async {
   WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
 
+  await PrefsDatabase.waitUntilReadable();
+
   // Drain FCM inboxes saved in background (e.g., stock alerts) into Prefs so we can show them on launch
   await drainFcmInbox();
 
@@ -222,6 +239,12 @@ Future<void> main() async {
     syncPrefsError = e;
     syncPrefsStack = stackTrace;
   }
+
+  try {
+    for (final key in (await PrefsDatabase.getKeys()).where(isOldChatKey)) {
+      await PrefsDatabase.remove(key);
+    }
+  } catch (_) {}
 
   if (Platform.isAndroid && await Prefs().getBrowserRemoteDebugging()) {
     try {
@@ -249,6 +272,10 @@ Future<void> main() async {
       "Background prefs sync failed: $syncPrefsError",
       syncPrefsStack,
     );
+  }
+  final prefsRepair = await PrefsDatabase.getString(PrefsDatabase.repairKey, '');
+  if (prefsRepair.isNotEmpty) {
+    logErrorToCrashlytics("Damaged prefs file", "Damaged prefs file: $prefsRepair", StackTrace.current);
   }
   if (compilationError != null) {
     logErrorToCrashlytics(
@@ -289,10 +316,32 @@ Future<void> main() async {
         ChangeNotifierProvider<UserScriptsProvider>(create: (context) => UserScriptsProvider()),
         ChangeNotifierProvider<NativeAuthProvider>(create: (context) => NativeAuthProvider()),
         ChangeNotifierProvider<NativeUserProvider>(create: (context) => NativeUserProvider()),
+        ChangeNotifierProvider<TerritoryMapController>(create: (context) => TerritoryMapController()),
+        ChangeNotifierProvider<SquawkController>(create: (context) => SquawkController()),
+        ChangeNotifierProvider<TerritoryWarsController>(create: (context) => TerritoryWarsController()),
+        ChangeNotifierProvider<TerritoryAlertsController>(create: (context) => TerritoryAlertsController()),
+        Provider<RestockWidgetTopicsController>(create: (context) => RestockWidgetTopicsController()),
+        ChangeNotifierProvider<NotificationPermissionController>(
+          create: (context) => NotificationPermissionController(),
+        ),
+        ChangeNotifierProvider<ForeignStockCountryController>(create: (context) => ForeignStockCountryController()),
+        ChangeNotifierProvider<TerritoryHistoryController>(create: (context) => TerritoryHistoryController()),
+        ChangeNotifierProvider<TerritoryShareController>(create: (context) => TerritoryShareController()),
+        Provider<TerritoryMapUsage>(create: (context) => TerritoryMapUsage()),
       ],
-      child: MyApp(),
+      child: ChatScope(chat: pdaChat(), child: MyApp()),
     ),
   );
+
+  if (Platform.isAndroid) {
+    unawaited(
+      widgetsBinding.waitUntilFirstFrameRasterized
+          // Covers the prewarm webview too
+          .then((_) => Future.delayed(const Duration(seconds: 10)))
+          .then((_) => const MethodChannel('tornpda.channel').invokeMethod("confirmHcppLaunch"))
+          .catchError((_) {}),
+    );
+  }
 }
 
 class MyApp extends StatefulWidget {
@@ -310,7 +359,7 @@ class MyAppState extends State<MyApp> with WidgetsBindingObserver {
   final GlobalKey _mainBrowserKey = GlobalKey();
   final GlobalKey _homeDrawerKey = GlobalKey();
   final List<NavigatorObserver> _homeObservers = [
-    NativeChat.homeWatch,
+    pdaChat().windows.homeWatch,
     if (_isFirebaseInitialized && analytics != null) Get.find<StatsController>().homeObserver,
   ];
   final GlobalKey _devToolsKey = GlobalKey();
@@ -320,7 +369,7 @@ class MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    NativeChat.start(login: context.read<NativeUserProvider>());
+    pdaChat().session.start(login: PdaChatLogin(context.read<NativeUserProvider>()));
 
     _mainBrowserPreferencesLoaded = _loadMainBrowserPreferences();
 
@@ -468,9 +517,9 @@ class MyAppState extends State<MyApp> with WidgetsBindingObserver {
               children: [
                 const BrowserEnginePrewarm(),
                 PipHost(child: content),
-                if (NativeChat.engineEnabled)
+                if (pdaChat().session.engineEnabled)
                   ValueListenableBuilder(
-                    valueListenable: NativeChat.remoteEnabled,
+                    valueListenable: pdaChat().session.remoteEnabled,
                     builder: (_, on, _) => on ? ChatOverlay(navigatorKey: navigatorKey) : const SizedBox.shrink(),
                   ),
                 const ChainMiniHost(),
@@ -480,7 +529,7 @@ class MyAppState extends State<MyApp> with WidgetsBindingObserver {
         },
         navigatorObservers: [
           BotToastNavigatorObserver(),
-          NativeChat.rootWatch,
+          pdaChat().windows.rootWatch,
           if (_isFirebaseInitialized && analytics != null) Get.find<StatsController>().rootObserver,
         ],
         scrollBehavior: !Platform.isWindows
@@ -713,7 +762,7 @@ Future<void> handleNotificationResponse(NotificationResponse notificationRespons
 
     final chatTap = await handleTornChatResponse(notificationResponse);
     if (chatTap != null) {
-      selectNotificationStream.add(NativeChat.dmTapPayload(chatTap.$1, chatTap.$2));
+      selectNotificationStream.add(pdaChat().session.dmTapPayload(chatTap.$1, chatTap.$2));
       return;
     }
 
@@ -831,6 +880,7 @@ Future<void> _initializeHomeWidget() async {
 Future<void> _initializeGetXControllers() async {
   try {
     Get.put(StatsController(), permanent: true);
+    Get.put(MapHostsController(), permanent: true);
     Get.put(AppIconMenuController(), permanent: true);
     Get.put(UserController(), permanent: true);
     Get.put(AudioController(), permanent: true);
@@ -842,6 +892,8 @@ Future<void> _initializeGetXControllers() async {
     Get.put(FFScouterFlightsController(), permanent: true);
     Get.put(FFScouterActivityController(), permanent: true);
     Get.put(FFScouterNotesController(), permanent: true);
+    Get.put(FeedbackAccountController(), permanent: true);
+    Get.put(FeedbackController(), permanent: true);
     Get.put(FFScouterHitCallingController(), permanent: true);
     Get.put(StakeoutsController(), permanent: true);
     Get.put(PlayerNotesController(), permanent: true);
@@ -849,6 +901,7 @@ Future<void> _initializeGetXControllers() async {
     Get.put(ChainStatusController(), permanent: true);
     Get.put(ProfileApiCallsController(), permanent: true);
     Get.put(PipController(), permanent: true);
+    pdaChat();
 
     final bool enableLiveUpdateBridge = Platform.isAndroid || (Platform.isIOS && kSdkIos >= 16.2);
     if (enableLiveUpdateBridge) {
@@ -898,7 +951,7 @@ Future<void> _initializeNotifications() async {
     );
 
     await flutterLocalNotificationsPlugin.initialize(
-      initializationSettings,
+      settings: initializationSettings,
       onDidReceiveNotificationResponse: handleNotificationResponse,
       onDidReceiveBackgroundNotificationResponse: tornChatBackgroundResponse,
     );
@@ -928,6 +981,31 @@ Future<void> _initializeFirebase() async {
 
       // Before the rest of the startup, which is where the fatals we cannot attribute happen
       await seedCrashlyticsIdentityFromStorage();
+      if (Platform.isAndroid) {
+        unawaited(
+          HybridAndroidViewController.checkIfSupported()
+              .then((active) => FirebaseCrashlytics.instance.setCustomKey("webview_hcpp", active))
+              .catchError((_) {}),
+        );
+        unawaited(
+          const MethodChannel('tornpda.channel')
+              .invokeMethod<bool>("hcppTripped")
+              .then((tripped) {
+                if (tripped != true) return;
+                FirebaseCrashlytics.instance.setCustomKey("webview_hcpp_tripped", true);
+                FirebaseCrashlytics.instance.log("HCPP turned off after two launches without a frame");
+              })
+              .catchError((_) {}),
+        );
+        unawaited(
+          const MethodChannel('tornpda.channel')
+              .invokeMethod<int>("takeHcppTripEvent")
+              .then((build) {
+                if (build != null) analytics?.logEvent(name: "hcpp_tripped", parameters: {"build_number": build});
+              })
+              .catchError((_) {}),
+        );
+      }
 
       if (kDebugMode) {
         if (pointFunctionsEmulatorToLocal) {
@@ -964,9 +1042,6 @@ Future<void> _activateAppCheck() async {
 
 Future<void> _initializePlatformPlugins() async {
   try {
-    if (Platform.isIOS) {
-      DartPingIOS.register();
-    }
     HttpOverrides.global = MyHttpOverrides();
   } catch (e, stackTrace) {
     log("Error initializing platform plugins: $e");

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background_dark"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="4dp">
+
+    <ImageView
+        style="@style/WidgetCooldownSingleIcon"
+        android:src="@drawable/drug1" />
+
+    <LinearLayout
+        style="@style/WidgetCooldownLine"
+        android:layout_marginTop="4dp">
+
+        <ImageView style="@style/WidgetCooldownSingleMode" />
+
+        <TextView
+            style="@style/WidgetCooldownTimer"
+            android:text="08:12"
+            android:textSize="13sp" />
+    </LinearLayout>
+</LinearLayout>

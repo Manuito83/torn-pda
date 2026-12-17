@@ -9,7 +9,7 @@ import 'package:animations/animations.dart';
 // Package imports:
 import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
 import 'package:flutter_material_design_icons/flutter_material_design_icons.dart';
@@ -1330,7 +1330,7 @@ class CombinedHealthBarsState extends State<CombinedHealthBars> {
             ),
             onTap: () async {
               if (existingNotification) {
-                await flutterLocalNotificationsPlugin.cancel(widget.member.memberId!);
+                await flutterLocalNotificationsPlugin.cancel(id: widget.member.memberId!);
                 List<PendingNotificationRequest> currentPending = widget.warController.pendingNotifications;
 
                 currentPending.removeWhere((element) => element.payload!.contains("300-${widget.member.memberId}"));
@@ -1525,12 +1525,12 @@ class CombinedHealthBarsState extends State<CombinedHealthBars> {
     }
 
     await flutterLocalNotificationsPlugin.zonedSchedule(
-      widget.member.memberId!,
-      notificationTitle,
-      notificationSubtitle,
+      id: widget.member.memberId!,
+      title: notificationTitle,
+      body: notificationSubtitle,
       //tz.TZDateTime.now(tz.local).add(const Duration(seconds: 10)), // DEBUG
-      tz.TZDateTime.now(tz.local).add(Duration(seconds: secondsToNotification)),
-      platformChannelSpecifics,
+      scheduledDate: tz.TZDateTime.now(tz.local).add(Duration(seconds: secondsToNotification)),
+      notificationDetails: platformChannelSpecifics,
       payload: notificationPayload,
       androidScheduleMode: exactAlarmsPermissionAndroid
           ? AndroidScheduleMode

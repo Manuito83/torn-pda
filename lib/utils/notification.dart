@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 // Flutter imports:
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 // Package imports:
@@ -13,6 +13,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:torn_pda/main.dart';
 import 'package:torn_pda/models/chat/chat_tone.dart';
+import 'package:torn_pda/models/territory_map/alert_subscriptions.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/utils/background_prefs.dart';
 import 'package:torn_pda/utils/chat_notifications.dart';
@@ -33,9 +34,14 @@ import 'package:torn_pda/widgets/settings/alarm_permissions_dialog.dart';
 // 678000 -> 678999 native chat reminders
 // 777 script updates
 const webviewNotificationIdPrefix = 88; // 88001, 88002, etc
+const newItemsChannel = 'Alerts new items';
 
 Future showNotification(Map payload, int notId) async {
-  showNotificationBoth(payload, notId);
+  try {
+    await showNotificationBoth(payload, notId);
+  } catch (e, stackTrace) {
+    logErrorToCrashlytics("Show notification", "$e", stackTrace);
+  }
 }
 
 Future showNotificationBoth(Map payload, int notId) async {
@@ -107,6 +113,12 @@ Future showNotificationBoth(Map payload, int notId) async {
     channelId = 'Alerts city shops';
     channelName = 'Alerts city shops';
     channelDescription = 'Automatic alerts for city shop restocks';
+  } else if (channel.contains("Alerts feedback")) {
+    notificationColor = Colors.blue;
+    onTapPayload += 'feedbackId:${payload["feedbackId"] ?? ""}';
+    channelId = 'Alerts feedback';
+    channelName = 'Alerts feedback';
+    channelDescription = 'Automatic alerts for feedback';
   } else if (channel.contains("Alerts abroad stay")) {
     notificationIcon = "notification_travel";
     notificationColor = Colors.blue;
@@ -247,6 +259,18 @@ Future showNotificationBoth(Map payload, int notId) async {
     channelId = 'Alerts work stats';
     channelName = 'Alerts work stats';
     channelDescription = 'Automatic alerts for work stats targets';
+  } else if (channel == territoryAlertsChannel) {
+    notificationColor = Colors.purple[700];
+    onTapPayload += alertTapPayload(payload);
+    channelId = territoryAlertsChannel;
+    channelName = territoryAlertsChannel;
+    channelDescription = 'Assaults and territory changes on the map';
+  } else if (channel == newItemsChannel) {
+    notificationIcon = "notification_travel";
+    notificationColor = const Color(0xFF389500);
+    channelId = newItemsChannel;
+    channelName = newItemsChannel;
+    channelDescription = 'New items in foreign shops';
   }
 
   String title = payload["title"] ?? "";
@@ -271,7 +295,7 @@ Future showNotificationBoth(Map payload, int notId) async {
     if (channelId.contains("travel") || channelId.contains("assists") || channelId.contains("loot")) {
       channelId = "$channelId ${modifier.channelIdModifier} s";
       channelName = "$channelName ${modifier.channelIdModifier} s";
-    } else {
+    } else if (channelId != territoryAlertsChannel && channelId != newItemsChannel) {
       channelId = "$channelId ${modifier.channelIdModifier}";
       channelName = "$channelName ${modifier.channelIdModifier}";
     }
@@ -295,10 +319,10 @@ Future showNotificationBoth(Map payload, int notId) async {
     );
 
     await flutterLocalNotificationsPlugin.show(
-      notId,
-      title,
-      body,
-      platformChannelSpecifics,
+      id: notId,
+      title: title,
+      body: body,
+      notificationDetails: platformChannelSpecifics,
       // Set payload to be handled by local notifications
       payload: onTapPayload,
     );
@@ -331,10 +355,10 @@ Future showNotificationBoth(Map payload, int notId) async {
     }
 
     await flutterLocalNotificationsPlugin.show(
-      notId,
-      title,
-      body,
-      platformChannelSpecifics,
+      id: notId,
+      title: title,
+      body: body,
+      notificationDetails: platformChannelSpecifics,
       // Set payload to be handled by local notifications
       payload: onTapPayload,
     );
@@ -420,7 +444,13 @@ Future<void> showChainStyleNotification(
     ),
     iOS: const DarwinNotificationDetails(presentSound: true, sound: 'slow_spring_board.aiff'),
   );
-  await flutterLocalNotificationsPlugin.show(id, title, body, details, payload: payload);
+  await flutterLocalNotificationsPlugin.show(
+    id: id,
+    title: title,
+    body: body,
+    notificationDetails: details,
+    payload: payload,
+  );
 }
 
 Future configureNotificationChannels({String? mod = ""}) async {
@@ -472,6 +502,19 @@ Future configureNotificationChannels({String? mod = ""}) async {
       'Alerts city shops ${modifier.channelIdModifier}',
       'Alerts city shops ${modifier.channelIdModifier}',
       description: 'Automatic alerts for city shop restocks',
+      importance: Importance.max,
+      sound: const RawResourceAndroidNotificationSound('slow_spring_board'),
+      vibrationPattern: modifier.vibrationPattern,
+      enableLights: true,
+      ledColor: const Color.fromARGB(255, 255, 0, 0),
+    ),
+  );
+
+  channels.add(
+    AndroidNotificationChannel(
+      'Alerts feedback ${modifier.channelIdModifier}',
+      'Alerts feedback ${modifier.channelIdModifier}',
+      description: 'Automatic alerts for feedback',
       importance: Importance.max,
       sound: const RawResourceAndroidNotificationSound('slow_spring_board'),
       vibrationPattern: modifier.vibrationPattern,
@@ -935,7 +978,7 @@ Future configureNotificationChannels({String? mod = ""}) async {
     ),
   );
 
-  if (NativeChat.compiled) {
+  if (pdaChat().session.compiled) {
     // Sendbird era ids keep user customizations
     await flutterLocalNotificationsPlugin
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
@@ -1006,6 +1049,29 @@ Future configureNotificationChannels({String? mod = ""}) async {
       vibrationPattern: modifier.vibrationPattern,
       enableLights: true,
       ledColor: const Color.fromARGB(255, 255, 0, 0),
+    ),
+  );
+
+  // Topic alerts can't carry the vibration suffix
+  channels.add(
+    const AndroidNotificationChannel(
+      territoryAlertsChannel,
+      territoryAlertsChannel,
+      description: 'Assaults and territory changes on the map',
+      importance: Importance.max,
+      enableLights: true,
+      ledColor: Color.fromARGB(255, 255, 0, 0),
+    ),
+  );
+
+  channels.add(
+    const AndroidNotificationChannel(
+      newItemsChannel,
+      newItemsChannel,
+      description: 'New items in foreign shops',
+      importance: Importance.max,
+      enableLights: true,
+      ledColor: Color.fromARGB(255, 255, 0, 0),
     ),
   );
 
@@ -1097,11 +1163,11 @@ Future<void> scheduleAlarmGradeNotificationAndroid({
   );
 
   await flutterLocalNotificationsPlugin.zonedSchedule(
-    notificationId,
-    title,
-    body,
-    tz.TZDateTime.from(targetTime, tz.local),
-    NotificationDetails(android: androidPlatformChannelSpecifics),
+    id: notificationId,
+    title: title,
+    body: body,
+    scheduledDate: tz.TZDateTime.from(targetTime, tz.local),
+    notificationDetails: NotificationDetails(android: androidPlatformChannelSpecifics),
     payload: payload,
     androidScheduleMode: exactAlarmsPermissionAndroid
         ? AndroidScheduleMode.exactAllowWhileIdle

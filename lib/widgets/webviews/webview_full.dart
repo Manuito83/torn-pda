@@ -16,7 +16,7 @@ import 'package:expandable/expandable.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 // Flutter imports:
 import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 // ignore: depend_on_referenced_packages
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -31,6 +31,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'package:toastification/toastification.dart';
+import 'package:torn_chat/chat_engine.dart';
 import 'package:torn_pda/main.dart';
 import 'package:torn_pda/utils/js_snippets/js_bank_vault.dart';
 import 'package:torn_pda/utils/js_snippets/js_faction_fold.dart';
@@ -50,6 +51,7 @@ import 'package:torn_pda/models/chat/chat_models.dart';
 import 'package:torn_pda/models/chat/chat_profile_icon.dart';
 import 'package:torn_pda/models/userscript_model.dart';
 import 'package:torn_pda/models/webview/blank_page.dart';
+import 'package:torn_pda/models/webview/locked_tab_section.dart';
 import 'package:torn_pda/pages/city/city_options.dart';
 import 'package:torn_pda/pages/crimes/crimes_options.dart';
 import 'package:torn_pda/pages/quick_items/quick_items_options.dart';
@@ -63,6 +65,7 @@ import 'package:torn_pda/models/travel/oc_travel_check.dart';
 import 'package:torn_pda/models/travel/foreign_stock_in.dart';
 import 'package:torn_pda/utils/travel/travel_times.dart';
 import 'package:torn_pda/providers/chain_status_controller.dart';
+import 'package:torn_pda/providers/city_pda_map_controller.dart';
 import 'package:torn_pda/providers/quick_items_faction_provider.dart';
 import 'package:torn_pda/providers/quick_items_provider.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
@@ -84,10 +87,10 @@ import 'package:torn_pda/utils/js_snippets/js_snippets.dart';
 import 'package:torn_pda/widgets/chat/chat_icon_menu.dart';
 import 'package:torn_pda/widgets/chat/chat_toast.dart';
 import 'package:torn_pda/widgets/chat/native_chat.dart';
-import 'package:torn_pda/torn-pda-native/chat/chat_engine.dart';
 import 'package:torn_pda/utils/js_snippets/js_blank_probe.dart';
 import 'package:torn_pda/utils/js_snippets/js_chain_web.dart';
 import 'package:torn_pda/utils/js_snippets/js_chat_profile_icon.dart';
+import 'package:torn_pda/utils/js_snippets/city_map_snippets.dart';
 import 'package:torn_pda/utils/js_snippets/remote_snippets.dart';
 import 'package:torn_pda/utils/notification.dart';
 import 'package:torn_pda/utils/number_formatter.dart';
@@ -95,10 +98,13 @@ import 'package:torn_pda/utils/firebase_firestore.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/utils/user_helper.dart';
 import 'package:torn_pda/utils/webview/webview_handlers.dart';
+import 'package:torn_pda/utils/webview/webview_live_update_handlers.dart';
+import 'package:torn_pda/utils/webview/webview_notification_handlers.dart';
 import 'package:torn_pda/utils/webview/webview_utils.dart';
 import 'package:torn_pda/utils/webview_dialog_helper.dart';
 import 'package:torn_pda/widgets/bounties/bounties_widget.dart';
 import 'package:torn_pda/widgets/chaining/chain_widget.dart';
+import 'package:torn_pda/widgets/city/city_map_frame.dart';
 import 'package:torn_pda/widgets/city/city_widget.dart';
 import 'package:torn_pda/widgets/crimes/crimes_widget.dart';
 import 'package:torn_pda/widgets/crimes/faction_crimes_widget.dart';
@@ -239,6 +245,7 @@ class WebViewFullState extends State<WebViewFull>
   DateTime? _lastFullLockBackgroundTabOpen;
 
   URLRequest? _initialUrl;
+  int? _windowId;
   String? _pageTitle = "";
   String _currentUrl = '';
   String _lastReportedUrl = '';
@@ -310,9 +317,28 @@ class WebViewFullState extends State<WebViewFull>
   var _cityEnabled = false;
   var _cityIconActive = false;
   bool _cityPreferencesLoaded = false;
-  var _errorCityApi = false;
-  var _cityItemsFound = <Item>[];
   Widget _cityExpandable = const SizedBox.shrink();
+  final _cityPdaMapButton = GlobalKey();
+  late final CityPdaMapController _cityPdaMap = CityPdaMapController(
+    web: () => webViewController,
+    pushFrame: (page, hole, pick, {required arrival}) => pushCityMapFrame(
+      context,
+      page: page,
+      hole: hole,
+      pick: pick,
+      webArea: _webViewAreaKey,
+      button: _cityPdaMapButton,
+      arrival: arrival,
+      prices: _cityPdaMap.prices,
+    ),
+    mayAutoOpen: () =>
+        mounted &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        _webViewProvider.isTabUidOnScreen(_tabUid),
+    toast: (text) => BotToast.showText(text: text, contentColor: Colors.grey[700]!),
+    debugToast: (text) => logToUser(text, duration: 8),
+    fetchItems: _fetchCityItems,
+  );
 
   var _bazaarActiveOwn = false;
   var _bazaarFillActive = false;
@@ -401,7 +427,7 @@ class WebViewFullState extends State<WebViewFull>
   bool _initialLoadStarted = false;
   String? _urlBeforeInitialLoad;
   Timer? _initialLoadTimer;
-  bool get initialLoadPending => Platform.isAndroid && widget.windowId == null && !_initialLoadStarted;
+  bool get initialLoadPending => Platform.isAndroid && _windowId == null && !_initialLoadStarted;
 
   bool _markInitialLoadStarted() {
     if (_initialLoadStarted) return false;
@@ -523,12 +549,17 @@ class WebViewFullState extends State<WebViewFull>
     _tabUid = widget.tabUid;
 
     WidgetsBinding.instance.addObserver(this);
-    NativeChat.screenOpen.addListener(_onChatScreen);
+    pdaChat().windows.screenOpen.addListener(_onChatScreen);
 
     _webViewProvider = Provider.of<WebViewProvider>(context, listen: false);
     _settingsProvider = Provider.of<SettingsProvider>(context, listen: false);
 
     _startWebViewCreatedWatchdog();
+
+    // Reuse windowId only before first load
+    final String? savedUrl = _webViewProvider.getTabByUid(_tabUid)?.currentUrl;
+    _windowId = _isBlankUrl(savedUrl) ? widget.windowId : null;
+    final String? rebuiltWindowUrl = widget.windowId != null && _windowId == null ? savedUrl : null;
 
     // Check rotation! Webview will dispose itself
     // If we find a matching disposed tab, sharing the SAME KEY, it means that it was disposed (most probably due to rotation)
@@ -538,8 +569,7 @@ class WebViewFullState extends State<WebViewFull>
       if (disposedTab.key == widget.key) {
         _foundDisposedRotation = true;
         final String? disposedUrl = disposedTab.currentUrl;
-        final bool noDisposedUrl = disposedUrl == null || disposedUrl.isEmpty || disposedUrl == _blankUrl;
-        _initialUrl = URLRequest(url: WebUri(noDisposedUrl ? widget.customUrl! : disposedUrl));
+        _initialUrl = URLRequest(url: WebUri(_isBlankUrl(disposedUrl) ? widget.customUrl! : disposedUrl!));
         _disposedScrollX = disposedTab.scrollX ?? 0;
         _disposedScrollY = disposedTab.scrollY ?? 0;
         log(
@@ -556,7 +586,7 @@ class WebViewFullState extends State<WebViewFull>
 
     if (!_foundDisposedRotation) {
       // This is not a initialised tab after a rotation/disposed, so we use the standard URL
-      _initialUrl = URLRequest(url: WebUri(widget.customUrl!));
+      _initialUrl = URLRequest(url: WebUri(rebuiltWindowUrl ?? widget.customUrl!));
 
       // We keep the list of rotated tabs tidy (not strictly necessary)
       _webViewProvider.rotatedTabDetails.clear();
@@ -692,7 +722,7 @@ class WebViewFullState extends State<WebViewFull>
       // From inappwebview 6.2.0-beta.3 textZoom defaults to null and the system scale leaks in
       textZoom: Platform.isAndroid ? _settingsProvider.androidBrowserTextZoom : null,
       contentBlockers: [
-        if (NativeChat.compiled && _webViewProvider.chatHidden(widget.chatRemovalActive))
+        if (pdaChat().session.compiled && _webViewProvider.chatHidden(widget.chatRemovalActive))
           tchatBundleBlocker,
       ],
     );
@@ -775,7 +805,7 @@ class WebViewFullState extends State<WebViewFull>
       );
 
       WidgetsBinding.instance.removeObserver(this);
-      NativeChat.screenOpen.removeListener(_onChatScreen);
+      pdaChat().windows.screenOpen.removeListener(_onChatScreen);
       _findController.removeListener(onFindInputTextChange);
       _findController.dispose();
       _findFocus.dispose();
@@ -793,6 +823,7 @@ class WebViewFullState extends State<WebViewFull>
       _progressController.dispose();
       _animatedProgress.dispose();
 
+      _cityPdaMap.dispose();
       webViewController?.dispose();
     } catch (e, t) {
       if (!Platform.isWindows) FirebaseCrashlytics.instance.log("PDA Crash at WebviewFull dispose");
@@ -1414,7 +1445,7 @@ class WebViewFullState extends State<WebViewFull>
       key: _webViewAreaKey,
       children: [
         InAppWebView(
-          windowId: widget.windowId,
+          windowId: _windowId,
           initialUrlRequest: _initialUrl,
           // Android cold-start: register handlers + initial-URL document-start scripts before the
           // first load, so the native registration race can't drop them (null elsewhere)
@@ -1462,14 +1493,14 @@ class WebViewFullState extends State<WebViewFull>
             // On Android/iOS the handler bundle was already registered race-free via initialUserScripts
             // (before the first load), so mark it done and let _ensureHandlersInjected no-op here
             if ((Platform.isAndroid || Platform.isIOS) &&
-                widget.windowId == null &&
+                _windowId == null &&
                 (_initialUserScripts?.isNotEmpty ?? false)) {
               _handlersInjected = true;
               _registeredScriptGroups.addAll(_initialScriptGroups);
             }
 
             // Userscripts initial load
-            if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && widget.windowId == null)) {
+            if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && _windowId == null)) {
               await _ensureHandlersInjected();
 
               UnmodifiableListView<UserScript> scriptsToAdd = _userScriptsProvider.getCondSources(
@@ -1478,13 +1509,14 @@ class WebViewFullState extends State<WebViewFull>
                 time: UserScriptTime.start,
               );
               await _addUserScriptsAvoidDuplicates(scriptsToAdd);
-            } else if (Platform.isIOS && widget.windowId != null) {
+              unawaited(_cityPdaMap.syncEarlyHide());
+            } else if (Platform.isIOS && _windowId != null) {
               _terminalProvider.addInstruction(
                 widget.key,
                 "TORN PDA NOTE: iOS does not support user scripts injection in new windows (like this one), but only in "
                 "full webviews. If you are trying to run a script, close this tab and open a new one from scratch.",
               );
-            } else if (Platform.isWindows && widget.windowId != null) {
+            } else if (Platform.isWindows && _windowId != null) {
               _terminalProvider.addInstruction(
                 widget.key,
                 "TORN PDA NOTE: Windows does not support user scripts injection in new windows (like this one), but only in "
@@ -1509,6 +1541,8 @@ class WebViewFullState extends State<WebViewFull>
 
             WebviewHandlers.addCityShopPurchaseHandler(webview: webViewController!);
 
+            WebviewHandlers.addCityMapHandler(webview: webViewController!, onAction: _cityPdaMap.onPageAction);
+
             WebviewHandlers.addThemeChangeHandler(
               webview: webViewController!,
               setStateCallback: setState,
@@ -1522,6 +1556,13 @@ class WebViewFullState extends State<WebViewFull>
               assessNotificationPermissions: _assessNotificationPermissions,
             );
 
+            addNotificationListHandlers(
+              webview: webViewController!,
+              notificationsPlugin: FlutterLocalNotificationsPlugin(),
+            );
+
+            addLiveUpdateHandlers(webview: webViewController!);
+
             WebviewHandlers.addLoadoutChangeHandler(webview: webViewController!);
 
             WebviewHandlers.addScriptApiHandlers(webview: webViewController!);
@@ -1532,10 +1573,10 @@ class WebViewFullState extends State<WebViewFull>
               webview: webViewController!,
               onClick: (userId) => handleChatProfileIcon(
                 userId,
-                choice: NativeChat.prefs.profileIcon,
-                usable: NativeChat.usable,
-                connected: NativeChat.controller.ready && NativeChat.controller.connection == ChatConnection.connected,
-                open: NativeChat.openQuickWindow,
+                choice: pdaChat().prefs.profileIcon,
+                usable: pdaChat().session.usable,
+                connected: pdaChat().controller.ready && pdaChat().controller.connection == ChatConnection.connected,
+                open: pdaChat().windows.openQuickWindow,
               ),
             );
 
@@ -1618,7 +1659,7 @@ class WebViewFullState extends State<WebViewFull>
             final lockedTabCancels = lockedTabShouldCancelsNavigation(action.request.url);
             if (lockedTabCancels) return NavigationActionPolicy.CANCEL;
 
-            if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && widget.windowId == null)) {
+            if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && _windowId == null)) {
               // Userscripts load before webpage begins loading
               await _ensureHandlersInjected();
 
@@ -1632,6 +1673,7 @@ class WebViewFullState extends State<WebViewFull>
                 time: UserScriptTime.start,
               );
               await _addUserScriptsAvoidDuplicates(scriptsToAdd);
+              if (action.isForMainFrame && incomingUrl.contains('city.php')) await _cityPdaMap.syncEarlyHide();
 
               // DEBUG
               if (_debugScriptsInjection) {
@@ -1668,6 +1710,7 @@ class WebViewFullState extends State<WebViewFull>
             // Check for content-type header to prevent loading of non-JS files.
             // Add anyway if there's no header, as it's probably a userscript.
             if (_interceptUserScriptUrl(incomingUrl)) {
+              _closeAdoptedWindowNeverLoaded();
               return NavigationActionPolicy.CANCEL;
             }
 
@@ -1692,31 +1735,18 @@ class WebViewFullState extends State<WebViewFull>
             if (!_settingsProvider.useTabsFullBrowser) {
               _loadUrl(url);
             } else {
-              // We will do our best to open the URL in a new full webview (instead of a window),
-              // to ensure that we can use the same features as in the main webview. Otherwise we face
-              // issues when removing userscripts, for example.
+              // Android guesses URL, so adopt window
+              final int? windowId = Platform.isAndroid || requestedUri == null ? request.windowId : null;
+              if (requestedUri == null) _recordBrowserFailure("window_without_url", "adopted");
 
-              // But there are certain cases where the URL comes as 'null' (like when trying to
-              // perform a Google Login with Android in Torn, or when a script tries to create a new window
-
-              // If that's the case, we'll allow to open a new window by passing the windowId
-              // to the _openNewTabFromWindowRequest method, instead of the usual 'null' if the URL is valid
-
-              dynamic windowId;
-              if (requestedUri == null) {
-                windowId = request.windowId;
-                _recordBrowserFailure("window_without_url", "adopted");
-              }
-
-              _openNewTabFromWindowRequest(url, windowId);
+              _openNewTabFromWindowRequest(windowId == null ? url : _blankUrl, windowId);
               return true;
             }
             return true;
           },
           onCloseWindow: (controller) async {
             await Future.delayed(const Duration(seconds: 2));
-            final int closedIndex = _webViewProvider.tabList.indexWhere((t) => t.id == _tabUid);
-            if (closedIndex > 0) _webViewProvider.removeTab(position: closedIndex);
+            _removeThisTab();
           },
           onLoadStart: (c, uri) async {
             _loadGen++;
@@ -1770,7 +1800,7 @@ class WebViewFullState extends State<WebViewFull>
             // is caught again in onLoadStop
             if (!_handlersInjected &&
                 uri != null &&
-                (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && widget.windowId == null))) {
+                (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && _windowId == null))) {
               try {
                 await _ensureHandlersInjected();
                 await _addUserScriptsAvoidDuplicates(
@@ -1789,6 +1819,9 @@ class WebViewFullState extends State<WebViewFull>
 
             try {
               _currentUrl = uri.toString();
+
+              // A reload hides Torn's map again
+              if (_currentUrl.contains('city.php') && _cityPdaMap.hidesEarly) _cityTriggered = false;
 
               hideChatOnLoad();
 
@@ -1951,7 +1984,7 @@ class WebViewFullState extends State<WebViewFull>
 
               // Userscripts remove those no longer necessary
               List<String> scriptsToRemove = const [];
-              if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && widget.windowId == null)) {
+              if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && _windowId == null)) {
                 scriptsToRemove = await _removeStaleUserScripts(uri.toString());
               }
 
@@ -2522,6 +2555,19 @@ class WebViewFullState extends State<WebViewFull>
     );
   }
 
+  void _closeAdoptedWindowNeverLoaded() {
+    if (_windowId == null) return;
+    if (!_isBlankUrl(_webViewProvider.getTabByUid(_tabUid)?.currentUrl)) return;
+    _removeThisTab();
+  }
+
+  void _removeThisTab() {
+    final int index = _webViewProvider.tabList.indexWhere((t) => t.id == _tabUid);
+    if (index > 0) _webViewProvider.removeTab(position: index);
+  }
+
+  bool _isBlankUrl(String? url) => url == null || url.isEmpty || url == _blankUrl;
+
   void _openNewTabFromWindowRequest(String url, int? windowId) {
     _webViewProvider.addTab(url: url, windowId: windowId, openerTabUid: _tabUid);
     _webViewProvider.activateTab(_webViewProvider.tabList.length - 1);
@@ -2572,8 +2618,8 @@ class WebViewFullState extends State<WebViewFull>
           }
         }
 
-        // Allow movement across sections like hospital, forums, etc.
-        if (_currentUrl.contains(incomingUrl.path)) {
+        // Paging inside the same section
+        if (isSameLockedSection(_currentUrl, incomingUrl.toString())) {
           return false;
         }
 
@@ -2763,7 +2809,7 @@ class WebViewFullState extends State<WebViewFull>
   }
 
   Future removeAllUserScripts() async {
-    if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && widget.windowId == null)) {
+    if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && _windowId == null)) {
       final result = _scriptLock.then((_) async {
         await webViewController?.removeAllUserScripts();
         _registeredScriptGroups.clear();
@@ -2865,9 +2911,9 @@ class WebViewFullState extends State<WebViewFull>
   List<UserScript> _handlerScripts(bool chatRemovalActive) => [
     ..._handlerSources(),
     ..._tornChatCacheTrimScript(),
-    if (NativeChat.compiled) chatProfileIconScript,
-    if (NativeChat.compiled) bankVaultScript,
-    if (NativeChat.compiled && _webViewProvider.chatHidden(chatRemovalActive)) tchatGuardScript,
+    if (pdaChat().session.compiled) chatProfileIconScript,
+    if (pdaChat().session.compiled) bankVaultScript,
+    if (pdaChat().session.compiled && _webViewProvider.chatHidden(chatRemovalActive)) tchatGuardScript,
   ];
 
   /// Registers the handler bundle (GM API, PDA API,...)
@@ -2888,7 +2934,7 @@ class WebViewFullState extends State<WebViewFull>
     bool Function()? isCurrent,
     Future<void> Function()? afterRecovery,
   }) async {
-    if (!(Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && widget.windowId == null))) return;
+    if (!(Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && _windowId == null))) return;
 
     final UnmodifiableListView<UserScript> startScripts = _userScriptsProvider.getCondSources(
       url: url,
@@ -2960,7 +3006,7 @@ class WebViewFullState extends State<WebViewFull>
   UnmodifiableListView<UserScript>? get _initialUserScripts {
     if (_initialUserScriptsComputed) return _initialUserScriptsCache;
     _initialUserScriptsComputed = true;
-    if (!((Platform.isAndroid || Platform.isIOS) && widget.windowId == null)) {
+    if (!((Platform.isAndroid || Platform.isIOS) && _windowId == null)) {
       return _initialUserScriptsCache = null;
     }
     final startScripts = _initialUrl?.url == null
@@ -3004,8 +3050,9 @@ class WebViewFullState extends State<WebViewFull>
 
     // If for some reason we are logged out of Torn, try to login again
     if (_nativeAuth.tryAutomaticLogins && document.querySelectorAll("[class*='logInWrap_']").isNotEmpty) {
+      final silenced = _nativeAuth.reloginSilenced(_nativeUser);
       if (_loginErrorToastTimer == null || DateTime.now().difference(_loginErrorToastTimer!).inSeconds > 4) {
-        if (_webViewProvider.browserShowInForeground) {
+        if (_webViewProvider.browserShowInForeground && !silenced) {
           BotToast.showText(
             text:
                 "Trying to log back into Torn\n\n"
@@ -3021,7 +3068,7 @@ class WebViewFullState extends State<WebViewFull>
 
       // New attempts will be made in a row if unsuccessful, so make them wait longer
       // (this is the result of Torn going to an error page at first sometimes)
-      _webViewProvider.loginErrorRetrySeconds++;
+      if (!silenced) _webViewProvider.loginErrorRetrySeconds++;
       await Future.delayed(Duration(seconds: _webViewProvider.loginErrorRetrySeconds));
 
       final newDoc = parse(await webViewController!.getHtml());
@@ -3036,6 +3083,7 @@ class WebViewFullState extends State<WebViewFull>
         final TornLoginResponseContainer loginResponse = await _nativeAuth.requestTornRecurrentInitData(
           userProvider: _nativeUser,
           loginData: GetInitDataModel(playerId: UserHelper.playerId, sToken: _nativeUser.playerSToken),
+          signedOut: true,
         );
 
         if (loginResponse.success) {
@@ -3043,6 +3091,7 @@ class WebViewFullState extends State<WebViewFull>
           await Future.delayed(const Duration(seconds: 4));
           _webViewProvider.loginErrorRetrySeconds = 0;
         } else {
+          if (silenced || loginResponse.tokensGone) return;
           if (loginResponse.transientError) {
             BotToast.showText(
               text: "Temporary authentication issue (timeout or server error). Please retry in a moment.",
@@ -3597,7 +3646,7 @@ class WebViewFullState extends State<WebViewFull>
   }
 
   void _onChatScreen() {
-    if (NativeChat.screenOpen.value) _browserUnderChat = mounted && ModalRoute.of(context)?.isCurrent == true;
+    if (pdaChat().windows.screenOpen.value) _browserUnderChat = mounted && ModalRoute.of(context)?.isCurrent == true;
   }
 
   bool get _chainWebAllowed =>
@@ -3608,7 +3657,7 @@ class WebViewFullState extends State<WebViewFull>
     if (!isTornHost(Uri.tryParse(_currentUrl)?.host)) return false;
     if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return false;
     if (Get.find<PipController>().inPip.value || !_webViewProvider.isTabUidOnScreen(_tabUid)) return false;
-    return ModalRoute.of(context)?.isCurrent == true || (NativeChat.screenOpen.value && _browserUnderChat);
+    return ModalRoute.of(context)?.isCurrent == true || (pdaChat().windows.screenOpen.value && _browserUnderChat);
   }
 
   // Null when it can't be checked
@@ -3824,6 +3873,7 @@ class WebViewFullState extends State<WebViewFull>
     _assessBazaarOwn();
     _assessBazaarOthers();
     _assessBarsRedirect();
+    _assessProfileImagesHttps();
     _assessExitFullScreenScript();
     _assessProfileAgeToWords();
     _assessBugReportsWarning();
@@ -4634,6 +4684,7 @@ class WebViewFullState extends State<WebViewFull>
   // CITY
   Future _assessCity(dom.Document document, String pageTitle) async {
     if (!pageTitle.contains('city') || pageTitle.contains('raceway')) {
+      _cityPdaMap.leave();
       setState(() {
         _cityIconActive = false;
         _cityExpandable = const SizedBox.shrink();
@@ -4650,6 +4701,7 @@ class WebViewFullState extends State<WebViewFull>
       return;
     }
     _cityTriggered = true;
+    unawaited(_cityPdaMap.syncEarlyHide());
 
     // We only get this once and if we are inside the city
     // It's also in the callback from city options
@@ -4658,12 +4710,20 @@ class WebViewFullState extends State<WebViewFull>
       _cityPreferencesLoaded = true;
     }
 
-    if (!_cityEnabled) {
+    final mapOff = await Prefs().getDisableTerritoryMap();
+    final showButton = !mapOff && await Prefs().getCityShowPdaMapButton();
+    _cityPdaMap.finderOn = _cityEnabled;
+    if (!_cityEnabled && !showButton && (mapOff || !await Prefs().getCityOpensPdaMap())) {
+      // May be hidden by an old script
+      await _cityPdaMap.showTornMap();
       setState(() {
         _cityExpandable = const SizedBox.shrink();
       });
       return;
     }
+
+    _cityPdaMap.mapClean = _cityEnabled && await Prefs().getCityMapCleanView();
+    final pdaMapFirst = await _cityPdaMap.hideForArrival();
 
     // The new map renders items on a Leaflet canvas (no DOM element per item),
     // so we read the item IDs from the live map instead of parsing the page HTML.
@@ -4675,7 +4735,10 @@ class WebViewFullState extends State<WebViewFull>
     var mapReady = false;
     for (var i = 0; i < 30; i++) {
       if (!mounted) break;
-      final dynamic jsResult = await webViewController!.evaluateJavascript(source: highlightCityItemsJS());
+      // Without the finder, only wait for the map
+      final dynamic jsResult = await webViewController!.evaluateJavascript(
+        source: _cityEnabled ? highlightCityItemsJS() : cityMapRectJS(),
+      );
       final resultStr = jsResult?.toString() ?? "";
       if (resultStr.isEmpty || resultStr == "NOT_READY") {
         await Future.delayed(const Duration(seconds: 1));
@@ -4698,53 +4761,49 @@ class WebViewFullState extends State<WebViewFull>
     if (!mapReady) {
       // Set false so that the page can be reloaded if city widget didn't load
       _cityTriggered = false;
+      if (pdaMapFirst || _cityPdaMap.active) await _cityPdaMap.showTornMap();
       return;
     }
 
-    // Pass items to widget (if nothing found, widget's list will be empty)
-    try {
-      final dynamic apiResponse = await ApiCallsV1.getItems();
-      if (apiResponse is ItemsModel) {
-        apiResponse.items!.forEach((key, value) {
-          // Assign correct ids
-          value.id = key;
-        });
-        final tornItems = apiResponse.items!.values.toList();
-        final itemsFound = <Item>[];
-        for (final mapItem in mapItemsList) {
-          // Skip any map id missing from the items API instead of blanking the whole widget
-          final Item? itemMatch = tornItems.firstWhereOrNull((element) => element.id == mapItem);
-          if (itemMatch != null) itemsFound.add(itemMatch);
-        }
-        if (mounted) {
-          // Show only if still on city when data arrives, checking the URL not _cityTriggered
-          // (that flag gets transiently reset by URL churn on a fresh direct-open load)
-          if (!_currentUrl.contains('city.php')) {
-            setState(() {
-              _cityExpandable = const SizedBox.shrink();
-            });
-          } else {
-            setState(() {
-              _cityItemsFound = itemsFound;
-              _errorCityApi = false;
-              _cityExpandable = CityWidget(
-                controller: webViewController,
-                cityItems: _cityItemsFound,
-                error: _errorCityApi,
-              );
-            });
-          }
-        }
-      } else {
-        if (mounted) {
-          setState(() {
-            _errorCityApi = true;
-          });
-        }
-      }
-    } catch (e) {
+    if (!pdaMapFirst && !_cityPdaMap.active) {
+      await webViewController?.evaluateJavascript(source: cityMapCleanJS(hidden: _cityPdaMap.mapClean));
+    }
+
+    // Nothing waits for the API
+    if (_cityEnabled) unawaited(_cityPdaMap.prices.load(mapItemsList));
+    await _showCityWidget(showButton);
+  }
+
+  Future<List<Item>> _fetchCityItems() async {
+    final dynamic apiResponse = await ApiCallsV1.getItems();
+    if (apiResponse is! ItemsModel) throw StateError('items unavailable');
+    apiResponse.items!.forEach((key, value) {
+      // Assign correct ids
+      value.id = key;
+    });
+    return apiResponse.items!.values.toList();
+  }
+
+  Future<void> _showCityWidget(bool showButton) async {
+    if (!mounted) return;
+    // Show only if still on city when data arrives, checking the URL not _cityTriggered
+    // (that flag gets transiently reset by URL churn on a fresh direct-open load)
+    if (!_currentUrl.contains('city.php')) {
+      _cityPdaMap.leave();
+      setState(() {
+        _cityExpandable = const SizedBox.shrink();
+      });
       return;
     }
+    setState(() {
+      _cityExpandable = CityWidget(
+        pdaMap: _cityPdaMap,
+        pdaMapButton: _cityPdaMapButton,
+        showFinder: _cityEnabled,
+        showButton: showButton,
+      );
+    });
+    await _cityPdaMap.arrive();
   }
 
   Widget _cityMenuIcon() {
@@ -4761,7 +4820,7 @@ class WebViewFullState extends State<WebViewFull>
         openColor: _themeProvider.canvas,
         closedBuilder: (BuildContext context, VoidCallback openContainer) {
           return Padding(
-            padding: const EdgeInsets.all(8.0),
+            padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
             child: SizedBox(
               height: 20,
               width: 20,
@@ -4785,6 +4844,7 @@ class WebViewFullState extends State<WebViewFull>
     // Do not reload upon first city activation, otherwise we get a reload glitch. Do it only
     // after we have activated/deactivated the city
     if (!init) {
+      await _cityPdaMap.syncEarlyHide();
       await _reload();
     }
   }
@@ -5111,7 +5171,7 @@ class WebViewFullState extends State<WebViewFull>
               );
             } else {
               _profileAttackWidget = const SizedBox.shrink();
-              _fetchAttackTargetStatus(userId);
+              if (_settingsProvider.attackHospitalTimerEnabled) _fetchAttackTargetStatus(userId);
             }
           });
         } catch (e) {
@@ -5129,7 +5189,7 @@ class WebViewFullState extends State<WebViewFull>
   }
 
   void _onAttackTargetStatus(String? state, int? until) {
-    if (!mounted || state != "Hospital" || until == null) return;
+    if (!mounted || !_settingsProvider.attackHospitalTimerEnabled || state != "Hospital" || until == null) return;
     if (!_currentUrl.contains("sid=attack&user2ID=") && !_currentUrl.contains("sid=getInAttack&user2ID=")) return;
     webViewController?.evaluateJavascript(source: hospitalTimerJS(until: until));
   }
@@ -5139,6 +5199,13 @@ class WebViewFullState extends State<WebViewFull>
     if (inTorn) {
       webViewController?.evaluateJavascript(source: barsDoubleClickRedirectJS());
     }
+  }
+
+  void _assessProfileImagesHttps() {
+    if (!Platform.isAndroid || !_currentUrl.contains("torn.com")) return;
+    webViewController?.evaluateJavascript(
+      source: oncePerDocument(RemoteSnippets.profileImagesHttps, profileImagesHttpsJS()),
+    );
   }
 
   Future _assessExitFullScreenScript() async {
@@ -5151,10 +5218,10 @@ class WebViewFullState extends State<WebViewFull>
   }
 
   // HIDE CHAT
-  bool get _chatIconShown => _webViewProvider.chatRemovalEnabledGlobal || NativeChat.compiled;
+  bool get _chatIconShown => _webViewProvider.chatRemovalEnabledGlobal || pdaChat().session.compiled;
 
   Widget _hideChatIcon() {
-    if (NativeChat.compiled) {
+    if (pdaChat().session.compiled) {
       return ChatIconButton(
         color: _webViewProvider.bottomBarStyleEnabled ? _themeProvider.mainText : Colors.white,
         hiddenInTab: _localChatRemovalActive,
@@ -6504,7 +6571,7 @@ class WebViewFullState extends State<WebViewFull>
       return;
     }
 
-    if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && widget.windowId == null)) {
+    if (Platform.isAndroid || ((Platform.isIOS || Platform.isWindows) && _windowId == null)) {
       // Loads userscripts that are not triggered in shouldOverrideUrlLoading
       // (e.g.: when reloading a page or navigating back/forward)
       await _removeStaleUserScripts(inputUrl);
@@ -6591,11 +6658,7 @@ class WebViewFullState extends State<WebViewFull>
       // Rebuilt webview took over
       if (_webViewProvider.getTabByUid(_tabUid)?.webViewKey != widget.key) return;
 
-      String webViewPackage = "unknown";
-      try {
-        final pkg = await InAppWebViewController.getCurrentWebViewPackage();
-        if (pkg != null) webViewPackage = "${pkg.packageName} ${pkg.versionName}";
-      } catch (_) {}
+      final webViewPackage = await currentWebViewPackage();
 
       // Re-check after the async gap
       if (!mounted || _webViewCreatedFired || webViewController != null) return;

@@ -3,6 +3,13 @@ import 'package:torn_pda/models/travel/foreign_stock_in.dart';
 
 enum TravelTicket { standard, private, wlt, business }
 
+const travelTicketNames = {
+  TravelTicket.standard: 'Standard',
+  TravelTicket.private: 'Airstrip',
+  TravelTicket.wlt: 'Private',
+  TravelTicket.business: 'Business',
+};
+
 class TravelTimes {
   static double parseReduction(Iterable<dynamic> perks) {
     final reg = RegExp(r'(\d+(?:\.\d+)?)\s*%\s*travel time reduction', caseSensitive: false);

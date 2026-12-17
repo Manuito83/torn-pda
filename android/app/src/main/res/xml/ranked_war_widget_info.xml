@@ -6,7 +6,7 @@
     android:targetCellWidth="2"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/ranked_war_layout_large"
-    android:previewImage="@drawable/widget_war_preview"
+    android:previewImage="@drawable/preview_ranked_war"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:description="@string/ranked_war_widget_description"

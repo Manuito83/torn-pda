@@ -9,7 +9,7 @@ import 'dart:io';
 
 import 'package:bot_toast/bot_toast.dart';
 // Package imports:
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 // ignore: depend_on_referenced_packages
 import 'package:chopper/chopper.dart' as chopper;
 import 'package:get/get.dart';
@@ -24,6 +24,10 @@ import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/utils/safe_text.dart';
 
 class ApiCallerController extends GetxController {
+  ApiCallerController({http.Client? httpClient}) : _httpClient = httpClient;
+
+  final http.Client? _httpClient;
+
   int maxCallsAllowed = 95;
 
   final _callQueue = Queue<ApiCallRequest>();
@@ -146,7 +150,11 @@ class ApiCallerController extends GetxController {
         if (apiCall == null) {
           throw ArgumentError("For API V2, 'apiCall' must be provided.");
         }
-        dynamic apiV2Response = await _launchApiCall_v2(apiSelection_v2: apiSelection_v2, apiCall: apiCall);
+        dynamic apiV2Response = await _launchApiCall_v2(
+          apiSelection_v2: apiSelection_v2,
+          apiCall: apiCall,
+          forcedApiKey: forcedApiKey,
+        );
         return apiV2Response;
       } else if (apiSelection != null) {
         // API V1
@@ -227,6 +235,7 @@ class ApiCallerController extends GetxController {
         responseFuture = _launchApiCall_v2(
           apiSelection_v2: apiCallRequest.apiSelection_v2!,
           apiCall: apiCallRequest.apiCall!,
+          forcedApiKey: apiCallRequest.forcedApiKey,
         );
       }
 
@@ -307,7 +316,9 @@ class ApiCallerController extends GetxController {
 
     switch (apiSelection) {
       case ApiSelection_v1.appWidget:
+      case ApiSelection_v1.appWidgetWithStocks:
         url += 'user/?selections=profile,icons,bars,cooldowns,newevents,newmessages,travel,money';
+        if (apiSelection == ApiSelection_v1.appWidgetWithStocks) url += ',stocks';
         break;
       case ApiSelection_v1.keyValidation:
         url += 'user/?selections=basic';
@@ -337,7 +348,7 @@ class ApiCallerController extends GetxController {
         url += 'user/?selections=money,education,workstats,battlestats,jobpoints,properties,skills,bazaar';
         break;
       case ApiSelection_v1.bazaar:
-        url += 'user/?selections=bazaar';
+        url += 'user/$prefix?selections=bazaar';
         break;
       case ApiSelection_v1.basicProfile:
         url += 'user/$prefix?selections=profile';
@@ -478,9 +489,10 @@ class ApiCallerController extends GetxController {
   Future<dynamic> _launchApiCall_v2<T>({
     required ApiSelection_v2 apiSelection_v2,
     required Future<chopper.Response<T>> Function(TornV2 client, String apiKey) apiCall,
+    String? forcedApiKey = "",
   }) async {
-    final UserController user = Get.find<UserController>();
-    final String apiKey = user.apiKey ?? "";
+    final String apiKey =
+        forcedApiKey != null && forcedApiKey.isNotEmpty ? forcedApiKey : Get.find<UserController>().apiKey ?? "";
 
     // Make sure we don't allow calls without an API key
     // (e.g. when checking something in Drawer on first launch)
@@ -490,8 +502,9 @@ class ApiCallerController extends GetxController {
 
     final TornV2 client = TornV2.create(
       baseUrl: Uri.parse('https://api.torn.com:443/v2'),
+      httpClient: _httpClient,
       interceptors: [
-        chopper.HeadersInterceptor({"Authorization": "ApiKey $apiKey"}),
+        chopper.HeadersInterceptor({"Authorization": "ApiKey $apiKey", "X-Http-Status-Codes": "true"}),
       ],
     );
 
@@ -511,6 +524,11 @@ class ApiCallerController extends GetxController {
         final errorMessage = error['error'];
 
         return _handleError_v2(ApiError(errorId: errorCode, tornErrorDetails: errorMessage), statusCode, null, null);
+      }
+
+      // Chopper leaves the body null on non-2xx
+      if (!response.isSuccessful) {
+        return _handleError_v2(HttpException('HTTP $statusCode'), statusCode, rawBody, null);
       }
 
       return response.body;

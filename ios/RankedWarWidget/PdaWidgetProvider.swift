@@ -31,84 +31,235 @@ struct PdaRefreshIntent: AppIntent {
 
   func perform() async throws -> some IntentResult {
     UserDefaults(suiteName: pdaAppGroup)?.set(true, forKey: "widget_force_fetch")
+    UserDefaults(suiteName: pdaAppGroup)?.set(Date(), forKey: "widget_reload_requested")
+    WidgetCenter.shared.reloadAllTimelines()
     return .result()
   }
 }
 
-struct PdaEntry: TimelineEntry {
+enum PdaCooldown: String, AppEnum, CaseIterable {
+  case drug, medical, booster
+
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Cooldown"
+  static let caseDisplayRepresentations: [PdaCooldown: DisplayRepresentation] = [
+    .drug: "Drug", .medical: "Medical", .booster: "Booster",
+  ]
+}
+
+struct PdaSnapshotEntry<Configuration>: TimelineEntry {
   var date: Date
   var snapshot: PdaSnapshot?
   var error: String?
   var shortcuts: [PdaShortcut]
   var use24h: Bool
   var tornTime: Bool
-  var configuration: PdaBarsIntent
+  var cooldownEndTime: Bool
+  var hiddenStatusIcons: Set<Int> = []
+  var stocksDayMode = false
+  var listPages: [PdaListKind: Int] = [:]
+  var reloading = false
+  var paused = false
+  var configuration: Configuration
 }
 
-struct PdaBarsProvider: AppIntentTimelineProvider {
-  func placeholder(in context: Context) -> PdaEntry {
-    PdaEntry(
-      date: Date(), snapshot: .preview, error: nil, shortcuts: PdaShortcut.previews,
-      use24h: true, tornTime: false, configuration: PdaBarsIntent())
+typealias PdaEntry = PdaSnapshotEntry<PdaBarsIntent>
+
+struct PdaIntentProvider<Intent: WidgetConfigurationIntent>: AppIntentTimelineProvider {
+  var preview: () -> PdaSnapshot = { .preview }
+
+  func placeholder(in context: Context) -> PdaSnapshotEntry<Intent> {
+    PdaWidgetStore.previewEntry(snapshot: preview(), configuration: Intent())
   }
 
-  func snapshot(for configuration: PdaBarsIntent, in context: Context) async -> PdaEntry {
-    if context.isPreview { return placeholder(in: context) }
-    return entry(at: Date(), snapshot: PdaWidgetStore.cachedSnapshot(), error: nil, configuration: configuration)
+  func snapshot(for configuration: Intent, in context: Context) async -> PdaSnapshotEntry<Intent> {
+    if context.isPreview { return PdaWidgetStore.previewEntry(snapshot: preview(), configuration: configuration) }
+    return PdaWidgetStore.entry(
+      at: Date(), snapshot: PdaWidgetStore.cachedSnapshot(), error: nil, configuration: configuration)
   }
 
-  func timeline(for configuration: PdaBarsIntent, in context: Context) async -> Timeline<PdaEntry> {
-    let now = Date()
-    var snapshot = PdaWidgetStore.cachedSnapshot()
-    var failure: String?
+  func timeline(for configuration: Intent, in context: Context) async -> Timeline<PdaSnapshotEntry<Intent>> {
+    await PdaWidgetStore.timeline(configuration: configuration)
+  }
+}
 
-    if PdaWidgetStore.shouldFetch(cached: snapshot, now: now) {
-      do {
-        snapshot = try await PdaWidgetStore.fetch()
-      } catch PdaApiError.noKey {
-        snapshot = nil
-        PdaWidgetStore.clearSnapshot()
-        failure = PdaWidgetStore.missingKeyMessage
-      } catch PdaApiError.torn(let code, let reason) {
-        if [2, 13, 16, 18].contains(code) {
-          snapshot = nil
-          PdaWidgetStore.clearSnapshot()
-        }
-        failure = "API error: \(reason)"
-      } catch {
-        failure = "Could not reach Torn"
-      }
+struct PdaStaticProvider: TimelineProvider {
+  var kind: String? = nil
+  var preview: () -> PdaSnapshot = { .preview }
+  var watchesRestocks = false
+
+  func placeholder(in context: Context) -> PdaSnapshotEntry<Void> {
+    PdaWidgetStore.previewEntry(snapshot: preview(), configuration: ())
+  }
+
+  func getSnapshot(in context: Context, completion: @escaping (PdaSnapshotEntry<Void>) -> Void) {
+    if context.isPreview { return completion(placeholder(in: context)) }
+    completion(
+      PdaWidgetStore.entry(at: Date(), snapshot: PdaWidgetStore.cachedSnapshot(), error: nil, configuration: ()))
+  }
+
+  func getTimeline(in context: Context, completion: @escaping (Timeline<PdaSnapshotEntry<Void>>) -> Void) {
+    Task {
+      completion(await PdaWidgetStore.timeline(configuration: (), kind: kind, watchesRestocks: watchesRestocks))
     }
-
-    let horizon = now + 4 * 3600
-    let dates = [now] + (snapshot?.changeDates(until: horizon) ?? []).filter { $0 > now + 60 }
-    let first = entry(at: now, snapshot: snapshot, error: failure, configuration: configuration)
-    let entries = dates.map { date in
-      var next = first
-      next.date = date
-      return next
-    }
-    return Timeline(entries: entries, policy: .after(now + 15 * 60))
-  }
-
-  private func entry(at date: Date, snapshot: PdaSnapshot?, error: String?, configuration: PdaBarsIntent)
-    -> PdaEntry
-  {
-    let prefs = UserDefaults(suiteName: pdaAppGroup)
-    return PdaEntry(
-      date: date,
-      snapshot: snapshot,
-      error: error,
-      shortcuts: PdaWidgetStore.shortcuts(),
-      use24h: prefs?.string(forKey: "widget_time_format") != "12",
-      tornTime: prefs?.string(forKey: "widget_time_zone") == "torn",
-      configuration: configuration
-    )
   }
 }
 
 enum PdaWidgetStore {
-  private static var prefs: UserDefaults? { UserDefaults(suiteName: pdaAppGroup) }
+  static var prefs: UserDefaults? { UserDefaults(suiteName: pdaAppGroup) }
+
+  static func timeline<C>(configuration: C, kind: String? = nil, watchesRestocks: Bool = false) async -> Timeline<
+    PdaSnapshotEntry<C>
+  > {
+    let now = Date()
+    // No fetching while paused, the app reloads the timeline on open
+    if isPaused(at: now) {
+      let paused = entry(at: now, snapshot: nil, error: nil, configuration: configuration)
+      return Timeline(entries: [paused], policy: .after(now + 3600))
+    }
+    let localReload = isLocalReload(kind: kind, at: now)
+    let (snapshot, failure): (PdaSnapshot?, String?)
+    if localReload {
+      (snapshot, failure) = (cachedSnapshot(), prefs?.string(forKey: "widget_fetch_error"))
+    } else {
+      (snapshot, failure) = await latestSnapshot(now: now)
+    }
+    let horizon = now + 4 * 3600
+    var dates = [now] + (snapshot?.changeDates(until: horizon) ?? []).filter { $0 > now }
+    let first = entry(at: now, snapshot: snapshot, error: failure, configuration: configuration)
+    let requested = prefs?.object(forKey: "widget_reload_requested") as? Date
+    let reloading = !localReload && (requested.map { now.timeIntervalSince($0) < 40 } ?? false)
+    // Entry that ends the spin
+    if reloading, !dates.contains(where: { $0 > now && $0 < now + 40 }) { dates.insert(now + 40, at: 1) }
+    let entries = dates.map { date in
+      var next = first
+      next.date = date
+      next.reloading = reloading && date == now
+      return next
+    }
+    var reloadAt =
+      localReload
+      ? max(now + 60, (snapshot?.fetchedAt ?? now) + 15 * 60)
+      : now + 15 * 60
+    if watchesRestocks {
+      // Early reload may have read old file
+      let due = prefs?.object(forKey: "restocks_reload_due") as? Date
+      if let due, now < due - 60, snapshot?.restocks?.contains(where: { $0.quantity == 0 }) == true {
+        reloadAt = now + 90
+      }
+      prefs?.set(reloadAt, forKey: "restocks_reload_due")
+    }
+    return Timeline(entries: entries, policy: .after(reloadAt))
+  }
+
+  static func isLocalReload(kind: String?, at now: Date) -> Bool {
+    guard let kind, prefs?.bool(forKey: "widget_force_fetch") != true,
+      let requested = prefs?.object(forKey: pdaLocalReloadKey(kind)) as? Date
+    else { return false }
+    let age = now.timeIntervalSince(requested)
+    return age >= -5 && age < 10
+  }
+
+  static func entry<C>(at date: Date, snapshot: PdaSnapshot?, error: String?, configuration: C)
+    -> PdaSnapshotEntry<C>
+  {
+    let paused = isPaused(at: date)
+    return PdaSnapshotEntry(
+      date: date,
+      snapshot: paused ? nil : snapshot,
+      error: paused ? nil : error,
+      shortcuts: shortcuts(),
+      use24h: prefs?.string(forKey: "widget_time_format") != "12",
+      tornTime: prefs?.string(forKey: "widget_time_zone") == "torn",
+      cooldownEndTime: prefs?.string(forKey: "widget_cooldown_mode") == "endTime",
+      hiddenStatusIcons: hiddenStatusIcons(),
+      stocksDayMode: prefs?.bool(forKey: "stocks_day_mode") == true,
+      listPages: Dictionary(
+        uniqueKeysWithValues: PdaListKind.allCases.map { ($0, prefs?.integer(forKey: $0.pageKey) ?? 0) }),
+      paused: paused,
+      configuration: configuration
+    )
+  }
+
+  // No recorded open counts as open, switch off never pauses
+  static func isPaused(at date: Date) -> Bool {
+    if prefs?.bool(forKey: "widgets_pause_off") == true { return false }
+    let lastOpen = prefs?.integer(forKey: "app_last_open") ?? 0
+    return lastOpen > 0 && date.timeIntervalSince1970 - Double(lastOpen) > pdaPauseAfter
+  }
+
+  static func hiddenStatusIcons() -> Set<Int> {
+    guard let data = prefs?.string(forKey: "status_icons_hidden")?.data(using: .utf8),
+      let ids = try? JSONSerialization.jsonObject(with: data) as? [String]
+    else { return [] }
+    return Set(ids.compactMap { Int($0.dropFirst(4)) })
+  }
+
+  static func previewEntry<C>(snapshot: PdaSnapshot, configuration: C) -> PdaSnapshotEntry<C> {
+    var preview = entry(at: Date(), snapshot: snapshot, error: nil, configuration: configuration)
+    preview.shortcuts = PdaShortcut.previews
+    preview.use24h = true
+    preview.tornTime = false
+    return preview
+  }
+
+  // One API call for every widget kind
+  static func latestSnapshot(now: Date) async -> (PdaSnapshot?, String?) {
+    func date(_ key: String) -> Date? { prefs?.object(forKey: key) as? Date }
+    // Awaited before the lock check
+    let placed = await placedKinds()
+    let lists = [PdaListKind.events, .messages, .logs].filter { placed.contains($0.widgetKind) }
+    let withStocks = placed.contains(pdaStocksKind)
+    let withRestocks = placed.contains(pdaRestocksKind)
+
+    if let started = date("widget_fetch_started"), now.timeIntervalSince(started) < 20,
+      (date("widget_fetch_finished") ?? .distantPast) < started
+    {
+      let deadline = started + 20
+      while Date() < deadline, (date("widget_fetch_finished") ?? .distantPast) < started, !Task.isCancelled {
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+      }
+      return (cachedSnapshot(), prefs?.string(forKey: "widget_fetch_error"))
+    }
+
+    let cached = cachedSnapshot()
+    // Widget just placed, no data yet
+    let missingList = cached.map { cached in
+      lists.contains { $0.items(in: cached) == nil && ($0 != .logs || cached.logsDeniedAt == nil) }
+        || withStocks && cached.portfolio == nil && cached.stocksDeniedAt == nil
+        || withRestocks && cached.restocks == nil
+    } ?? false
+    let listsDue = now.timeIntervalSince(date("widget_lists_fetch_started") ?? .distantPast) > 60
+    let forced = prefs?.bool(forKey: "widget_force_fetch") == true
+    guard shouldFetch(now: now) || missingList && listsDue else {
+      return (cached, prefs?.string(forKey: "widget_fetch_error"))
+    }
+
+    prefs?.set(now, forKey: "widget_fetch_started")
+    if !lists.isEmpty || withStocks || withRestocks {
+      prefs?.set(now, forKey: "widget_lists_fetch_started")
+    }
+    var snapshot = cached
+    var failure: String?
+    do {
+      snapshot = try await fetch(
+        lists: lists, withStocks: withStocks, withRestocks: withRestocks, forced: forced, previous: cached)
+    } catch PdaApiError.noKey {
+      snapshot = nil
+      clearSnapshot()
+      failure = missingKeyMessage
+    } catch PdaApiError.torn(let code, let reason) {
+      if [2, 13, 16, 18].contains(code) {
+        snapshot = nil
+        clearSnapshot()
+      }
+      failure = "API error: \(reason)"
+    } catch {
+      failure = "Could not reach Torn"
+    }
+    prefs?.set(failure, forKey: "widget_fetch_error")
+    prefs?.set(Date(), forKey: "widget_fetch_finished")
+    return (snapshot, failure)
+  }
 
   static func cachedSnapshot() -> PdaSnapshot? {
     guard let data = prefs?.data(forKey: "widget_snapshot") else { return nil }
@@ -126,24 +277,135 @@ enum PdaWidgetStore {
     prefs?.removeObject(forKey: "widget_snapshot")
   }
 
-  static func shouldFetch(cached: PdaSnapshot?, now: Date) -> Bool {
+  static func shouldFetch(now: Date) -> Bool {
+    let elapsed = (prefs?.object(forKey: "widget_fetch_started") as? Date)
+      .map { now.timeIntervalSince($0) } ?? .infinity
     if prefs?.bool(forKey: "widget_force_fetch") == true {
       prefs?.set(false, forKey: "widget_force_fetch")
-      return true
+      return elapsed > 10
     }
-    guard let cached else { return true }
-    return now.timeIntervalSince(cached.fetchedAt) > 60
+    return elapsed > 60
   }
 
-  static func fetch() async throws -> PdaSnapshot {
+  static func placedKinds() async -> Set<String> {
+    await withCheckedContinuation { continuation in
+      WidgetCenter.shared.getCurrentConfigurations { result in
+        continuation.resume(returning: Set(((try? result.get()) ?? []).map(\.kind)))
+      }
+    }
+  }
+
+  static func fetch(
+    lists: [PdaListKind], withStocks: Bool, withRestocks: Bool, forced: Bool, previous: PdaSnapshot?
+  ) async throws -> PdaSnapshot {
     guard let key = prefs?.string(forKey: "widget_api_key"), !key.isEmpty else { throw PdaApiError.noKey }
 
-    var components = URLComponents(string: "https://api.torn.com/user/")!
-    components.queryItems = [
-      URLQueryItem(name: "selections", value: "profile,icons,bars,cooldowns,newevents,newmessages,travel,money,education"),
-      URLQueryItem(name: "comment", value: "PDA-Widget"),
-      URLQueryItem(name: "key", value: key),
-    ]
+    let selections = "profile,icons,bars,cooldowns,newevents,newmessages,travel,money,education"
+    // Denied keys retry on manual reload
+    let stocksDue = withStocks && (previous?.stocksDeniedAt == nil || forced)
+    var stocksDeniedAt = previous?.stocksDeniedAt
+    let json: [String: Any]
+    do {
+      json = try await tornApi("user/", ["selections": selections + (stocksDue ? ",stocks" : "")], key: key)
+      if stocksDue { stocksDeniedAt = nil }
+    } catch PdaApiError.torn(16, _) where stocksDue {
+      json = try await tornApi("user/", ["selections": selections], key: key)
+      stocksDeniedAt = Date()
+    }
+    var snapshot = parseSnapshot(from: json, fetchedAt: Date())
+    snapshot.events = previous?.events
+    snapshot.messages = previous?.messages
+    snapshot.logs = previous?.logs
+    snapshot.logsDeniedAt = previous?.logsDeniedAt
+    let inbox = lists.filter { $0 != .logs }
+    if !inbox.isEmpty {
+      let query = [
+        "selections": inbox.map(\.rawValue).joined(separator: ","), "limit": "\(pdaListLimit)", "striptags": "true",
+      ]
+      if let response = try? await tornApi("v2/user", query, key: key) {
+        let newEventIds = Set(snapshot.newEventIds ?? [])
+        let newMessageIds = Set(((json["messages"] as? [String: Any]) ?? [:]).keys)
+        if let events = parseList(.events, from: response, newIds: newEventIds) {
+          if events.map(\.id) != snapshot.events?.map(\.id) { prefs?.removeObject(forKey: PdaListKind.events.pageKey) }
+          snapshot.events = events
+        }
+        if let messages = parseList(.messages, from: response, newIds: newMessageIds) {
+          if messages.map(\.id) != snapshot.messages?.map(\.id) { prefs?.removeObject(forKey: PdaListKind.messages.pageKey) }
+          snapshot.messages = messages
+        }
+      }
+    }
+
+    // Limited keys get error 16
+    if lists.contains(.logs) {
+      do {
+        let response = try await tornApi("v2/user", ["selections": "log", "limit": "\(pdaListLimit)"], key: key)
+        if let logs = parseList(.logs, from: response, newIds: []) {
+          if logs.map(\.id) != snapshot.logs?.map(\.id) { prefs?.removeObject(forKey: PdaListKind.logs.pageKey) }
+          snapshot.logs = logs
+        }
+        snapshot.logsDeniedAt = nil
+      } catch PdaApiError.torn(16, _) {
+        snapshot.logs = nil
+        snapshot.logsDeniedAt = Date()
+      } catch {}
+    }
+
+    if withStocks {
+      snapshot.stocksDeniedAt = stocksDeniedAt
+      snapshot.portfolio = previous?.portfolio
+      snapshot.stockPrices = previous?.stockPrices
+      snapshot.stockPricesAt = previous?.stockPricesAt
+      if stocksDue, stocksDeniedAt == nil {
+        let fresh = snapshot.stockPricesAt.map { Date().timeIntervalSince($0) < pdaStockPricesMaxAge } ?? false
+        var portfolio = stockPortfolio(from: json, prices: fresh ? snapshot.stockPrices ?? [:] : [:])
+        // Stale prices or a new stock
+        if portfolio == nil {
+          snapshot.stockPricesAt = Date()
+          if let market = try? await tornApi("torn/", ["selections": "stocks"], key: key) {
+            var prices = parseStockPrices(from: market)
+            let ownedIds = Set((json["stocks"] as? [String: Any] ?? [:]).values.compactMap { stock in
+              ((stock as? [String: Any])?["stock_id"] as? NSNumber)?.intValue
+            })
+            await withTaskGroup(of: (Int, Double?).self) { group in
+              for id in ownedIds where prices["\(id)"] != nil {
+                group.addTask {
+                  let reply = try? await tornApi("v2/torn/\(id)/stocks", [:], key: key)
+                  return (id, reply.flatMap(parseStockDayStart))
+                }
+              }
+              for await (id, dayStart) in group { prices["\(id)"]?.dayStart = dayStart }
+            }
+            snapshot.stockPrices = prices
+          }
+          portfolio = stockPortfolio(from: json, prices: snapshot.stockPrices ?? [:])
+        }
+        snapshot.portfolio = portfolio ?? snapshot.portfolio
+      }
+    }
+
+    if withRestocks {
+      snapshot.restocks = previous?.restocks
+      snapshot.restocksWatched = previous?.restocksWatched
+      snapshot.restocksFetchedAt = previous?.restocksFetchedAt
+      snapshot.restocksFailed = previous?.restocksFailed
+      snapshot.restocksSource = previous?.restocksSource
+      snapshot.restockHistories = previous?.restockHistories
+      await fetchRestocks(into: &snapshot)
+    }
+
+    if let encoded = try? JSONEncoder().encode(snapshot) {
+      prefs?.set(encoded, forKey: "widget_snapshot")
+    }
+    return snapshot
+  }
+
+  static func tornApi(_ path: String, _ query: [String: String], key: String) async throws -> [String: Any] {
+    var components = URLComponents(string: "https://api.torn.com/\(path)")!
+    components.queryItems =
+      query.map { URLQueryItem(name: $0.key, value: $0.value) } + [
+        URLQueryItem(name: "comment", value: "PDA-Widget"), URLQueryItem(name: "key", value: key),
+      ]
     var request = URLRequest(url: components.url!)
     request.timeoutInterval = 15
 
@@ -156,12 +418,10 @@ enum PdaWidgetStore {
     guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
       throw PdaApiError.network
     }
-
-    let snapshot = try parseSnapshot(from: json, fetchedAt: Date())
-    if let encoded = try? JSONEncoder().encode(snapshot) {
-      prefs?.set(encoded, forKey: "widget_snapshot")
+    if let error = json["error"] as? [String: Any] {
+      throw PdaApiError.torn(code: (error["code"] as? NSNumber)?.intValue ?? 0, reason: error["error"] as? String ?? "")
     }
-    return snapshot
+    return json
   }
 
   static func shortcuts() -> [PdaShortcut] {
@@ -175,39 +435,6 @@ enum PdaWidgetStore {
         id: index, name: name, url: url,
         iconBase64: prefs.string(forKey: "shortcut\(index + 1)_icon") ?? "",
         iconTint: prefs.string(forKey: "shortcut\(index + 1)_icon_tint") ?? "")
-    }
-  }
-}
-
-extension PdaSnapshot {
-  static var preview: PdaSnapshot {
-    let now = Date()
-    func bar(_ current: Int, _ maximum: Int, _ increment: Int, _ interval: Int) -> PdaBar {
-      PdaBar(
-        current: current, maximum: maximum, increment: increment, interval: interval,
-        firstTick: now + 120, fullAt: now + TimeInterval((maximum - current) / increment * interval))
-    }
-    return PdaSnapshot(
-      fetchedAt: now,
-      energy: bar(55, 150, 5, 600),
-      nerve: bar(31, 100, 1, 300),
-      happy: bar(4245, 5025, 5, 900),
-      life: bar(4023, 4023, 201, 300),
-      chainCurrent: 0, chainTimeoutAt: nil, chainOnCooldown: false,
-      statusState: "Okay", statusDescription: "Okay", statusUntil: nil,
-      travelDestination: "Torn", travelArrival: nil,
-      drugEnd: now + 4 * 3600 + 45 * 60, boosterEnd: now + 44 * 3600, medicalEnd: nil,
-      drugLevel: 3, boosterLevel: 4, medicalLevel: 0,
-      unreadMessages: 2, newEvents: 5, money: 13_423_708, racing: .none,
-      educationEnd: now + 4 * 86400 + 21 * 3600, bankEnd: now + 67 * 86400, bankAmount: 2_409_000_000
-    )
-  }
-}
-
-extension PdaShortcut {
-  static var previews: [PdaShortcut] {
-    ["Gym", "Crimes", "Faction", "Items", "Travel", "Bazaar"].enumerated().map {
-      PdaShortcut(id: $0.offset, name: $0.element, url: "https://www.torn.com", iconBase64: "", iconTint: "")
     }
   }
 }

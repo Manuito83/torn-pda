@@ -16,7 +16,7 @@ class ChatScriptLink {
     if (link.kind != ChatLinkKind.external || link.warning != null || !uri.hasAuthority) return null;
     if (uri.scheme != 'https' || uri.userInfo.isNotEmpty) return null;
     final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
-    final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    final segments = link.segments.where((s) => s.isNotEmpty).toList();
     final trusted = _trustedHosts.any((h) => host == h || host.endsWith('.$h'));
     if (segments.isNotEmpty && segments.last.toLowerCase().endsWith('.user.js')) {
       final file = segments.last;

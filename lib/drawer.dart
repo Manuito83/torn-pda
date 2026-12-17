@@ -15,7 +15,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart';
 // Flutter imports:
-import 'package:flutter/material.dart' hide Intent;
+import 'package:material_ui/material_ui.dart' hide Intent;
 import 'package:flutter/services.dart';
 import 'package:app_badge_plus/app_badge_plus.dart';
 import 'package:flutter_font_icons/flutter_font_icons.dart';
@@ -26,17 +26,26 @@ import 'package:percent_indicator/linear_percent_indicator.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_actions/quick_actions.dart';
 import 'package:receive_intent/receive_intent.dart';
-import 'package:toggle_switch/toggle_switch.dart';
+import 'package:torn_chat/chat_push.dart';
 // Project imports:
 import 'package:torn_pda/main.dart';
+import 'package:torn_pda/models/app_orientations.dart';
+import 'package:torn_pda/models/appwidget/appwidget_restocks.dart';
+import 'package:torn_pda/models/chat/chat_tap_payload.dart';
 import 'package:torn_pda/models/cityshops/city_shop_item_model.dart';
 import 'package:torn_pda/models/faction/faction_attacks_model.dart';
+import 'package:torn_pda/models/feedback/feedback_input.dart';
 import 'package:torn_pda/models/profile/own_profile_basic.dart';
 import 'package:torn_pda/models/profile/own_profile_model.dart';
 import 'package:torn_pda/models/profile/own_stats_model.dart';
 import 'package:torn_pda/models/drawer_section.dart';
+import 'package:torn_pda/models/menu_header/celebrations.dart';
+import 'package:torn_pda/models/territory_map/alert_subscriptions.dart';
+import 'package:torn_pda/models/territory_map/map_share.dart';
+import 'package:torn_pda/models/travel/travel_model.dart';
 import 'package:torn_pda/models/userscript_model.dart';
 import 'package:torn_pda/models/remote_announcement.dart';
+import 'package:torn_pda/models/webview/webview_notification_payload.dart';
 import 'package:torn_pda/pages/about.dart';
 import 'package:torn_pda/pages/alerts.dart';
 import 'package:torn_pda/pages/alerts/stockmarket_alerts_page.dart';
@@ -44,7 +53,9 @@ import 'package:torn_pda/pages/alerts_windows.dart';
 import 'package:torn_pda/pages/awards_page.dart';
 import 'package:torn_pda/torn-pda-native/auth/native_user_provider.dart';
 import 'package:torn_pda/pages/chaining/ranked_wars_page.dart';
+import 'package:torn_pda/pages/territory_map/territory_map_page.dart';
 import 'package:torn_pda/pages/chaining_page.dart';
+import 'package:torn_pda/pages/feedback/feedback_page.dart';
 import 'package:torn_pda/pages/friends_page.dart';
 import 'package:torn_pda/pages/items_page.dart';
 import 'package:torn_pda/pages/loot.dart';
@@ -60,34 +71,39 @@ import 'package:torn_pda/pages/travel/foreign_stock_page.dart';
 import 'package:torn_pda/pages/travel_page.dart';
 import 'package:torn_pda/providers/api/api_caller.dart';
 import 'package:torn_pda/providers/api/api_v1_calls.dart';
-import 'package:torn_pda/providers/api/api_v2_calls.dart';
 import 'package:torn_pda/providers/chain_status_controller.dart';
-import 'package:torn_pda/providers/ffscouter_cache_controller.dart';
-import 'package:torn_pda/providers/ffscouter_hit_calling_controller.dart';
-import 'package:torn_pda/providers/ffscouter_notes_controller.dart';
+import 'package:torn_pda/providers/feedback_controller.dart';
 import 'package:torn_pda/providers/periodic_execution_controller.dart';
 import 'package:torn_pda/providers/player_notes_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/stakeouts_controller.dart';
+import 'package:torn_pda/providers/notification_permission_controller.dart';
+import 'package:torn_pda/providers/restock_widget_topics_controller.dart';
+import 'package:torn_pda/providers/territory_alerts_controller.dart';
+import 'package:torn_pda/providers/squawk_controller.dart';
+import 'package:torn_pda/providers/flights_sharing.dart';
+import 'package:torn_pda/providers/territory_map_usage.dart';
+import 'package:torn_pda/providers/territory_share_controller.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
+import 'package:torn_pda/providers/travel_report_controller.dart';
 import 'package:torn_pda/providers/user_controller.dart';
 import 'package:torn_pda/providers/userscripts_provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
 import 'package:torn_pda/utils/alarm_kit_service_ios.dart';
-import 'package:torn_pda/torn-pda-native/chat/chat_push.dart';
 import 'package:torn_pda/torn-pda-native/stats/stats_controller.dart';
 import 'package:torn_pda/utils/appwidget/appwidget_explanation.dart';
 import 'package:torn_pda/utils/appwidget/installed_widgets_info.dart';
 import 'package:torn_pda/utils/appwidget/pda_widget.dart';
+import 'package:torn_pda/utils/appwidget/pda_widget_restocks.dart';
+import 'package:torn_pda/utils/appwidget/widgets_last_open.dart';
 import 'package:torn_pda/utils/changelog.dart';
 import 'package:torn_pda/utils/connectivity/connectivity_handler.dart';
 import 'package:torn_pda/utils/firebase_auth.dart';
 import 'package:torn_pda/utils/firebase_firestore.dart';
-import 'package:torn_pda/utils/http_overrides.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_bridge.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_racing_controller.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_travel_controller.dart';
-import 'package:torn_pda/utils/js_snippets/remote_snippets.dart';
+import 'package:torn_pda/utils/remote_config.dart';
 import 'package:torn_pda/utils/chat_notifications.dart';
 import 'package:torn_pda/utils/notification.dart';
 import 'package:torn_pda/widgets/chat/chat_logo_bubble.dart';
@@ -97,6 +113,7 @@ import 'package:torn_pda/widgets/settings/backup_local/prefs_backup_from_file_di
 import 'package:torn_pda/widgets/settings/backup_local/backup_reminder_dialog.dart';
 import 'package:torn_pda/widgets/drawer/connectivity_ui.dart';
 import 'package:torn_pda/widgets/auth/auth_recovery_widget.dart';
+import 'package:torn_pda/utils/sembast_db.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/utils/user_helper.dart';
 import 'utils/dialog_queue.dart';
@@ -106,10 +123,12 @@ import 'package:torn_pda/widgets/drawer/stats_announcement_dialog.dart';
 import 'package:torn_pda/widgets/drawer/pda_update_dialog.dart';
 import 'package:torn_pda/widgets/drawer/remote_announcement_dialog.dart';
 import 'package:torn_pda/widgets/drawer/wiki_menu.dart';
+import 'package:torn_pda/widgets/menu_header/sky.dart';
+import 'package:torn_pda/widgets/menu_header/sky_painter.dart';
+import 'package:torn_pda/widgets/segmented_toggle.dart';
 import 'package:torn_pda/widgets/tct_clock.dart';
 import 'package:torn_pda/widgets/chaining/chain_attack.dart';
 import 'package:torn_pda/widgets/webviews/webview_stackview.dart';
-import 'package:uri_to_file/uri_to_file.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 bool routeWithDrawer = true;
@@ -125,9 +144,6 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
   bool get wantKeepAlive => true;
 
   var _allowSectionsWithoutKey = <DrawerSection>[];
-
-  // Drawer section order
-  final _drawerItemsList = DrawerSection.values;
 
   final StatsController _statsController = Get.find<StatsController>();
 
@@ -233,6 +249,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     _initializeIntentListeners();
     _initializeRemoteConfigInit();
     _initializeChainStatus();
+    _initializeTravelReport();
     _initializeBrowserPreferences();
     _initializeConnectivity();
   }
@@ -281,12 +298,12 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
           );
         } else if (shortcutType.startsWith(NativeChat.shortcutPrefix)) {
           await _preferencesCompleter.future;
-          selectNotificationStream.add(NativeChat.tapPayload(shortcutType.substring(NativeChat.shortcutPrefix.length)));
+          selectNotificationStream.add(chatTapPayload(shortcutType.substring(NativeChat.shortcutPrefix.length)));
         }
       });
 
       // The chat start publishes the menu
-      if (!NativeChat.compiled) Get.find<AppIconMenuController>().publish();
+      if (!pdaChat().session.compiled) Get.find<AppIconMenuController>().publish();
     } catch (e, stackTrace) {
       log("Error initializing quick actions: $e");
       logErrorToCrashlytics("Error initializing quick actions", e, stackTrace);
@@ -385,6 +402,10 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         });
 
         FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
+          if (isRestockWidgetMessage(message.data)) {
+            unawaited(refreshWidgetRestocksNow(notice: restockNoticeFromData(message.data)));
+            return;
+          }
           if (await showTornChatNotification(message.data, foreground: true)) return;
 
           if (message.data.isEmpty) {
@@ -417,8 +438,17 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
 
         // Heal tokens that rotated before we listened
         FirestoreHelper().reconcileMessagingToken();
+        context.read<NotificationPermissionController>().refresh();
+        final territoryAlerts = context.read<TerritoryAlertsController>();
+        _preferencesCompleter.future.then((_) => territoryAlerts.resubscribe());
+        _preferencesCompleter.future.then((_) => _settingsProvider.resubscribeNewItemAlerts());
+        final restockWidgetTopics = context.read<RestockWidgetTopicsController>();
+        _preferencesCompleter.future.then((_) => restockWidgetTopics.reconcile(joinAll: true));
         _messaging.onTokenRefresh.listen((newToken) {
           FirestoreHelper().onMessagingTokenRefreshed(newToken);
+          territoryAlerts.resubscribe();
+          _settingsProvider.resubscribeNewItemAlerts();
+          restockWidgetTopics.reconcile(joinAll: true);
         });
       }
     } catch (e, stackTrace) {
@@ -468,6 +498,17 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     } catch (e, stackTrace) {
       log("Error initializing chain status: $e");
       logErrorToCrashlytics("Error initializing chain status", e, stackTrace);
+    }
+  }
+
+  void _initializeTravelReport() {
+    try {
+      if (!Get.isRegistered<TravelReportController>()) {
+        Get.put(TravelReportController(_settingsProvider), permanent: true);
+      }
+    } catch (e, stackTrace) {
+      log("Error initializing travel report: $e");
+      logErrorToCrashlytics("Error initializing travel report", e, stackTrace);
     }
   }
 
@@ -620,7 +661,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       if (Platform.isAndroid || Platform.isIOS) {
         if (_debugShowAllDialogs || !await Prefs().getAppwidgetExplanationShown()) {
           final widgets = await getInstalledWidgetsInfo();
-          final bool explain = Platform.isIOS ? widgets.isPdaWidgetInstalled : widgets.anyWidgetInstalled;
+          final bool explain = Platform.isIOS ? widgets.needsUserData : widgets.anyWidgetInstalled;
           if (explain && mounted) {
             DialogQueue.enqueue(
               dialogFunction: () async {
@@ -714,72 +755,16 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         ),
       );
 
-      // Remote Config defaults
-      remoteConfig.setDefaults(const {
-        "ffscouter_enabled": true,
-        "ffscouter_notes_enabled": true,
-        "ffscouter_hitcalling_enabled": true,
-        "ffscouter_bounties_enabled": true,
-        "yata_stats_enabled": true,
-        "yata_upload_enabled": true,
-        "prometheus_upload_enabled": true,
-        "prefs_backup_enabled": true,
-        "tornexchange_enabled": true,
-        "quick_items_inventory_check_enabled": true,
-        "webview_dialog_recovery_enabled_ios": false,
-        "use_browser_cache": "user", // user, on, off
-        "dynamic_appIcon_enabled": "false",
-        "browser_center_editing_text_field_allowed": true,
-        "browser_extend_height_for_keyboard_allowed": true,
-        "browser_restore_webview_focus_allowed": true,
-        "browser_engine_prewarm_allowed": true,
-        "browser_engine_prewarm_unmount_after_load": false,
-        "browser_hidden_tab_load_allowed": true,
-        "browser_hidden_tab_rebuild_allowed": true,
-        "browser_torn_page_refresh_allowed": true,
-        "browser_webview_recovery_allowed": true,
-        "browser_render_process_gone_allowed": true,
-        "browser_recovery_overlay_allowed": true,
-        "browser_park_background_tabs_allowed": true,
-        "browser_split_browsers_allowed": true,
-        "chain_web_live_enabled": true,
-        "chain_mini_window_enabled": true,
-        // Default for the browser memory settings (can be overriden)
-        "browser_park_background_tabs_default": false,
-        "browser_webview_hardware_layer_mode": "default_on",
-        "browser_torn_chat_cache_limit_mb": 0,
-        "browser_localstorage_safety_mb": 3,
-        "browser_tab_sleep_minutes_default": 720,
-        "browser_max_live_tabs_default": 0,
-        "browser_blank_detector_mode": 2,
-        "auth_recovery_enabled": true,
-        "native_chat_enabled": true,
-        "native_chat_reply_enabled": false,
-        "native_chat_rooms": "",
-        "native_chat_tab_grace_seconds": 30,
-        "chat_test_players": "",
-        // Revives
-        "revive_wolverines": "1 million or 1 Xanax",
-        //"revive_hela": "1.8 million or 2 Xanax",
-        "revive_midnight": "1.8 million or 2 Xanax",
-        "revive_nuke": "1.8 million or 2 Xanax",
-        "revive_uhc": "1.8 million or 2 Xanax",
-        "revive_wtf": "1.8 million or 2 Xanax",
-        "revive_combat_ready": "1.5 million or 2 Xanax",
-        "revive_asclepius": "\$1M",
-        // Torn API
-        "apiV2LegacyRequests": "",
-        // PDA Update Details
-        "pda_update_details": "",
-        "pda_announcement": "",
-        // Connectivity check
-        "pda_connectivity_check": false,
-        "network_strict_mode": true,
-        "scripts_early_http_allowed": true,
-      });
+      try {
+        await remoteConfig.setDefaults(remoteConfigDefaults);
+      } catch (e) {
+        log('Error setting Remote Config defaults: $e');
+      }
 
       // Wait for preferences to be loaded before fetching Remote Config
       await _preferencesCompleter.future;
+
+      applyHcppRemoteConfig(remoteConfig, _settingsProvider);
 
       // Initial fetch and activation
       await remoteConfig.fetchAndActivate();
@@ -822,118 +807,14 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     if (!mounted) return;
 
     try {
-      _settingsProvider.ffScouterEnabledStatusRemoteConfig = remoteConfig.getBool("ffscouter_enabled");
-      Get.find<FFScouterCacheController>().remoteConfigEnabled = _settingsProvider.ffScouterEnabledStatusRemoteConfig;
-      Get.find<FFScouterNotesController>().remoteConfigEnabled = remoteConfig.getBool("ffscouter_notes_enabled");
-      Get.find<FFScouterHitCallingController>().remoteConfigEnabled = remoteConfig.getBool(
-        "ffscouter_hitcalling_enabled",
+      unawaited(context.read<SquawkController>().refresh());
+      applyRemoteConfig(
+        remoteConfig,
+        settings: _settingsProvider,
+        webView: _webViewProvider,
+        userScripts: _userScriptsProvider,
+        authRecovery: (enabled) => _authRecoveryEnabledRC = enabled,
       );
-      _settingsProvider.ffScouterBountiesEnabledRemoteConfig = remoteConfig.getBool("ffscouter_bounties_enabled");
-      _settingsProvider.yataStatsEnabledStatusRemoteConfig = remoteConfig.getBool("yata_stats_enabled");
-      _settingsProvider.yataUploadEnabledRemoteConfig = remoteConfig.getBool("yata_upload_enabled");
-      _settingsProvider.prometheusUploadEnabledRemoteConfig = remoteConfig.getBool("prometheus_upload_enabled");
-      _settingsProvider.backupPrefsEnabledStatusRemoteConfig = remoteConfig.getBool("prefs_backup_enabled");
-      _settingsProvider.tornExchangeEnabledStatusRemoteConfig = remoteConfig.getBool("tornexchange_enabled");
-      _settingsProvider.quickItemsInventoryCheckEnabled = remoteConfig.getBool("quick_items_inventory_check_enabled");
-      _webViewProvider.webviewDialogRecoveryEnabledIOS = remoteConfig.getBool("webview_dialog_recovery_enabled_ios");
-      _settingsProvider.webviewCacheEnabledRemoteConfig = remoteConfig.getString("use_browser_cache");
-      _settingsProvider.dynamicAppIconEnabledRemoteConfig = remoteConfig.getBool("dynamic_appIcon_enabled");
-      _settingsProvider.browserCenterEditingTextFieldRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_center_editing_text_field_allowed",
-      );
-      _settingsProvider.browserExtendHeightForKeyboardRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_extend_height_for_keyboard_allowed",
-      );
-      _settingsProvider.browserRestoreWebViewFocusRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_restore_webview_focus_allowed",
-      );
-      _settingsProvider.browserEnginePrewarmRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_engine_prewarm_allowed",
-      );
-      _settingsProvider.browserEnginePrewarmUnmountAfterLoadRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_engine_prewarm_unmount_after_load",
-      );
-      _settingsProvider.browserWebViewRecoveryRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_webview_recovery_allowed",
-      );
-      _settingsProvider.browserRenderProcessGoneRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_render_process_gone_allowed",
-      );
-      _settingsProvider.browserRecoveryOverlayRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_recovery_overlay_allowed",
-      );
-      _webViewProvider.parkBackgroundTabsRemoteConfigAllowed = remoteConfig.getBool(
-        "browser_park_background_tabs_allowed",
-      );
-      _webViewProvider.splitBrowsersAllowedRC = remoteConfig.getBool("browser_split_browsers_allowed");
-      _webViewProvider.hiddenTabLoadAllowedRC = remoteConfig.getBool("browser_hidden_tab_load_allowed");
-      _webViewProvider.hiddenTabRebuildAllowedRC = remoteConfig.getBool("browser_hidden_tab_rebuild_allowed");
-      _webViewProvider.tornPageRefreshRC = remoteConfig.getBool("browser_torn_page_refresh_allowed");
-      final bool chainWebLiveRC = remoteConfig.getBool("chain_web_live_enabled");
-      Get.find<ChainStatusController>()
-        ..webLiveAllowed = chainWebLiveRC
-        ..setMiniRemote(mini: remoteConfig.getBool("chain_mini_window_enabled"), web: chainWebLiveRC);
-
-      // Browser memory defaults (also persisted, so they are known before the fetch on next launch)
-      _webViewProvider.parkBackgroundTabsDefaultRC = remoteConfig.getBool("browser_park_background_tabs_default");
-      _webViewProvider.webViewHardwareLayerModeRC = remoteConfig.getString("browser_webview_hardware_layer_mode");
-      _webViewProvider.tornChatCacheLimitRC = remoteConfig.getInt("browser_torn_chat_cache_limit_mb");
-      _webViewProvider.localStorageSafetyMbRC = remoteConfig.getInt("browser_localstorage_safety_mb");
-      final int tabSleepMinutesRC = remoteConfig.getInt("browser_tab_sleep_minutes_default");
-      if (tabSleepMinutesRC > 0) {
-        _webViewProvider.tabSleepMinutesDefaultRC = tabSleepMinutesRC;
-      }
-      final int maxLiveTabsRC = remoteConfig.getInt("browser_max_live_tabs_default");
-      _webViewProvider.maxLiveTabsDefaultRC = maxLiveTabsRC > 0 ? math.max(maxLiveTabsRC, 4) : 0;
-      final int blankDetectorModeRC = remoteConfig.getInt("browser_blank_detector_mode");
-      _webViewProvider.blankDetectorModeRC =
-          blankDetectorModeRC >= 0 && blankDetectorModeRC <= 2 ? blankDetectorModeRC : 2;
-
-      // Chat sessions also need native_jwt_weblogin
-      NativeChat.setRemoteEnabled(remoteConfig.getBool("native_chat_enabled"));
-      NativeChat.prefs.setRemoteRooms(remoteConfig.getString("native_chat_rooms"));
-      NativeChat.setReplyEnabled(remoteConfig.getBool("native_chat_reply_enabled"));
-      NativeChat.setTabGrace(remoteConfig.getInt("native_chat_tab_grace_seconds"));
-      NativeChat.prefs.setTesters(remoteConfig.getString("chat_test_players"));
-
-      // Auth recovery (also persist to SharedPrefs for next app launch)
-      _authRecoveryEnabledRC = remoteConfig.getBool("auth_recovery_enabled");
-      Prefs().setAuthRecoveryEnabledRC(_authRecoveryEnabledRC);
-
-      // Revives
-      _settingsProvider.reviveWolverinesPrice = remoteConfig.getString("revive_wolverines");
-      //_settingsProvider.reviveHelaPrice = remoteConfig.getString("revive_hela");
-      _settingsProvider.reviveMidnightPrice = remoteConfig.getString("revive_midnight");
-      _settingsProvider.reviveNukePrice = remoteConfig.getString("revive_nuke");
-      _settingsProvider.reviveUhcPrice = remoteConfig.getString("revive_uhc");
-      _settingsProvider.reviveWtfPrice = remoteConfig.getString("revive_wtf");
-      _settingsProvider.reviveCombatReadyPrice = remoteConfig.getString("revive_combat_ready");
-      _settingsProvider.reviveAsclepiusPrice = remoteConfig.getString("revive_asclepius");
-
-      // Torn API
-      apiV2LegacyRequests = remoteConfig.getString("apiV2LegacyRequests");
-
-      // PDA Update Details
-      _settingsProvider.pdaUpdateDetailsRC = remoteConfig.getString("pda_update_details");
-
-      // Connectivity check
-      Prefs().setPdaConnectivityCheck(remoteConfig.getBool("pda_connectivity_check"));
-
-      final httpOverrides = HttpOverrides.current;
-      if (httpOverrides is MyHttpOverrides) {
-        httpOverrides.strictMode = remoteConfig.getBool("network_strict_mode");
-      }
-
-      _userScriptsProvider.earlyHttpAllowedRC = remoteConfig.getBool("scripts_early_http_allowed");
-
-      // JS Snippets RC overrides: snippet_<id>_js (raw JS) + snippet_<id>_version
-      for (final id in RemoteSnippets.ids) {
-        RemoteSnippets.setOverride(
-          id,
-          remoteConfig.getString('snippet_${id}_version'),
-          remoteConfig.getString('snippet_${id}_js'),
-        );
-      }
     } catch (e) {
       log('Error updating Remote Config values: $e');
     }
@@ -991,6 +872,8 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     }
 
     if (state == AppLifecycleState.paused) {
+      unawaited(PrefsDatabase.keepCopy());
+
       // Park background tabs while we are still allowed to run (Android)
       _webViewProvider.onAppBackgrounded();
 
@@ -1003,14 +886,19 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
 
       // Refresh widget to have up to date info when we exit
       if (Platform.isIOS) refreshIosWidget();
-      if ((await getInstalledHomeWidgets()).isNotEmpty) {
+      if ((await getInstalledWidgetsInfo()).anyWidgetInstalled) {
         startBackgroundRefresh();
       }
     } else if (state == AppLifecycleState.resumed) {
+      unawaited(registerAppOpenForWidgets());
       // Update Firebase active parameter
       _updateLastActiveTime();
+      unawaited(retryStopSharingFlights());
       FirestoreHelper().syncDiscreetScheduleOffset();
       FirestoreHelper().reconcileMessagingToken();
+      context.read<NotificationPermissionController>().refresh();
+      context.read<RestockWidgetTopicsController>().reconcile();
+      unawaited(FirestoreHelper().syncRestockWidgetFlag());
 
       // Execute periodic tasks
       Get.find<PeriodicExecutionController>().checkAndExecuteTasks();
@@ -1101,6 +989,15 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     } else if (link.contains("pdaWidget://events:clicked")) {
       launchBrowser = true;
       browserUrl = "https://www.torn.com/events.php";
+    } else if (link.contains("pdaWidget://stocks:clicked")) {
+      launchBrowser = true;
+      browserUrl = "https://www.torn.com/page.php?sid=stocks";
+    } else if (link.contains("pdaWidget://restocks:clicked")) {
+      final country = link.split("pdaWidget://restocks:clicked:");
+      await _openForeignStocksPageIfNeeded(
+        temporaryDestinationCountry: country.length > 1 ? Uri.decodeComponent(country[1]) : null,
+      );
+      return;
     } else if (link.contains("pdaWidget://shortcut:")) {
       final String shortcutUrl = link.split("pdaWidget://shortcut:")[1];
       launchBrowser = true;
@@ -1199,13 +1096,12 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
           );
           return;
         } else if (Platform.isAndroid) {
-          final file = await toFile(uri.toString());
-          final bytes = await file.readAsBytes();
+          final bytes = await platformAndroid!.invokeMethod<Uint8List>("readContentUri", {"uri": uri.toString()});
 
           showDialog(
             context: context,
             barrierDismissible: false,
-            builder: (_) => PreferencesImportDialog(bytes: bytes),
+            builder: (_) => PreferencesImportDialog(bytes: bytes!),
           );
           return;
         }
@@ -1254,6 +1150,39 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       } catch (e) {
         log("Error handling travel deep link: $e");
       }
+    }
+
+    final feedbackLinkId = link == null ? null : feedbackIdFromLink(link);
+    if (feedbackLinkId != null) {
+      if (_deepLinkSubTriggeredTime != null && DateTime.now().difference(_deepLinkSubTriggeredTime!).inSeconds < 3) {
+        return;
+      }
+      _deepLinkSubTriggeredTime = DateTime.now();
+      _openFeedbackFromOutside(feedbackLinkId);
+      return;
+    }
+
+    // Territory map view shared by another player
+    if (link != null && (link.startsWith("tornpda://map/") || link.startsWith("tornpda://map?"))) {
+      if (_deepLinkSubTriggeredTime != null && DateTime.now().difference(_deepLinkSubTriggeredTime!).inSeconds < 3) {
+        return;
+      }
+      _deepLinkSubTriggeredTime = DateTime.now();
+
+      final view = readMapLink(link);
+      if (view == null) {
+        BotToast.showText(text: "Incorrect map link!", contentColor: Colors.orange[700]!);
+        return;
+      }
+      _preferencesCompleter.future.whenComplete(() {
+        if (_settingsProvider.disableTerritoryMap) {
+          BotToast.showText(text: "The Territory Map is disabled in Settings", contentColor: Colors.orange[700]!);
+          return;
+        }
+        context.read<TerritoryShareController>().receive(view);
+        _callSectionFromOutside(DrawerSection.territoryMap);
+      });
+      return;
     }
 
     // Handle in-app settings deep links (e.g. tornpda://settings/browser?highlight=clear-cache)
@@ -1366,7 +1295,11 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
 
           for (final not in activeNotifications) {
             if (not.id == null) continue;
-            if (not.channelId == 'live_updates_travel' || not.channelId == 'live_updates_racing') continue;
+            if (not.channelId == 'live_updates_travel' ||
+                not.channelId == 'live_updates_racing' ||
+                not.channelId == 'live_updates_script') {
+              continue;
+            }
             // Platform channel to cancel direct Firebase notifications (we can call
             // "cancelAll()" there without affecting scheduled notifications, which is
             // a problem with the local plugin)
@@ -1375,7 +1308,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
             }
             // This cancels the Firebase alerts that have been triggered locally
             else {
-              flutterLocalNotificationsPlugin.cancel(not.id!);
+              flutterLocalNotificationsPlugin.cancel(id: not.id!);
             }
           }
         }
@@ -1401,7 +1334,12 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
 
     final chatDm = ChatPush.fromData(message);
     if (chatDm != null) {
-      selectNotificationStream.add(NativeChat.dmTapPayload(chatDm.senderId, chatDm.senderName));
+      selectNotificationStream.add(pdaChat().session.dmTapPayload(chatDm.senderId, chatDm.senderName));
+      return;
+    }
+
+    if (isTerritoryAlert(message)) {
+      _openTerritoryAlert(readAlertTap(message));
       return;
     }
 
@@ -1416,6 +1354,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     bool hospital = false;
     bool restocks = false;
     bool cityShops = false;
+    bool feedback = false;
     bool abroadStay = false;
     bool racing = false;
     bool messages = false;
@@ -1442,6 +1381,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     String? assistId = '';
     String? bulkDetails = '';
     String? cityShopId = '';
+    String? feedbackId = '';
 
     if (Platform.isIOS) {
       channel = message["channelId"] as String?;
@@ -1450,6 +1390,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       assistId = message["assistId"] as String?;
       bulkDetails = message["bulkDetails"] as String?;
       cityShopId = message["shopId"] as String?;
+      feedbackId = message["feedbackId"] as String?;
     } else if (Platform.isAndroid) {
       channel = message["channelId"] as String?;
       messageId = message["tornMessageId"] as String?;
@@ -1457,6 +1398,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       assistId = message["assistId"] as String?;
       bulkDetails = message["bulkDetails"] as String?;
       cityShopId = message["shopId"] as String?;
+      feedbackId = message["feedbackId"] as String?;
     }
 
     if (channel!.contains("Alerts travel")) {
@@ -1469,6 +1411,8 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       restocks = true;
     } else if (channel.contains("Alerts city shops")) {
       cityShops = true;
+    } else if (channel.contains("Alerts feedback")) {
+      feedback = true;
     } else if (channel.contains("Alerts racing")) {
       racing = true;
     } else if (channel.contains("Alerts messages")) {
@@ -1523,6 +1467,9 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       launchBrowserWithUrl = true;
       final firstShopId = int.tryParse((cityShopId ?? "").split(",").first);
       browserUrl = CityShopSlugs.urlForShop(firstShopId);
+    } else if (feedback) {
+      _openFeedbackFromOutside(feedbackId ?? '');
+      return;
     } else if (abroadStay) {
       launchBrowserWithUrl = true;
       browserUrl = "https://www.torn.com";
@@ -1775,17 +1722,21 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
   Future<void> _onForegroundNotification() async {
     selectNotificationStream.stream.listen((String? payload) async {
       if (payload == null) return;
-      final tappedRoom = NativeChat.roomFromTap(payload);
-      if (tappedRoom != null && !await NativeChat.tapsOpenChat()) payload = NativeChat.webChatPayload(tappedRoom);
-      if (payload == NativeChat.settingsPayload) {
+      final tappedRoom = chatRoomFromTap(payload);
+      if (tappedRoom != null && !await pdaChat().tapsOpenChat()) payload = webChatTapPayload(tappedRoom);
+      if (payload == chatSettingsTapPayload) {
         _callSectionFromOutside(DrawerSection.settings);
         return;
       }
-      if (payload == NativeChat.alertsPayload) {
+      if (payload == chatAlertsTapPayload) {
         _callSectionFromOutside(DrawerSection.alerts);
         return;
       }
-      final chainingTab = NativeChat.chainingTabOf(payload);
+      if (isAlertTapPayload(payload)) {
+        _openTerritoryAlert(readAlertTapPayload(payload));
+        return;
+      }
+      final chainingTab = chainingTabOf(payload);
       if (chainingTab != null) {
         await Prefs().setChainingCurrentPage(chainingTab);
         _chainingOpens++;
@@ -1799,14 +1750,14 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
 
       // Shows browser but does not change URL
       bool showBrowserForeground = false;
-      String? webChatPeer;
+      String? chatPeer;
 
       // ##-88-## comes in the payload for browser notifications (triggered from user scripts)
       // We put them first to ensure they are not overridden by other conditions
-      if (payload.contains("##-88-##")) {
-        final parts = payload.split("##-88-##");
-        if (parts[1].isNotEmpty) {
-          final String urlPart = parts[1];
+      final scriptPayload = parseWebviewNotificationPayload(payload);
+      if (scriptPayload != null) {
+        if (scriptPayload.url.isNotEmpty) {
+          final String urlPart = scriptPayload.url;
           final uri = Uri.tryParse(urlPart);
           if (uri == null || !uri.hasScheme || !(uri.scheme == 'http' || uri.scheme == 'https')) {
             launchBrowserWithUrl = false;
@@ -1830,6 +1781,9 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         final cityShopId = payload.substring('cityShops:'.length);
         final firstShopId = int.tryParse(cityShopId.split(",").first);
         browserUrl = CityShopSlugs.urlForShop(firstShopId);
+      } else if (payload.startsWith('feedbackId:')) {
+        _openFeedbackFromOutside(payload.substring('feedbackId:'.length));
+        return;
       } else if (payload == 'abroadStay') {
         launchBrowserWithUrl = true;
         browserUrl = 'https://www.torn.com';
@@ -2095,7 +2049,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         }
       } else if (payload.contains('tornChat')) {
         showBrowserForeground = true;
-        webChatPeer = NativeChat.webChatPeer(payload);
+        chatPeer = webChatPeer(payload);
       } else if (payload == 'forums###') {
         launchBrowserWithUrl = true;
         browserUrl = payload.split('###')[1];
@@ -2110,7 +2064,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
           );
         });
       } else if (showBrowserForeground) {
-        final peer = webChatPeer;
+        final peer = chatPeer;
         _preferencesCompleter.future.whenComplete(() async {
           _webViewProvider.browserShowInForeground = true;
           if (peer != null) _webViewProvider.openTornChatDm(peer);
@@ -2197,8 +2151,8 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
               child: Scaffold(
                 key: _scaffoldKey,
                 body: _getPages(),
-                onDrawerChanged: (open) => NativeChat.drawerOpen.value = open,
-                onEndDrawerChanged: (open) => NativeChat.drawerOpen.value = open,
+                onDrawerChanged: (open) => pdaChat().windows.drawerOpen.value = open,
+                onEndDrawerChanged: (open) => pdaChat().windows.drawerOpen.value = open,
                 endDrawer: _webViewProvider.splitAppSide == SplitSide.right
                     ? Drawer(
                         backgroundColor: _themeProvider!.canvas,
@@ -2244,10 +2198,17 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
   }
 
   Widget _getDrawerHeader() {
-    final showMemory = context.watch<SettingsProvider>().showMemoryInDrawer;
+    final settings = context.watch<SettingsProvider>();
+    final showMemory = settings.showMemoryInDrawer;
     final isPortrait = MediaQuery.of(context).orientation == Orientation.portrait;
     final baseHeight = isPortrait ? 280.0 : 250.0;
-    return SizedBox(
+    final animated = settings.animatedMenuHeader && settings.menuHeaderAnimationRemoteConfig;
+    final celebration = animated
+        ? menuHeaderCelebration(settings.menuHeaderTheme, DateTime.now(), skyThemes.keys)
+        : null;
+    final canvas = _themeProvider!.canvas;
+    final halo = animated ? [for (final blur in [4.0, 10.0, 18.0]) Shadow(color: canvas, blurRadius: blur)] : null;
+    final header = SizedBox(
       height: baseHeight + (showMemory ? 80.0 : 0.0),
       child: DrawerHeader(
         child: Column(
@@ -2315,10 +2276,15 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
             showMemory
                 ? const Padding(padding: EdgeInsets.all(8.0), child: MemoryBarWidgetDrawer())
                 : const SizedBox.shrink(),
-            const Flexible(child: ChatLogoBubble()),
-            const Padding(
-              padding: EdgeInsets.only(top: 8.0),
-              child: Text('TORN PDA', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: celebration == null ? double.infinity : 120),
+                child: const ChatLogoBubble(),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 8.0),
+              child: Text('TORN PDA', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, shadows: halo)),
             ),
             Padding(
               padding: const EdgeInsets.only(top: 20),
@@ -2329,34 +2295,13 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
                     children: <Widget>[
                       SizedBox(
                         height: 30,
-                        child: ToggleSwitch(
-                          customWidths: const [35, 35, 35],
-                          iconSize: 15,
-                          borderWidth: 1,
-                          cornerRadius: 5,
-                          borderColor: _themeProvider!.currentTheme == AppTheme.light
-                              ? [Colors.blueGrey]
-                              : [Colors.grey[900]!],
-                          initialLabelIndex: _themeProvider!.currentTheme == AppTheme.light
+                        child: SegmentedToggle(
+                          itemWidth: 35,
+                          selectedIndex: _themeProvider!.currentTheme == AppTheme.light
                               ? 0
                               : _themeProvider!.currentTheme == AppTheme.dark
                               ? 1
                               : 2,
-                          activeBgColor: _themeProvider!.currentTheme == AppTheme.light
-                              ? [Colors.blueGrey]
-                              : _themeProvider!.currentTheme == AppTheme.dark
-                              ? [Colors.blueGrey]
-                              : [Colors.blueGrey[900]!],
-                          activeFgColor: _themeProvider!.currentTheme == AppTheme.light ? Colors.black : Colors.white,
-                          inactiveBgColor: _themeProvider!.currentTheme == AppTheme.light
-                              ? Colors.white
-                              : _themeProvider!.currentTheme == AppTheme.dark
-                              ? Colors.grey[800]
-                              : Colors.black,
-                          inactiveFgColor: _themeProvider!.currentTheme == AppTheme.light ? Colors.black : Colors.white,
-                          totalSwitches: 3,
-                          animate: true,
-                          animationDuration: 500,
                           icons: [FontAwesome.sun_o, FontAwesome.moon_o, MdiIcons.ghost],
                           onToggle: (index) {
                             bool syncToast = false;
@@ -2418,22 +2363,25 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
                       ),
                     ],
                   ),
-                  TctClock(
-                    color: _themeProvider!.mainText,
-                    onTap: () {
-                      _webViewProvider.openBrowserPreference(
-                        context: context,
-                        url: "https://www.torn.com/calendar.php",
-                        browserTapType: BrowserTapType.short,
-                      );
-                    },
-                    onLongPress: () {
-                      _webViewProvider.openBrowserPreference(
-                        context: context,
-                        url: "https://www.torn.com/calendar.php",
-                        browserTapType: BrowserTapType.long,
-                      );
-                    },
+                  DefaultTextStyle.merge(
+                    style: TextStyle(shadows: halo),
+                    child: TctClock(
+                      color: _themeProvider!.mainText,
+                      onTap: () {
+                        _webViewProvider.openBrowserPreference(
+                          context: context,
+                          url: "https://www.torn.com/calendar.php",
+                          browserTapType: BrowserTapType.short,
+                        );
+                      },
+                      onLongPress: () {
+                        _webViewProvider.openBrowserPreference(
+                          context: context,
+                          url: "https://www.torn.com/calendar.php",
+                          browserTapType: BrowserTapType.long,
+                        );
+                      },
+                    ),
                   ),
                 ],
               ),
@@ -2442,6 +2390,27 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         ),
       ),
     );
+    if (!animated) return header;
+    return Stack(
+      children: [
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 8,
+          child: TickerMode(
+            enabled: !_webViewProvider.browserShowInForeground || _webViewProvider.webViewSplitActive,
+            child: MenuHeaderSky(
+              theme: skyThemes[celebration] ?? citySky,
+              dark: _themeProvider!.currentTheme != AppTheme.light,
+              extraDark: _themeProvider!.currentTheme == AppTheme.extraDark,
+              background: canvas,
+            ),
+          ),
+        ),
+        header,
+      ],
+    );
   }
 
   List<DrawerSection> _getVisibleSections(SettingsProvider settingsProvider) {
@@ -2449,22 +2418,18 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       return _allowSectionsWithoutKey;
     }
 
-    final order = settingsProvider.drawerSectionOrder;
-    final sectionsToIterate = order.isNotEmpty
-        ? order.map((id) => DrawerSection.fromId(id)).whereType<DrawerSection>().toList()
-        : _drawerItemsList.toList();
-
-    // Ensure any new sections not in the saved order are still shown
-    for (final section in _drawerItemsList) {
-      if (!sectionsToIterate.contains(section)) {
-        sectionsToIterate.add(section);
-      }
-    }
+    final sectionsToIterate = drawerFullOrder(
+      settingsProvider.drawerSectionOrder,
+    ).map(DrawerSection.fromId).whereType<DrawerSection>();
 
     final visible = <DrawerSection>[];
     for (final section in sectionsToIterate) {
+      if (section.hiddenHere) continue;
       // Existing feature toggles
       if (settingsProvider.disableTravelSection && section == DrawerSection.travel) {
+        continue;
+      }
+      if (settingsProvider.disableTerritoryMap && section == DrawerSection.territoryMap) {
         continue;
       }
       if (!settingsProvider.rankedWarsInMenu && section == DrawerSection.rankedWars) {
@@ -2561,6 +2526,8 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         return const ItemsPage();
       case DrawerSection.rankedWars:
         return const RankedWarsPage(calledFromMenu: true);
+      case DrawerSection.territoryMap:
+        return const TerritoryMapPage(calledFromMenu: true);
       case DrawerSection.stockMarket:
         return StockMarketAlertsPage(calledFromMenu: true, stockMarketInMenuCallback: _onChangeStockMarketInMenu);
       case DrawerSection.wiki:
@@ -2570,6 +2537,8 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         return AlertsSettings(_onChangeStockMarketInMenu);
       case DrawerSection.settings:
         return SettingsPage(statsController: _statsController);
+      case DrawerSection.feedback:
+        return const FeedbackPage();
       case DrawerSection.about:
         return AboutPage(uid: Platform.isWindows ? "" : FirebaseAuth.instance.currentUser?.uid ?? "");
       case DrawerSection.tips:
@@ -2595,6 +2564,8 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     // Set up SettingsProvider so that user preferences are applied
     // ## Leave this first as other options below need this to be initialized ##
     await _settingsProvider.loadPreferences();
+    // Widget storage can miss restored settings
+    unawaited(_settingsProvider.syncAppWidgetSettings());
 
     // Set up UserScriptsProvider so that user preferences are applied
     await _userScriptsProvider.loadPreferencesAndScripts();
@@ -2623,39 +2594,20 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       _activeDrawerIndex = DrawerSection.settings;
       _statsController.section(DrawerSection.settings);
     } else {
-      String defaultSection = await Prefs().getDefaultSection();
-
-      // If user wants to load the browser, change the default section to Profile
-      if (defaultSection == "browser" || defaultSection == "browser_full") {
-        defaultSection = DrawerSection.profile.name;
-      }
-
-      // Migrate old numeric indices (0-14) to symbolic names
-      DrawerSection resolvedSection = DrawerSection.profile;
-      final numericTry = int.tryParse(defaultSection);
-      if (numericTry != null) {
-        resolvedSection = DrawerSection.fromIndex(numericTry);
-      } else {
-        resolvedSection = DrawerSection.fromId(defaultSection) ?? DrawerSection.profile;
-      }
+      final resolvedSection = startSection(
+        await Prefs().getDefaultSection(),
+        territoryMapOff: _settingsProvider.disableTerritoryMap,
+      );
 
       _selected = resolvedSection;
       _activeDrawerIndex = resolvedSection;
       _statsController.section(resolvedSection);
+      unawaited(context.read<TerritoryMapUsage>().sync(disabled: _settingsProvider.disableTerritoryMap));
+      unawaited(context.read<SquawkController>().reportStartStage());
     }
 
     // Change device preferences
-    final allowRotation = _settingsProvider.allowScreenRotation;
-    if (allowRotation) {
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.portraitUp,
-        DeviceOrientation.portraitDown,
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
-    } else {
-      SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-    }
+    SystemChrome.setPreferredOrientations(appOrientations(allowRotation: _settingsProvider.allowScreenRotation));
   }
 
   /// Startup work that hits the network. Runs after the connectivity check, so that a cold
@@ -2681,9 +2633,11 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     // since some people might leave the app opened for weeks in the background)
     // Completer to ensure that we have a valid UID and avoid any race condition!!
     if (!Platform.isWindows) {
+      unawaited(registerAppOpenForWidgets());
       FirestoreHelper().uidCompleter.future.whenComplete(() {
         _updateLastActiveTime();
         FirestoreHelper().syncDiscreetScheduleOffset();
+        unawaited(retryStopSharingFlights());
       });
     }
 
@@ -3180,6 +3134,18 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     _getPages();
   }
 
+  void _openFeedbackFromOutside(String id) {
+    if (!isFeedbackDocId(id)) return;
+    Get.find<FeedbackController>().requestOpen(id);
+    _preferencesCompleter.future.whenComplete(() => _callSectionFromOutside(DrawerSection.feedback));
+  }
+
+  void _openTerritoryAlert(AlertTap? tap) {
+    if (_settingsProvider.disableTerritoryMap) return;
+    if (tap != null) context.read<TerritoryAlertsController>().openTap(tap);
+    _callSectionFromOutside(DrawerSection.territoryMap);
+  }
+
   Future<bool> _handleTravelEntryAction({required String action}) async {
     if (action != "foreignStocks") return false;
 
@@ -3209,7 +3175,14 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
 
   Future<void> _openForeignStocksPageIfNeeded({String? temporaryDestinationCountry}) async {
     await _preferencesCompleter.future;
-    if (!mounted || routeName == "foreign_stock" || _openingForeignStocksExternally) return;
+    if (!mounted) return;
+    if (routeName == "foreign_stock") {
+      if (temporaryDestinationCountry != null) {
+        context.read<ForeignStockCountryController>().show(temporaryDestinationCountry);
+      }
+      return;
+    }
+    if (_openingForeignStocksExternally) return;
 
     _openingForeignStocksExternally = true;
 
@@ -3225,13 +3198,21 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       }
 
       Navigator.of(context)
-          .push(
+          .push<ReturnFlagPressed>(
             MaterialPageRoute(
               settings: const RouteSettings(name: 'foreign_stocks'),
               builder: (BuildContext context) =>
                   ForeignStockPage(apiKey: UserHelper.apiKey, temporaryDestinationCountry: temporaryDestinationCountry),
             ),
           )
+          .then((returnFlag) async {
+            if (returnFlag == null || !returnFlag.flagPressed || !mounted) return;
+            await _webViewProvider.openBrowserPreference(
+              context: context,
+              url: travelPageUrl,
+              browserTapType: returnFlag.shortTap ? BrowserTapType.short : BrowserTapType.long,
+            );
+          })
           .whenComplete(() {
             _openingForeignStocksExternally = false;
           });
@@ -3420,10 +3401,10 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         );
 
         flutterLocalNotificationsPlugin.show(
-          notificationId,
-          notificationTitle,
-          notificationSubtitle,
-          platformChannelSpecifics,
+          id: notificationId,
+          title: notificationTitle,
+          body: notificationSubtitle,
+          notificationDetails: platformChannelSpecifics,
           payload: notificationPayload,
         );
       }

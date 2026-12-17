@@ -4,13 +4,15 @@ import 'dart:convert';
 import 'dart:developer';
 
 // Package imports:
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:torn_pda/main.dart';
 import 'package:torn_pda/models/chaining/target_sort.dart';
 import 'package:torn_pda/models/chaining/war_settings.dart';
 import 'package:torn_pda/models/discreet_schedule.dart';
+import 'package:torn_pda/models/menu_header/celebrations.dart';
 import 'package:torn_pda/models/trades/trade_price_provider.dart';
+import 'package:torn_pda/models/travel/basket.dart';
 import 'package:torn_pda/utils/background_prefs.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_bridge.dart';
 import 'package:torn_pda/utils/sembast_db.dart';
@@ -39,8 +41,11 @@ class Prefs with ChatPrefsStorage {
   final String _kNativePlayerEmail = "pda_nativePlayerEmail";
   final String _kLastAuthRedirect = "pda_lastAuthRedirect";
   final String _kTryAutomaticLogins = "pda_tryAutomaticLogins";
+  final String _kNativeReloginLaterAt = "pda_nativeReloginLaterAt";
   final String _kPlayerLastLoginMethod = "pda_playerLastLoginMethod";
   final String _kNativeLoginKeychainMigrated = "pda_nativeLoginKeychainMigrated";
+  final String _kNativePushTokens = "pda_nativePushTokens";
+  final String _kNativePushRemovedKey = "pda_nativePushRemovedKey";
 
   // Targets
   final String _kTargetsList = "pda_targetsList";
@@ -123,6 +128,8 @@ class Prefs with ChatPrefsStorage {
   final String _kSyncTornWebTheme = "tornLite_syncTheme";
   final String _kSyncDeviceTheme = "tornLite_syncDeviceTheme";
   final String _kDarkThemeToSync = "tornLite_themeToSync";
+  final String _kAnimatedMenuHeader = "pda_animatedMenuHeader";
+  final String _kMenuHeaderTheme = "pda_menuHeaderTheme";
   final String _kDynamicAppIcons = "pda_dynamicAppIcons";
   final String _kDynamicAppIconsManual = "pda_dynamicAppIconsManual";
   final String _kVibrationPattern = "pda_vibrationPattern";
@@ -133,9 +140,11 @@ class Prefs with ChatPrefsStorage {
   final String _kDiscreetScheduleOffsetSynced = "pda_discreetScheduleOffsetSynced";
   final String _kDiscreetSchedulePending = "pda_discreetSchedulePending";
   final String _kProfileCheckAttackEnabled = "pda_profileCheckAttackEnabled";
+  final String _kAttackHospitalTimerEnabled = "pda_attackHospitalTimerEnabled";
   final String _kDefaultSection = "pda_defaultSection";
   final String _kDrawerSectionOrder = "pda_drawerSectionOrder";
   final String _kDrawerSectionHidden = "pda_drawerSectionHidden";
+  final String _kFeedbackFilter = "pda_feedbackFilter";
 
   // Foreign Stocks
   final String _kForeignStockSellingFee = "pda_foreignStockSellingFee";
@@ -175,6 +184,7 @@ class Prefs with ChatPrefsStorage {
 
   final String _kBrowserDoNotPauseWebviews = "pda_browserDoNotPauseWebviews";
   final String _kAndroidFastKeyboard = "pda_androidFastKeyboard";
+  final String _kModernWebviewRendering = "pda_modernWebviewRendering";
   final String _kDismissKeyboardOnBrowserClose = "pda_dismissKeyboardOnBrowserClose";
 
   // Browser gestures
@@ -210,6 +220,9 @@ class Prefs with ChatPrefsStorage {
   final String _kCityShopBoughtDay = "pda_cityShopBoughtDay";
   final String _kCityShopBoughtCount = "pda_cityShopBoughtCount";
   final String _kForeignStocksBuyMaxEnabled = "pda_foreignStocksBuyMaxEnabled";
+  final String _kForeignStocksHighlightBasket = "pda_foreignStocksHighlightBasket";
+  final String _kForeignStocksBaskets = "pda_foreignStocksBaskets";
+  final String _kForeignStocksShopCapacity = "pda_foreignStocksShopCapacity";
   final String _kRemoveTravelQuickReturnButton = "pda_removeTravelQuickReturnButton";
   final String _kExtraPlayerInformation = "pda_extraPlayerInformation";
   final String _kFriendlyFactions = "pda_kFriendlyFactions";
@@ -229,12 +242,20 @@ class Prefs with ChatPrefsStorage {
   final String _kTravelTicket = "pda_travelTicket";
   final String _kTravelTimeReduction = "pda_travelTimeReduction";
   final String _kForeignStocksDataProvider = "pda_foreignStocksDataProvider";
+  final String _kForeignStocksFilePicked = "pda_foreignStocksFilePicked";
+  final String _kForeignStocksFileDefaultDone = "pda_foreignStocksFileDefaultDone";
+  final String _kForeignStocksMix = "pda_foreignStocksMix";
   final String _kActiveRestocks = "pda_activeRestocks";
+  final String _kRestockWidgetTopics = "pda_restockWidgetTopics";
+  final String _kRestockWidgetUploaded = "pda_restockWidgetUploaded";
   final String _kHiddenForeignStocks = "pda_hiddenForeignStocks";
   final String _kBlacklistedForeignStockItems = "pda_blacklistedForeignStockItems";
   final String _kCountriesAlphabeticalFilter = "pda_countriesAlphabeticalFilter";
   final String _kStockAutoFilterOnTravel = "pda_stockAutoFilterOnTravel";
+  final String _kStockOnlyTripsThatFit = "pda_stockOnlyTripsThatFit";
+  final String _kStockTravelClocksOff = "pda_stockTravelClocksOff";
   final String _kRestocksEnabled = "pda_restocksEnabled";
+  final String _kRestocksNewItemAlerts = "pda_restocksNewItemAlerts";
 
   // Profile notifications
   final String _kTravelNotificationType = "pda_travelNotificationType";
@@ -367,6 +388,46 @@ class Prefs with ChatPrefsStorage {
   final String _kTradePriceProvider = "pda_tradePriceProvider";
   final String _kTornExchangeProfitEnabled = "pda_tornExchangeProfitActive";
   final String _kCityFinderEnabled = "pda_cityFinderActive";
+  final String _kCityMapCleanView = "pda_cityMapCleanView";
+  final String _kCityOpensPdaMap = "pda_cityOpensPdaMap";
+  final String _kCityShowPdaMapButton = "pda_cityShowPdaMapButton";
+  final String _kSquawkLobby = "pda_squawkLobby";
+  final String _kSquawkBook = "pda_squawkBook";
+  final String _kSquawkOutbox = "pda_squawkOutbox";
+  final String _kSquawkStage = "pda_squawkStage";
+  final String _kTerritoryMapDiaryStrip = "pda_territoryMapDiaryStrip";
+  final String _kTerritoryMapFlightsButton = "pda_territoryMapFlightsButton";
+  final String _kTerritoryMapFlatFlights = "pda_territoryMapFlatFlights";
+  final String _kTerritoryMapShareStopPending = "pda_territoryMapShareStopPending";
+  final String _kCityMapShowItems = "pda_cityMapShowItems";
+  final String _kCityMapShowPanel = "pda_cityMapShowPanel";
+  final String _kCityMapShowSites = "pda_cityMapShowSites";
+  final String _kTerritoryMapStateEtag = "pda_territoryMapStateEtag";
+  final String _kTerritoryMapStateSavedAt = "pda_territoryMapStateSavedAt";
+  final String _kTerritoryMapVersion = "pda_territoryMapTerritoriesVersion";
+  final String _kTerritoryMapCamera = "pda_territoryMapCamera";
+  final String _kTerritoryMapShowLocks = "pda_territoryMapShowLocks";
+  final String _kTerritoryMapFactionNames = "pda_territoryMapFactionNames";
+  final String _kTerritoryMapView = "pda_territoryMapView";
+  final String _kTerritoryMapActivitySpan = "pda_territoryMapActivitySpan";
+  final String _kTerritoryMapCityLife = "pda_territoryMapCityLife";
+  final String _kTerritoryMapLifePlanes = "pda_territoryMapLifePlanes";
+  final String _kTerritoryMapLifeTraffic = "pda_territoryMapLifeTraffic";
+  final String _kTerritoryMapLifeNight = "pda_territoryMapLifeNight";
+  final String _kTerritoryMapLifeGunfire = "pda_territoryMapLifeGunfire";
+  final String _kTerritoryMapLifePolice = "pda_territoryMapLifePolice";
+  final String _kTerritoryMapLifeDensity = "pda_territoryMapLifeDensity";
+  final String _kTerritoryMap3d = "pda_territoryMap3d";
+  final String _kTerritoryMap3dHeight = "pda_territoryMap3dHeight";
+  final String _kTerritoryMapDiaryLastLook = "pda_territoryMapDiaryLastLook";
+  final String _kTerritoryMapAlerts = "pda_territoryMapAlerts";
+  final String _kTerritoryMapAlertTopics = "pda_territoryMapAlertTopics";
+  final String _kTerritoryMapAlertFaction = "pda_territoryMapAlertFaction";
+  final String _kTerritoryMapAlertsHint = "pda_territoryMapAlertsHint";
+  final String _kDisableTerritoryMap = "pda_disableTerritoryMap";
+  final String _kTerritoryMapOrigins = "pda_territoryMapOrigins";
+  final String _kTerritoryMapUsageDay = "pda_territoryMapUsageDay";
+  final String _kTerritoryMapCount = "pda_territoryMapCount_";
   final String _kAwardsSort = "pda_awardsSort";
   final String _kShowAchievedAwards = "pda_showAchievedAwards";
   final String _kHiddenAwardCategories = "pda_hiddenAwardCategories";
@@ -590,6 +651,7 @@ class Prefs with ChatPrefsStorage {
   final String _kAppwidgetCooldownTapOpensBrowser = "pda__appwidgetCooldownTapOpensBrowser";
   final String _kAppwidgetCooldownTapOpensBrowserDestination = "pda__appwidgetCooldownTapOpensBrowserDestination";
   final String _kAppwidgetRacingTapOpensBrowser = "pda__appwidgetRacingTapOpensBrowser";
+  final String _kAppwidgetCooldownMode = "pda__appwidgetCooldownMode";
 
   // Floating window
   final String _kPipEnabled = "pda_pipEnabled";
@@ -627,6 +689,7 @@ class Prefs with ChatPrefsStorage {
   final String _kFCMToken = "pda_fcmToken";
   // Last FCM token we confirmed written to Firestore
   final String _kFCMTokenSynced = "pda_fcmTokenSynced";
+  final String _kNotificationPermissionSynced = "pda_notificationPermissionSynced";
 
   final String _kBringBrowserForwardOnStart = "pda_bringBrowserForwardOnStart";
 
@@ -650,6 +713,7 @@ class Prefs with ChatPrefsStorage {
   final String _kIosLiveActivityRacingPushToken = "pda_iosLiveActivityRacingPushToken";
   // Android-only: used to avoid repeating "Arrived" Live Update after app relaunch
   final String _kAndroidLiveActivityTravelLastArrivalId = "pda_androidLiveActivityTravelLastArrivalId";
+  final String _kTravelReportLastDeparted = "pda_travelReportLastDeparted";
   final String _kLiveActivityCurrentTripBackup = "pda_liveActivityCurrentTripBackup";
 
   /// ----------------------------
@@ -745,6 +809,7 @@ class Prefs with ChatPrefsStorage {
 
     await BackgroundPrefs().setDiscreetNotifications(await getDiscreetNotifications());
     await BackgroundPrefs().setDiscreetSchedule(await getDiscreetSchedule());
+    await BackgroundPrefs().setActiveRestocks(await getActiveRestocks());
 
     final activeShortcuts = await PrefsDatabase.getStringList(_kActiveShortcutsList, <String>[]);
     final existingShortcuts = await prefs.getStringList(_kActiveShortcutsList);
@@ -813,12 +878,36 @@ class Prefs with ChatPrefsStorage {
     return await PrefsDatabase.setBool(_kNativeLoginKeychainMigrated, value);
   }
 
+  Future<List<String>> getNativePushTokens() async {
+    return await PrefsDatabase.getStringList(_kNativePushTokens, <String>[]);
+  }
+
+  Future setNativePushTokens(List<String> value) async {
+    return await PrefsDatabase.setStringList(_kNativePushTokens, value);
+  }
+
+  Future<String> getNativePushRemovedKey() async {
+    return await PrefsDatabase.getString(_kNativePushRemovedKey, "");
+  }
+
+  Future setNativePushRemovedKey(String value) async {
+    return await PrefsDatabase.setString(_kNativePushRemovedKey, value);
+  }
+
   Future<int> getLastAuthRedirect() async {
     return await PrefsDatabase.getInt(_kLastAuthRedirect, 0);
   }
 
   Future setLastAuthRedirect(int value) async {
     return await PrefsDatabase.setInt(_kLastAuthRedirect, value);
+  }
+
+  Future<int> getNativeReloginLaterAt() async {
+    return await PrefsDatabase.getInt(_kNativeReloginLaterAt, 0);
+  }
+
+  Future setNativeReloginLaterAt(int value) async {
+    return await PrefsDatabase.setInt(_kNativeReloginLaterAt, value);
   }
 
   Future<bool> getTryAutomaticLogins() async {
@@ -1248,6 +1337,25 @@ class Prefs with ChatPrefsStorage {
   }
 
   /// ----------------------------
+  /// Methods for the animated menu header
+  /// ----------------------------
+  Future<bool> getAnimatedMenuHeader() async {
+    return await PrefsDatabase.getBool(_kAnimatedMenuHeader, true);
+  }
+
+  Future setAnimatedMenuHeader(bool value) async {
+    return await PrefsDatabase.setBool(_kAnimatedMenuHeader, value);
+  }
+
+  Future<String> getMenuHeaderTheme() async {
+    return await PrefsDatabase.getString(_kMenuHeaderTheme, menuHeaderAuto);
+  }
+
+  Future setMenuHeaderTheme(String value) async {
+    return await PrefsDatabase.setString(_kMenuHeaderTheme, value);
+  }
+
+  /// ----------------------------
   /// Methods for dynamic app icons
   /// ----------------------------
   Future<bool> getDynamicAppIcons() async {
@@ -1358,6 +1466,13 @@ class Prefs with ChatPrefsStorage {
   Future setDrawerSectionHidden(List<String> value) async {
     return await PrefsDatabase.setString(_kDrawerSectionHidden, value.join(','));
   }
+
+  /// ----------------------------
+  /// Methods for feedback filter
+  /// ----------------------------
+  Future<String> getFeedbackFilter() => PrefsDatabase.getString(_kFeedbackFilter, '');
+
+  Future setFeedbackFilter(String value) => PrefsDatabase.setString(_kFeedbackFilter, value);
 
   /// ----------------------------
   /// Methods for on app exit
@@ -1650,6 +1765,14 @@ class Prefs with ChatPrefsStorage {
 
   Future setAndroidFastKeyboard(bool value) async {
     return await PrefsDatabase.setBool(_kAndroidFastKeyboard, value);
+  }
+
+  Future<int> getModernWebviewRendering() async {
+    return await PrefsDatabase.getInt(_kModernWebviewRendering, -1);
+  }
+
+  Future setModernWebviewRendering(int value) async {
+    return await PrefsDatabase.setInt(_kModernWebviewRendering, value);
   }
 
   Future<bool> getDismissKeyboardOnBrowserClose() async {
@@ -2006,6 +2129,40 @@ class Prefs with ChatPrefsStorage {
     return await PrefsDatabase.setBool(_kForeignStocksBuyMaxEnabled, value);
   }
 
+  Future<bool> getForeignStocksHighlightBasket() async {
+    return await PrefsDatabase.getBool(_kForeignStocksHighlightBasket, true);
+  }
+
+  Future setForeignStocksHighlightBasket(bool value) async {
+    return await PrefsDatabase.setBool(_kForeignStocksHighlightBasket, value);
+  }
+
+  Future<Map<String, Basket>> getForeignStocksBaskets() async {
+    final jsonString = await PrefsDatabase.getString(_kForeignStocksBaskets, '');
+    if (jsonString.isEmpty) return {};
+    try {
+      final json = jsonDecode(jsonString) as Map<String, dynamic>;
+      return json.map((country, basket) => MapEntry(country, Basket.fromJson(basket)));
+    } catch (e) {
+      return {};
+    }
+  }
+
+  Future setForeignStocksBaskets(Map<String, Basket> value) async {
+    final json = value.map((country, basket) => MapEntry(country, basket.toJson()));
+    return await PrefsDatabase.setString(_kForeignStocksBaskets, jsonEncode(json));
+  }
+
+  // Base capacity, without Tourism Day
+  Future<int?> getForeignStocksShopCapacity() async {
+    final capacity = await PrefsDatabase.getInt(_kForeignStocksShopCapacity, 0);
+    return capacity > 0 ? capacity : null;
+  }
+
+  Future setForeignStocksShopCapacity(int value) async {
+    return await PrefsDatabase.setInt(_kForeignStocksShopCapacity, value);
+  }
+
   Future<bool> getRemoveTravelQuickReturnButton() async {
     return await PrefsDatabase.getBool(_kRemoveTravelQuickReturnButton, false);
   }
@@ -2243,11 +2400,35 @@ class Prefs with ChatPrefsStorage {
   }
 
   Future<String> getForeignStocksDataProvider() async {
-    return await PrefsDatabase.getString(_kForeignStocksDataProvider, "yata");
+    return await PrefsDatabase.getString(_kForeignStocksDataProvider, "prometheus");
   }
 
   Future setForeignStocksDataProvider(String value) async {
     return await PrefsDatabase.setString(_kForeignStocksDataProvider, value);
+  }
+
+  Future<bool> getForeignStocksFilePicked() async {
+    return await PrefsDatabase.getBool(_kForeignStocksFilePicked, false);
+  }
+
+  Future setForeignStocksFilePicked(bool value) async {
+    return await PrefsDatabase.setBool(_kForeignStocksFilePicked, value);
+  }
+
+  Future<bool> getForeignStocksFileDefaultDone() async {
+    return await PrefsDatabase.getBool(_kForeignStocksFileDefaultDone, false);
+  }
+
+  Future setForeignStocksFileDefaultDone(bool value) async {
+    return await PrefsDatabase.setBool(_kForeignStocksFileDefaultDone, value);
+  }
+
+  Future<bool> getForeignStocksMix() async {
+    return await PrefsDatabase.getBool(_kForeignStocksMix, true);
+  }
+
+  Future setForeignStocksMix(bool value) async {
+    return await PrefsDatabase.setBool(_kForeignStocksMix, value);
   }
 
   Future<bool> getRestocksNotificationEnabled() async {
@@ -2258,12 +2439,37 @@ class Prefs with ChatPrefsStorage {
     return await PrefsDatabase.setBool(_kRestocksEnabled, value);
   }
 
+  Future<bool> getRestocksNewItemAlerts() async {
+    return await PrefsDatabase.getBool(_kRestocksNewItemAlerts, false);
+  }
+
+  Future setRestocksNewItemAlerts(bool value) async {
+    return await PrefsDatabase.setBool(_kRestocksNewItemAlerts, value);
+  }
+
   Future<String> getActiveRestocks() async {
     return await PrefsDatabase.getString(_kActiveRestocks, "{}");
   }
 
   Future setActiveRestocks(String value) async {
-    return await PrefsDatabase.setString(_kActiveRestocks, value);
+    await PrefsDatabase.setString(_kActiveRestocks, value);
+    await BackgroundPrefs().setActiveRestocks(value);
+  }
+
+  Future<List<String>> getRestockWidgetTopics() async {
+    return await PrefsDatabase.getStringList(_kRestockWidgetTopics, []);
+  }
+
+  Future setRestockWidgetTopics(List<String> value) async {
+    return await PrefsDatabase.setStringList(_kRestockWidgetTopics, value);
+  }
+
+  Future<bool> getRestockWidgetUploaded() async {
+    return await PrefsDatabase.getBool(_kRestockWidgetUploaded, false);
+  }
+
+  Future setRestockWidgetUploaded(bool value) async {
+    return await PrefsDatabase.setBool(_kRestockWidgetUploaded, value);
   }
 
   Future<List<String>> getHiddenForeignStocks() async {
@@ -2296,6 +2502,22 @@ class Prefs with ChatPrefsStorage {
 
   Future setStockAutoFilterOnTravel(bool value) async {
     return await PrefsDatabase.setBool(_kStockAutoFilterOnTravel, value);
+  }
+
+  Future<bool> getStockOnlyTripsThatFit() async {
+    return await PrefsDatabase.getBool(_kStockOnlyTripsThatFit, false);
+  }
+
+  Future setStockOnlyTripsThatFit(bool value) async {
+    return await PrefsDatabase.setBool(_kStockOnlyTripsThatFit, value);
+  }
+
+  Future<List<String>> getStockTravelClocksOff() async {
+    return await PrefsDatabase.getStringList(_kStockTravelClocksOff, []);
+  }
+
+  Future setStockTravelClocksOff(List<String> value) async {
+    return await PrefsDatabase.setStringList(_kStockTravelClocksOff, value);
   }
 
   /// ----------------------------
@@ -3106,6 +3328,14 @@ class Prefs with ChatPrefsStorage {
     return await PrefsDatabase.setBool(_kProfileCheckAttackEnabled, value);
   }
 
+  Future<bool> getAttackHospitalTimerEnabled() async {
+    return await PrefsDatabase.getBool(_kAttackHospitalTimerEnabled, true);
+  }
+
+  Future setAttackHospitalTimerEnabled(bool value) async {
+    return await PrefsDatabase.setBool(_kAttackHospitalTimerEnabled, value);
+  }
+
   Future<String> getShortcutTile() async {
     return await PrefsDatabase.getString(_kShortcutTile, 'both');
   }
@@ -3359,6 +3589,326 @@ class Prefs with ChatPrefsStorage {
 
   Future setCityEnabled(bool value) async {
     return await PrefsDatabase.setBool(_kCityFinderEnabled, value);
+  }
+
+  Future<bool> getCityMapCleanView() async {
+    return await PrefsDatabase.getBool(_kCityMapCleanView, false);
+  }
+
+  Future setCityMapCleanView(bool value) async {
+    return await PrefsDatabase.setBool(_kCityMapCleanView, value);
+  }
+
+  Future<bool> getCityOpensPdaMap() async {
+    return await PrefsDatabase.getBool(_kCityOpensPdaMap, false);
+  }
+
+  Future setCityOpensPdaMap(bool value) async {
+    return await PrefsDatabase.setBool(_kCityOpensPdaMap, value);
+  }
+
+  Future<bool> getCityShowPdaMapButton() async {
+    return await PrefsDatabase.getBool(_kCityShowPdaMapButton, true);
+  }
+
+  Future setCityShowPdaMapButton(bool value) async {
+    return await PrefsDatabase.setBool(_kCityShowPdaMapButton, value);
+  }
+
+  Future<bool> getCityMapShowPanel() async {
+    return await PrefsDatabase.getBool(_kCityMapShowPanel, true);
+  }
+
+  Future setCityMapShowPanel(bool value) async {
+    return await PrefsDatabase.setBool(_kCityMapShowPanel, value);
+  }
+
+  Future<bool> getCityMapShowItems() async {
+    return await PrefsDatabase.getBool(_kCityMapShowItems, true);
+  }
+
+  Future setCityMapShowItems(bool value) async {
+    return await PrefsDatabase.setBool(_kCityMapShowItems, value);
+  }
+
+  Future<bool> getCityMapShowSites() async {
+    return await PrefsDatabase.getBool(_kCityMapShowSites, false);
+  }
+
+  Future setCityMapShowSites(bool value) async {
+    return await PrefsDatabase.setBool(_kCityMapShowSites, value);
+  }
+
+  Future<String> getTerritoryMapStateEtag() async {
+    return await PrefsDatabase.getString(_kTerritoryMapStateEtag, "");
+  }
+
+  Future setTerritoryMapStateEtag(String value) async {
+    return await PrefsDatabase.setString(_kTerritoryMapStateEtag, value);
+  }
+
+  Future<int> getTerritoryMapStateSavedAt() async {
+    return await PrefsDatabase.getInt(_kTerritoryMapStateSavedAt, 0);
+  }
+
+  Future setTerritoryMapStateSavedAt(int value) async {
+    return await PrefsDatabase.setInt(_kTerritoryMapStateSavedAt, value);
+  }
+
+  Future<int> getTerritoryMapVersion() async {
+    return await PrefsDatabase.getInt(_kTerritoryMapVersion, 0);
+  }
+
+  Future setTerritoryMapVersion(int value) async {
+    return await PrefsDatabase.setInt(_kTerritoryMapVersion, value);
+  }
+
+  Future<String> getTerritoryMapCamera() async {
+    return await PrefsDatabase.getString(_kTerritoryMapCamera, "");
+  }
+
+  Future setTerritoryMapCamera(String value) async {
+    return await PrefsDatabase.setString(_kTerritoryMapCamera, value);
+  }
+
+  Future<bool> getTerritoryMapShowLocks() async {
+    return await PrefsDatabase.getBool(_kTerritoryMapShowLocks, true);
+  }
+
+  Future setTerritoryMapShowLocks(bool value) async {
+    return await PrefsDatabase.setBool(_kTerritoryMapShowLocks, value);
+  }
+
+  Future<bool> getTerritoryMapDiaryStrip() async {
+    return await PrefsDatabase.getBool(_kTerritoryMapDiaryStrip, false);
+  }
+
+  Future setTerritoryMapDiaryStrip(bool value) async {
+    return await PrefsDatabase.setBool(_kTerritoryMapDiaryStrip, value);
+  }
+
+  Future<bool> getTerritoryMapFlightsButton() async {
+    return await PrefsDatabase.getBool(_kTerritoryMapFlightsButton, true);
+  }
+
+  Future setTerritoryMapFlightsButton(bool value) async {
+    return await PrefsDatabase.setBool(_kTerritoryMapFlightsButton, value);
+  }
+
+  Future<bool> getTerritoryMapFlatFlights() async {
+    return await PrefsDatabase.getBool(_kTerritoryMapFlatFlights, false);
+  }
+
+  Future setTerritoryMapFlatFlights(bool value) async {
+    return await PrefsDatabase.setBool(_kTerritoryMapFlatFlights, value);
+  }
+
+  Future<bool> getTerritoryMapShareStopPending() async {
+    return await PrefsDatabase.getBool(_kTerritoryMapShareStopPending, false);
+  }
+
+  Future setTerritoryMapShareStopPending(bool value) async {
+    return await PrefsDatabase.setBool(_kTerritoryMapShareStopPending, value);
+  }
+
+  Future<bool> getTerritoryMapFactionNames() async {
+    return await PrefsDatabase.getBool(_kTerritoryMapFactionNames, false);
+  }
+
+  Future setTerritoryMapFactionNames(bool value) async {
+    return await PrefsDatabase.setBool(_kTerritoryMapFactionNames, value);
+  }
+
+  Future<String> getTerritoryMapView() async {
+    return await PrefsDatabase.getString(_kTerritoryMapView, "");
+  }
+
+  Future setTerritoryMapView(String value) async {
+    return await PrefsDatabase.setString(_kTerritoryMapView, value);
+  }
+
+  Future<String> getTerritoryMapActivitySpan() async {
+    return await PrefsDatabase.getString(_kTerritoryMapActivitySpan, "");
+  }
+
+  Future setTerritoryMapActivitySpan(String value) async {
+    return await PrefsDatabase.setString(_kTerritoryMapActivitySpan, value);
+  }
+
+  Future<bool> getTerritoryMapCityLife() async {
+    return await PrefsDatabase.getBool(_kTerritoryMapCityLife, true);
+  }
+
+  Future setTerritoryMapCityLife(bool value) async {
+    return await PrefsDatabase.setBool(_kTerritoryMapCityLife, value);
+  }
+
+  Future<bool> getTerritoryMapLifePlanes() async {
+    return await PrefsDatabase.getBool(_kTerritoryMapLifePlanes, true);
+  }
+
+  Future setTerritoryMapLifePlanes(bool value) async {
+    return await PrefsDatabase.setBool(_kTerritoryMapLifePlanes, value);
+  }
+
+  Future<bool> getTerritoryMapLifeTraffic() async {
+    return await PrefsDatabase.getBool(_kTerritoryMapLifeTraffic, true);
+  }
+
+  Future setTerritoryMapLifeTraffic(bool value) async {
+    return await PrefsDatabase.setBool(_kTerritoryMapLifeTraffic, value);
+  }
+
+  Future<bool> getTerritoryMapLifeNight() async {
+    return await PrefsDatabase.getBool(_kTerritoryMapLifeNight, true);
+  }
+
+  Future setTerritoryMapLifeNight(bool value) async {
+    return await PrefsDatabase.setBool(_kTerritoryMapLifeNight, value);
+  }
+
+  Future<bool> getTerritoryMapLifeGunfire() async {
+    return await PrefsDatabase.getBool(_kTerritoryMapLifeGunfire, true);
+  }
+
+  Future setTerritoryMapLifeGunfire(bool value) async {
+    return await PrefsDatabase.setBool(_kTerritoryMapLifeGunfire, value);
+  }
+
+  Future<bool> getTerritoryMapLifePolice() async {
+    return await PrefsDatabase.getBool(_kTerritoryMapLifePolice, true);
+  }
+
+  Future setTerritoryMapLifePolice(bool value) async {
+    return await PrefsDatabase.setBool(_kTerritoryMapLifePolice, value);
+  }
+
+  Future<String> getTerritoryMapLifeDensity() async {
+    return await PrefsDatabase.getString(_kTerritoryMapLifeDensity, "");
+  }
+
+  Future setTerritoryMapLifeDensity(String value) async {
+    return await PrefsDatabase.setString(_kTerritoryMapLifeDensity, value);
+  }
+
+  Future<bool> getTerritoryMap3d() async {
+    return await PrefsDatabase.getBool(_kTerritoryMap3d, false);
+  }
+
+  Future setTerritoryMap3d(bool value) async {
+    return await PrefsDatabase.setBool(_kTerritoryMap3d, value);
+  }
+
+  Future<String> getTerritoryMap3dHeight() async {
+    return await PrefsDatabase.getString(_kTerritoryMap3dHeight, "");
+  }
+
+  Future setTerritoryMap3dHeight(String value) async {
+    return await PrefsDatabase.setString(_kTerritoryMap3dHeight, value);
+  }
+
+  Future<int> getTerritoryMapDiaryLastLook() async {
+    return await PrefsDatabase.getInt(_kTerritoryMapDiaryLastLook, 0);
+  }
+
+  Future setTerritoryMapDiaryLastLook(int value) async {
+    return await PrefsDatabase.setInt(_kTerritoryMapDiaryLastLook, value);
+  }
+
+  Future<bool> getTerritoryMapAlerts() async {
+    return await PrefsDatabase.getBool(_kTerritoryMapAlerts, false);
+  }
+
+  Future setTerritoryMapAlerts(bool value) async {
+    return await PrefsDatabase.setBool(_kTerritoryMapAlerts, value);
+  }
+
+  Future<List<String>> getTerritoryMapAlertTopics() async {
+    return await PrefsDatabase.getStringList(_kTerritoryMapAlertTopics, <String>[]);
+  }
+
+  Future setTerritoryMapAlertTopics(List<String> value) async {
+    return await PrefsDatabase.setStringList(_kTerritoryMapAlertTopics, value);
+  }
+
+  Future<int> getTerritoryMapAlertFaction() async {
+    return await PrefsDatabase.getInt(_kTerritoryMapAlertFaction, -1);
+  }
+
+  Future setTerritoryMapAlertFaction(int value) async {
+    return await PrefsDatabase.setInt(_kTerritoryMapAlertFaction, value);
+  }
+
+  Future<bool> getTerritoryMapAlertsHinted() async {
+    return await PrefsDatabase.getBool(_kTerritoryMapAlertsHint, false);
+  }
+
+  Future setTerritoryMapAlertsHinted(bool value) async {
+    return await PrefsDatabase.setBool(_kTerritoryMapAlertsHint, value);
+  }
+
+  Future<bool> getDisableTerritoryMap() async {
+    return await PrefsDatabase.getBool(_kDisableTerritoryMap, false);
+  }
+
+  Future setDisableTerritoryMap(bool value) async {
+    return await PrefsDatabase.setBool(_kDisableTerritoryMap, value);
+  }
+
+  Future<List<String>> getTerritoryMapOrigins() async {
+    return await PrefsDatabase.getStringList(_kTerritoryMapOrigins, <String>[]);
+  }
+
+  Future setTerritoryMapOrigins(List<String> value) async {
+    return await PrefsDatabase.setStringList(_kTerritoryMapOrigins, value);
+  }
+
+  Future<int> getTerritoryMapUsageDay() async {
+    return await PrefsDatabase.getInt(_kTerritoryMapUsageDay, 0);
+  }
+
+  Future setTerritoryMapUsageDay(int value) async {
+    return await PrefsDatabase.setInt(_kTerritoryMapUsageDay, value);
+  }
+
+  Future<int> getTerritoryMapCount(String feature) async {
+    return await PrefsDatabase.getInt('$_kTerritoryMapCount$feature', 0);
+  }
+
+  Future setTerritoryMapCount(String feature, int value) async {
+    return await PrefsDatabase.setInt('$_kTerritoryMapCount$feature', value);
+  }
+
+  Future<String> getSquawkLobby() async {
+    return await PrefsDatabase.getString(_kSquawkLobby, "");
+  }
+
+  Future setSquawkLobby(String value) async {
+    return await PrefsDatabase.setString(_kSquawkLobby, value);
+  }
+
+  Future<String> getSquawkBook() async {
+    return await PrefsDatabase.getString(_kSquawkBook, "");
+  }
+
+  Future setSquawkBook(String value) async {
+    return await PrefsDatabase.setString(_kSquawkBook, value);
+  }
+
+  Future<String> getSquawkOutbox() async {
+    return await PrefsDatabase.getString(_kSquawkOutbox, "");
+  }
+
+  Future setSquawkOutbox(String value) async {
+    return await PrefsDatabase.setString(_kSquawkOutbox, value);
+  }
+
+  Future<String> getSquawkStage() async {
+    return await PrefsDatabase.getString(_kSquawkStage, "");
+  }
+
+  Future setSquawkStage(String value) async {
+    return await PrefsDatabase.setString(_kSquawkStage, value);
   }
 
   /// ----------------------------
@@ -4883,6 +5433,14 @@ class Prefs with ChatPrefsStorage {
     return await PrefsDatabase.setBool(_kAppwidgetRacingTapOpensBrowser, value);
   }
 
+  Future<String> getAppwidgetCooldownMode() async {
+    return await PrefsDatabase.getString(_kAppwidgetCooldownMode, "remaining");
+  }
+
+  Future setAppwidgetCooldownMode(String value) async {
+    return await PrefsDatabase.setString(_kAppwidgetCooldownMode, value);
+  }
+
   // ---
 
   Future<bool> getPipEnabled() async {
@@ -5090,6 +5648,14 @@ class Prefs with ChatPrefsStorage {
     return await PrefsDatabase.setString(_kFCMTokenSynced, value);
   }
 
+  Future<String> getNotificationPermissionSynced() async {
+    return await PrefsDatabase.getString(_kNotificationPermissionSynced, "");
+  }
+
+  Future setNotificationPermissionSynced(String value) async {
+    return await PrefsDatabase.setString(_kNotificationPermissionSynced, value);
+  }
+
   ///////
 
   Future<bool> getBringBrowserForwardOnStart() async {
@@ -5287,6 +5853,14 @@ class Prefs with ChatPrefsStorage {
   /// Android-only: persisted to avoid duplicating the last "Arrived" Live Update after relaunch
   Future setAndroidLiveActivityTravelLastArrivalId(String travelId) async {
     return await PrefsDatabase.setString(_kAndroidLiveActivityTravelLastArrivalId, travelId);
+  }
+
+  Future<int> getTravelReportLastDeparted() async {
+    return await PrefsDatabase.getInt(_kTravelReportLastDeparted, 0);
+  }
+
+  Future setTravelReportLastDeparted(int value) async {
+    return await PrefsDatabase.setInt(_kTravelReportLastDeparted, value);
   }
 
   Future<String?> getLiveActivityCurrentTripBackup() async {

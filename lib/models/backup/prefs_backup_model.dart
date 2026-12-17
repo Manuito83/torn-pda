@@ -39,6 +39,7 @@ const Set<String> shareableExcludedKeys = {
   'pda_lastAuthRedirect',
   'pda_tryAutomaticLogins',
   'pda_playerLastLoginMethod',
+  'pda_nativeReloginLaterAt',
   'pda_nativeLoginKeychainMigrated',
   'pda_alternativeYataKeyEnabled',
   'pda_alternativeYataKey',
@@ -59,6 +60,7 @@ const Set<String> shareableExcludedKeys = {
   'pda_splitBrowsersLayout',
   'pda_fcmToken',
   'pda_fcmTokenSynced',
+  'pda_notificationPermissionSynced',
   'pda_iosLiveActivityTravelPushToken',
   'pda_iosLiveActivityRacingPushToken',
   'pda_chatImgurClientId',
@@ -71,6 +73,7 @@ const Set<String> shareableExcludedKeys = {
   'pda_nativeChatFriends',
   'pda_nativeChatPlayerNotes',
   'pda_nativeChatPeople',
+  'pda_nativeChatRoomLooks',
   'pda_nativeChatReminders',
   'pda_nativeChatShortcutCache',
   'pda_nativeChatOpens',
@@ -166,9 +169,12 @@ Map<String, dynamic> _decryptXor(String encoded, String password) {
   return jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
 }
 
+bool isOldChatKey(String key) => key.startsWith('pda_sendbird') || key.startsWith('com.sendbird');
+
 /// [forImport] also turns every script off
 Map<String, dynamic> shareablePrefs(Map<String, dynamic> prefs, {bool forImport = false}) {
-  final result = Map<String, dynamic>.from(prefs)..removeWhere((key, _) => shareableExcludedKeys.contains(key));
+  final result = Map<String, dynamic>.from(prefs)
+    ..removeWhere((key, _) => shareableExcludedKeys.contains(key) || isOldChatKey(key));
   if (forImport) return withScriptsDisabled(result);
   return _changeScripts(result, (entry) => entry..['customApiKey'] = '', dropUnreadable: false);
 }

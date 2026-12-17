@@ -1,0 +1,33 @@
+#cloud-config
+
+users:
+  - name: sweeper
+    uid: 2000
+
+write_files:
+  - path: /etc/systemd/system/sweeper.service
+    permissions: "0644"
+    owner: root
+    content: |
+      [Unit]
+      Description=Alerts sweeper
+      Wants=gcr-online.target network-online.target
+      After=gcr-online.target network-online.target docker.service
+
+      [Service]
+      Environment="HOME=/home/sweeper"
+      Environment="IMAGE=us-east4-docker.pkg.dev/torn-pda-manuito/sweeper/sweeper:latest"
+      ExecStartPre=/usr/bin/docker-credential-gcr configure-docker --registries=us-east4-docker.pkg.dev
+      ExecStartPre=-/usr/bin/docker rm -f sweeper
+      ExecStartPre=-/usr/bin/docker pull ${IMAGE}
+      ExecStartPre=-/usr/bin/docker image prune -f
+      ExecStart=/usr/bin/docker run --rm --name=sweeper --network=host --stop-timeout=45 ${IMAGE}
+      ExecStop=/usr/bin/docker stop -t 45 sweeper
+      Restart=always
+      RestartSec=10
+      TimeoutStartSec=300
+      TimeoutStopSec=60
+
+runcmd:
+  - systemctl daemon-reload
+  - systemctl start sweeper.service

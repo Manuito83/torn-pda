@@ -2,11 +2,7 @@
 
 import * as admin from "firebase-admin";
 
-const serviceAccount = require("../key/serviceAccountKey.json");
-admin.initializeApp({
-  credential: admin.credential.cert(serviceAccount),
-  databaseURL: "https://torn-pda-manuito.firebaseio.com",
-});
+admin.initializeApp({ databaseURL: "https://torn-pda-manuito.firebaseio.com" });
 
 import {
   checkIOS,
@@ -15,15 +11,16 @@ import {
   // runForUser,
   // sendTestNotification,
   // sendMassNotification
-} from "./alerts";
-import { updateNpcs, lootAlerts } from "./loot";
-import { deactivateStale, deleteStale } from "./stale_users";
-import { sendTravelNotifications } from "./travel_check";
-import { sendRefillNotifications } from "./refills";
-import { evaluateRetals } from "./retals";
-import { checkStocks, fillRestocks, oneTimeClean, deleteOldStocks, cleanupObsoleteRestocks } from "./foreign_stocks";
-import { sendLootRangersNotification } from "./loot_rangers";
-import { sendAssistMessage } from "./faction_assist";
+} from "./alerts/scheduled";
+import { updateNpcs, lootAlerts } from "./loot/loot";
+import { deactivateStale, deleteStale } from "./players/stale_users";
+import { sendTravelNotifications } from "./alerts/landing";
+import { sendRefillNotifications } from "./alerts/refills";
+import { evaluateRetals } from "./faction/retals";
+import { checkStocks, fillRestocks, oneTimeClean, deleteOldStocks, cleanupObsoleteRestocks } from "./stocks/foreign_stocks";
+import { restockNotify } from "./stocks/instant_restock_call";
+import { sendLootRangersNotification } from "./loot/rangers";
+import { sendAssistMessage } from "./faction/assist";
 import {
   saveUserPrefs,
   getUserPrefs,
@@ -31,14 +28,25 @@ import {
   setOwnSharePrefs,
   getImportShare,
   // migrateLegacyUserscripts,
-} from "./prefs_backup";
-import { sendTroubleshootingAutoNotification } from "./troubleshooting_notification";
-import { sendForumsSubscription } from "./forums";
-import { registerActivityToken, registerPushToStartToken /*, sendTestTravelPushToManuito */ } from "./la_functions";
-import { recalculateStats } from "./stats_recalc";
-import { updateCityShops /*, cityShopsTest */ } from "./city_shops";
-import { countActives } from "./metrics";
-// import { verifyPlayersBackfill } from "./verified_players";
+} from "./players/prefs_backup";
+import { sendTroubleshootingAutoNotification } from "./alerts/troubleshooting";
+import { sendForumsSubscription } from "./forums/forums";
+import { registerActivityToken, registerPushToStartToken /*, sendTestTravelPushToManuito */ } from "./live_activities/tokens";
+import { recalculateStats } from "./players/stats_recalc";
+import { updateCityShops /*, cityShopsTest */ } from "./city_shops/city_shops";
+import { countActives } from "./shared/metrics";
+import * as feedbackFunctions from "./feedback/feedback";
+import * as feedbackAttachments from "./feedback/attachments";
+import * as feedbackComments from "./feedback/comments";
+import * as feedbackModeration from "./feedback/moderation";
+import * as feedbackReads from "./feedback/reads";
+import * as feedbackSubscriptions from "./feedback/subscriptions";
+import * as feedbackSweep from "./feedback/sweep";
+import * as feedbackTriggers from "./feedback/triggers";
+import { api as feedbackApi } from "./feedback/api";
+import { modUnlock, removePinFromApp, setPinFromApp } from "./feedback/auth";
+import { mine as feedbackMine } from "./feedback/mine";
+// import { verifyPlayersBackfill } from "./players/verified_players";
 
 export const alerts = {
   checkIOS: checkIOS,
@@ -79,14 +87,15 @@ export const retals = {
   evaluateRetals: evaluateRetals
 };
 
-export * from "./players";
+export * from "./players/players";
 
 export const stocks = {
   checkStocks: checkStocks,
   fillRestocks: fillRestocks,
   oneTimeClean: oneTimeClean,
   deleteOldStocks: deleteOldStocks,
-  cleanupObsoleteRestocks: cleanupObsoleteRestocks
+  cleanupObsoleteRestocks: cleanupObsoleteRestocks,
+  restockNotify: restockNotify,
 };
 
 export const cityShops = {
@@ -128,8 +137,44 @@ export const stats = {
   recalculateStats: recalculateStats
 };
 
+export const feedback = {
+  create: feedbackFunctions.create,
+  createReport: feedbackFunctions.createReport,
+  get: feedbackReads.get,
+  comments: feedbackReads.comments,
+  attachmentRequest: feedbackAttachments.attachmentRequest,
+  attachmentConfirm: feedbackAttachments.attachmentConfirm,
+  attachmentDelete: feedbackAttachments.attachmentDelete,
+  attachmentUrls: feedbackAttachments.attachmentUrls,
+  vote: feedbackFunctions.vote,
+  comment: feedbackComments.comment,
+  deleteOwnComment: feedbackComments.deleteOwnComment,
+  myState: feedbackFunctions.myState,
+  mine: feedbackMine,
+  subscribe: feedbackSubscriptions.subscribe,
+  subscribeAll: feedbackSubscriptions.subscribeAll,
+  listPrivate: feedbackModeration.listPrivate,
+  moderate: feedbackModeration.moderate,
+  setPin: setPinFromApp,
+  removePin: removePinFromApp,
+  modUnlock: modUnlock,
+  onCreated: feedbackTriggers.onFeedbackCreated,
+  onCommented: feedbackTriggers.onCommentCreated,
+  onEvent: feedbackTriggers.onFeedbackEvent,
+  onDeleted: feedbackTriggers.onFeedbackDeleted,
+  onCommentDeleted: feedbackTriggers.onCommentDeleted,
+  sweepAttachments: feedbackSweep.sweepFeedbackAttachments,
+  api: feedbackApi
+};
+
 // export const verified = {
 //   verifyPlayersBackfill: verifyPlayersBackfill
 // };
 
-export { lookupPlayerByApiKey } from "./players";
+export { lookupPlayerByApiKey } from "./players/players";
+export { territoryMapTick } from "./territory_map/tick";
+export { getFactionFlights, getShareFlights, setShareFlights } from "./territory_map/flights_call";
+export { beginSession, endSession, refreshBadges } from "./sessions/call";
+export { judgeSquawk, logSquawk } from "./sessions/free_call";
+export { publishBoards } from "./boards/publish_job";
+export { reportEntry, reviewEntry } from "./boards/report_calls";

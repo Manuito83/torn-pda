@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:bot_toast/bot_toast.dart';
 import 'package:csv/csv.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
 import 'package:path_provider/path_provider.dart';
@@ -96,6 +96,11 @@ class WarController extends GetxController {
   int _fullUpdateTotal = 0;
   int _fullUpdateSuccess = 0;
   bool _fullUpdateInProgress = false;
+
+  static const Duration _fullUpdateSaveInterval = Duration(seconds: 10);
+  bool _batchingFullUpdateSaves = false;
+  bool _fullUpdateSavePending = false;
+  DateTime _lastFullUpdateSave = DateTime.fromMillisecondsSinceEpoch(0);
   static const int _concurrencyBase = 6;
   static const int _concurrencyBackoff = 1;
   int _concurrencyCurrent = _concurrencyBase;
@@ -460,7 +465,7 @@ class WarController extends GetxController {
     // Return result and save if successful
     if (success) {
       _updateResultAnimation(member: member, success: true);
-      savePreferences();
+      _saveAfterMemberUpdate();
       return true;
     }
     _updateResultAnimation(member: member, success: false);
@@ -519,6 +524,35 @@ class WarController extends GetxController {
   }
 
   Future<List<int>> updateAllMembersFull() async {
+    _batchingFullUpdateSaves = true;
+    _lastFullUpdateSave = DateTime.now();
+    try {
+      return await _updateAllMembersFull();
+    } finally {
+      _batchingFullUpdateSaves = false;
+      if (_fullUpdateSavePending) {
+        _fullUpdateSavePending = false;
+        savePreferences();
+      }
+    }
+  }
+
+  void _saveAfterMemberUpdate() {
+    if (!_batchingFullUpdateSaves) {
+      savePreferences();
+      return;
+    }
+    final now = DateTime.now();
+    if (now.difference(_lastFullUpdateSave) < _fullUpdateSaveInterval) {
+      _fullUpdateSavePending = true;
+      return;
+    }
+    _lastFullUpdateSave = now;
+    _fullUpdateSavePending = false;
+    savePreferences();
+  }
+
+  Future<List<int>> _updateAllMembersFull() async {
     await _integrityCheck(force: true);
 
     // Get all attacks and own stats from the API
@@ -1505,7 +1539,7 @@ class WarController extends GetxController {
               }
 
               if (remove) {
-                await flutterLocalNotificationsPlugin.cancel(apiMember.memberId!);
+                await flutterLocalNotificationsPlugin.cancel(id: apiMember.memberId!);
                 newList.removeWhere((element) => element.payload!.contains("300-${apiMember.memberId!}"));
               }
             }
@@ -1515,7 +1549,7 @@ class WarController extends GetxController {
         // If member is not found, remove its notification
         if (!memberFound) {
           log("Member $notificationMemberId not found, removing its notification");
-          await flutterLocalNotificationsPlugin.cancel(int.parse(notificationMemberId));
+          await flutterLocalNotificationsPlugin.cancel(id: int.parse(notificationMemberId));
           newList.removeWhere((element) => element.payload!.contains("300-$notificationMemberId"));
         }
       }

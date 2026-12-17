@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:http/http.dart' as http;
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:torn_pda/models/test_notification_result.dart';
 
 final firebaseFunctions = _FirebaseFunctions();
 
@@ -133,19 +134,39 @@ class _FirebaseFunctions {
     }
   }
 
-  Future<bool> sendAlertsTroubleshootingTest() async {
-    final String functionName = 'troubleshooting-sendTroubleshootingAutoNotification';
-
+  Future<dynamic> _callCallable(String functionName, Map<String, dynamic> data, Duration timeout) async {
     if (Platform.isWindows) {
-      final result = await _callHttpFunctionForDesktop(functionName, {});
-      return result as bool;
-    } else {
-      final HttpsCallable callable = FirebaseFunctions.instanceFor(
-        region: 'us-east4',
-      ).httpsCallable(functionName);
+      return _callHttpFunctionForDesktop(functionName, data, wrapDataAsJsonString: false).timeout(timeout);
+    }
+    final HttpsCallable callable = FirebaseFunctions.instanceFor(
+      region: region,
+    ).httpsCallable(functionName, options: HttpsCallableOptions(timeout: timeout));
+    final HttpsCallableResult results = await callable.call(data);
+    return results.data;
+  }
 
-      final HttpsCallableResult results = await callable.call();
-      return results.data;
+  Future<dynamic> getFactionFlights(String apiToken) =>
+      _callCallable('getFactionFlights', {'apiToken': apiToken}, const Duration(seconds: 30));
+
+  Future<dynamic> getShareFlights(String? apiToken) =>
+      _callCallable('getShareFlights', {'apiToken': apiToken}, const Duration(seconds: 20));
+
+  Future<dynamic> setShareFlights(bool share, String? apiToken) =>
+      _callCallable('setShareFlights', {'share': share, 'apiToken': apiToken}, const Duration(seconds: 20));
+
+  Future<dynamic> callSquawkFunction(String functionName, [Map<String, dynamic> data = const {}]) =>
+      _callCallable(functionName, data, Duration(seconds: functionName == 'endSession' ? 45 : 20));
+
+  Future<TestNotificationOutcome> sendAlertsTroubleshootingTest() async {
+    try {
+      final data = await _callCallable('troubleshooting-sendTroubleshootingAutoNotification', {
+        'detail': true,
+      }, const Duration(seconds: 20));
+      return testNotificationOutcome(data);
+    } on FirebaseFunctionsException catch (e) {
+      return (result: TestNotificationResult.error, code: e.code);
+    } catch (e) {
+      return (result: TestNotificationResult.error, code: null);
     }
   }
 

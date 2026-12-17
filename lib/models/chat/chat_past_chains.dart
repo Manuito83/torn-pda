@@ -1,5 +1,4 @@
 import 'package:intl/intl.dart';
-import 'package:torn_pda/models/chat/chat_faction_ops.dart';
 import 'package:torn_pda/models/chat/chat_money.dart';
 import 'package:torn_pda/models/chat/chat_time.dart';
 

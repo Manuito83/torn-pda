@@ -19,3 +19,6 @@ String formatProfit({int? inputInt, double? inputDouble}) {
     return moneyInput.toString();
   }
 }
+
+String signedMoney(int amount) =>
+    '${amount < 0 ? '-' : '+'}\$${amount.abs() < 1000 ? amount.abs() : formatProfit(inputInt: amount.abs())}';

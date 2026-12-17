@@ -7,7 +7,7 @@ import 'package:android_intent_plus/android_intent.dart';
 // Package imports:
 import 'package:animations/animations.dart';
 import 'package:bot_toast/bot_toast.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_speed_dial/flutter_speed_dial.dart';
 import 'package:get/get.dart';
@@ -25,12 +25,14 @@ import 'package:torn_pda/providers/api/api_utils.dart';
 import 'package:torn_pda/providers/api/api_v1_calls.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
+import 'package:torn_pda/providers/travel_clocks_controller.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
 import 'package:torn_pda/utils/alarm_kit_service_ios.dart';
 import 'package:torn_pda/utils/notification.dart';
 import 'package:torn_pda/utils/time_formatter.dart';
 import 'package:torn_pda/utils/user_helper.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
+import 'package:torn_pda/widgets/travel/leave_before_line.dart';
 import 'package:torn_pda/widgets/travel/travel_return_widget.dart';
 import 'package:torn_pda/widgets/pda_browser_icon.dart';
 import 'package:torn_pda/widgets/webviews/webview_stackview.dart';
@@ -68,6 +70,12 @@ class TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
 
   Future? _finishedLoadingPreferences;
 
+  late final _clocks = TravelClocksController()..addListener(_onClocksChanged);
+
+  void _onClocksChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
@@ -85,6 +93,7 @@ class TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     _ticker?.cancel();
+    _clocks.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -164,10 +173,9 @@ class TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
                 ),
                 onClosed: (ReturnFlagPressed? returnFlag) async {
                   if (returnFlag!.flagPressed) {
-                    const url = 'https://www.torn.com/travelagency.php';
                     await context.read<WebViewProvider>().openBrowserPreference(
                           context: context,
-                          url: url,
+                          url: travelPageUrl,
                           browserTapType: returnFlag.shortTap ? BrowserTapType.short : BrowserTapType.long,
                         );
                     _updateInformation();
@@ -539,14 +547,10 @@ class TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
   }
 
   Future<void> _onStocksPageClosed(ReturnFlagPressed? returnFlag) async {
-    if (_travelModel.abroad) return;
-
     if (returnFlag!.flagPressed) {
-      const url = 'https://www.torn.com/travelagency.php';
-
       await context.read<WebViewProvider>().openBrowserPreference(
             context: context,
-            url: url,
+            url: travelPageUrl,
             browserTapType: returnFlag.shortTap ? BrowserTapType.short : BrowserTapType.long,
           );
       _updateInformation();
@@ -628,6 +632,7 @@ class TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
             departed: _travelModel.departed,
             timestamp: _travelModel.timeStamp,
           ),
+          LeaveBeforeLine(clocks: _clocks, fontSize: 11.5),
           Padding(
             padding: const EdgeInsets.only(top: 20),
             child: ElevatedButton(
@@ -938,6 +943,11 @@ class TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
     final myTravel = await ApiCallsV1.getTravel();
     if (myTravel is TravelModel) {
       _apiRetries = 0;
+      final arrived = myTravel.abroad && myTravel.destination != 'Torn' && (myTravel.timeLeft ?? 0) < 15;
+      _clocks.followStay(
+        arrived ? myTravel.destination : null,
+        ocWanted: _settingsProvider!.travelOrganizedCrimeWarning,
+      );
       setState(() {
         _travelModel = myTravel;
         _apiError = false;
@@ -996,12 +1006,12 @@ class TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
     }
 
     await flutterLocalNotificationsPlugin.zonedSchedule(
-      201,
-      notificationTitle,
-      notificationSubtitle,
+      id: 201,
+      title: notificationTitle,
+      body: notificationSubtitle,
       //tz.TZDateTime.now(tz.local).add(const Duration(seconds: 5)), // DEBUG
-      tz.TZDateTime.from(scheduledNotificationDateTime, tz.local),
-      platformChannelSpecifics,
+      scheduledDate: tz.TZDateTime.from(scheduledNotificationDateTime, tz.local),
+      notificationDetails: platformChannelSpecifics,
       payload: 'travel',
       androidScheduleMode: exactAlarmsPermissionAndroid
           ? AndroidScheduleMode.exactAllowWhileIdle // Deliver at exact time (needs permission)
@@ -1019,7 +1029,7 @@ class TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
   Future<void> _cancelTravelNotification() async {
     if (Platform.isWindows) return;
 
-    await flutterLocalNotificationsPlugin.cancel(201);
+    await flutterLocalNotificationsPlugin.cancel(id: 201);
     _retrievePendingNotifications();
   }
 

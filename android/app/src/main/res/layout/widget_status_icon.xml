@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/status_cell"
+    style="@style/WidgetStatusCell">
+
+    <ImageView
+        android:id="@+id/status_icon"
+        style="@style/WidgetStatusIcon" />
+
+    <Chronometer
+        android:id="@+id/status_timer"
+        style="@style/WidgetStatusTime"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/status_time"
+        style="@style/WidgetStatusTime"
+        android:visibility="invisible" />
+</LinearLayout>

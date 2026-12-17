@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -57,11 +57,13 @@ void main() {
           value: theme,
           child: MaterialApp(
             home: Scaffold(
-              body: ListView(
-                children: [
-                  for (final scene in FeatureDiagramScene.values) FeatureDiagram(scenes: [scene]),
-                  const FeatureDiagram(scenes: FeatureDiagramScene.values),
-                ],
+              body: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    for (final scene in FeatureDiagramScene.values) FeatureDiagram(scenes: [scene]),
+                    const FeatureDiagram(scenes: FeatureDiagramScene.values),
+                  ],
+                ),
               ),
             ),
           ),

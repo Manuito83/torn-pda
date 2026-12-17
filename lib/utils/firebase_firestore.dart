@@ -20,6 +20,7 @@ import 'package:torn_pda/models/firebase_user_model.dart';
 import 'package:torn_pda/models/profile/own_profile_basic.dart';
 import 'package:torn_pda/providers/api/api_v1_calls.dart';
 import 'package:torn_pda/torn-pda-native/stats/app_settings_daily.dart';
+import 'package:torn_pda/utils/appwidget/installed_widgets_info.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_bridge.dart';
 import 'package:torn_pda/utils/notification.dart';
 import 'package:torn_pda/utils/sembast_db.dart';
@@ -44,6 +45,7 @@ class FirestoreHelper {
   bool _alreadyUploaded = false;
   DateTime? _lastTokenReconcile;
   bool _reconcilingToken = false;
+  bool _syncingPermission = false;
   Future<void> _keyRemoval = Future.value();
   Future<void>? _profileDeletion;
   FirebaseUserModel? _firebaseUserModel;
@@ -70,7 +72,7 @@ class FirestoreHelper {
       ? "ios"
       : "windows";
 
-  Future<bool> _updateAlertField(String fieldName, Map<String, Object?> update) async {
+  Future<bool> _updateAlertField(String fieldName, Map<Object, Object?> update) async {
     final playerDoc = _playerDoc();
     if (playerDoc == null) return false;
     try {
@@ -206,6 +208,14 @@ class FirestoreHelper {
     if (needsSync) await uploadDiscreetSchedule(schedule);
   }
 
+  Future<void> syncRestockWidgetFlag() async {
+    if (!Platform.isIOS || !UserHelper.isApiKeyValid) return;
+    final on = (await getInstalledWidgetsInfo()).isRestockWidgetInstalled;
+    if (on == await Prefs().getRestockWidgetUploaded()) return;
+    final saved = await _updateAlertField("widget_restocks", {"widget_restocks": on ? true : FieldValue.delete()});
+    if (saved) await Prefs().setRestockWidgetUploaded(on);
+  }
+
   Future<bool> subscribeToTravelNotification(bool? subscribe) {
     return _updateAlertField("travelNotification", {"travelNotification": subscribe});
   }
@@ -215,22 +225,24 @@ class FirestoreHelper {
   }
 
   Future<bool> subscribeToForeignRestockNotification(bool? subscribe) async {
+    final Map<String, Object?> update = {"foreignRestockNotification": subscribe};
+    if (subscribe != true) {
+      final success = await _updateAlertField("foreignRestockNotification", update);
+      if (success) Prefs().setRestocksNotificationEnabled(false);
+      return success;
+    }
     // Reset existing stock alert timestamps to now so alerts are not
     // triggered on the first pass after enabling
-    Map<String, dynamic> previous = await json.decode(await Prefs().getActiveRestocks());
-    final now = DateTime.now().millisecondsSinceEpoch;
-    previous.forEach((key, value) {
-      previous[key] = now;
-    });
-
-    final success = await _updateAlertField("foreignRestockNotification", {
-      "foreignRestockNotification": subscribe,
-      "restockActiveAlerts": previous,
-    });
-    if (success) {
-      Prefs().setRestocksNotificationEnabled(subscribe!);
-    }
-    return success;
+    final alerts = await _updateWithMarksNow(
+      "restockActiveAlerts",
+      DateTime.now().millisecondsSinceEpoch,
+      "foreignRestockNotification",
+      update,
+    );
+    if (alerts == null) return false;
+    Prefs().setRestocksNotificationEnabled(true);
+    Prefs().setActiveRestocks(json.encode(alerts));
+    return true;
   }
 
   Future<bool> changeForeignRestockNotificationOnlyCurrentCountry(bool enabled) {
@@ -249,21 +261,18 @@ class FirestoreHelper {
 
   Future<bool> changeForeignRestockSellout(bool enabled) async {
     final Map<String, Object?> update = {"foreignRestockNotificationSellout": enabled};
-
+    if (!enabled) return _updateAlertField("foreignRestockNotificationSellout", update);
     // Reset existing stock alert timestamps to now, so that old sellouts are not
     // notified on the first pass after enabling
-    if (enabled) {
-      final Map<String, dynamic> previous = await json.decode(await Prefs().getActiveRestocks());
-      if (previous.isNotEmpty) {
-        final now = DateTime.now().millisecondsSinceEpoch;
-        previous.forEach((key, value) {
-          previous[key] = now;
-        });
-        update["restockActiveAlerts"] = previous;
-      }
-    }
-
-    return _updateAlertField("foreignRestockNotificationSellout", update);
+    final alerts = await _updateWithMarksNow(
+      "restockActiveAlerts",
+      DateTime.now().millisecondsSinceEpoch,
+      "foreignRestockNotificationSellout",
+      update,
+    );
+    if (alerts == null) return false;
+    Prefs().setActiveRestocks(json.encode(alerts));
+    return true;
   }
 
   Future<bool> changeTravelStocksInNotification(bool enabled) {
@@ -298,11 +307,14 @@ class FirestoreHelper {
     return _firestore.collection("stocks-main").doc(codeName).get();
   }
 
-  Future<bool> updateActiveRestockAlerts(Map restockMap) async {
+  // null removes the key
+  Future<bool> setRestockActiveAlert(String codeName, int? time) async {
     final playerDoc = _playerDoc();
     if (playerDoc == null) return false;
     return playerDoc
-        .update({"restockActiveAlerts": restockMap})
+        .update({
+          FieldPath(["restockActiveAlerts", codeName]): time ?? FieldValue.delete(),
+        })
         .then((value) {
           return true;
         })
@@ -354,30 +366,38 @@ class FirestoreHelper {
     });
   }
 
-  // Sets every followed key to now, so restocks already seen are not notified
-  // Returns false without writing anything if the current alerts can't be read
   Future<bool> _updateWithCityShopMarksNow(String fieldName, Map<String, Object?> update) async {
+    final alerts = await _updateWithMarksNow("cityShopActiveAlerts", FieldValue.serverTimestamp(), fieldName, update);
+    if (alerts == null) return false;
+    _firebaseUserModel?.cityShopActiveAlerts = alerts;
+    return true;
+  }
+
+  // Null if the alerts can't be read
+  Future<Map<String, dynamic>?> _updateWithMarksNow(
+    String alertsField,
+    Object mark,
+    String fieldName,
+    Map<String, Object?> fields,
+  ) async {
     final playerDoc = _playerDoc();
-    if (playerDoc == null) return false;
+    if (playerDoc == null) return null;
     Map<String, dynamic> alerts;
     try {
       final doc = await playerDoc.get();
-      final remote = doc.data()?["cityShopActiveAlerts"];
+      final remote = doc.data()?[alertsField];
       alerts = remote is Map ? Map<String, dynamic>.from(remote) : <String, dynamic>{};
     } catch (e, s) {
       logErrorToCrashlytics("Alert field update failed: $fieldName", e, s);
-      return false;
+      return null;
     }
     final now = DateTime.now().millisecondsSinceEpoch;
+    final Map<Object, Object?> update = {...fields};
     for (final key in alerts.keys) {
       alerts[key] = now;
-      update["cityShopActiveAlerts.$key"] = FieldValue.serverTimestamp();
+      update[FieldPath([alertsField, key])] = mark;
     }
-    final success = await _updateAlertField(fieldName, update);
-    if (success) {
-      _firebaseUserModel?.cityShopActiveAlerts = alerts;
-    }
-    return success;
+    return await _updateAlertField(fieldName, update) ? alerts : null;
   }
 
   // Single key, the server writes the others
@@ -403,12 +423,16 @@ class FirestoreHelper {
         });
   }
 
+  Future<Map<String, dynamic>?> getCityShopActiveAlerts() => _getActiveAlerts("cityShopActiveAlerts");
+
+  Future<Map<String, dynamic>?> getRestockActiveAlerts() => _getActiveAlerts("restockActiveAlerts");
+
   // Read from the player document, marks as milliseconds; null without a user
-  Future<Map<String, dynamic>?> getCityShopActiveAlerts() async {
+  Future<Map<String, dynamic>?> _getActiveAlerts(String field) async {
     final playerDoc = _playerDoc();
     if (playerDoc == null) return null;
     final doc = await playerDoc.get();
-    final remote = doc.data()?["cityShopActiveAlerts"];
+    final remote = doc.data()?[field];
     if (remote is! Map) return <String, dynamic>{};
     return remote.map(
       (key, value) => MapEntry(key.toString(), value is Timestamp ? value.millisecondsSinceEpoch : value),
@@ -549,6 +573,7 @@ class FirestoreHelper {
     final playerDoc = _playerDoc();
     if (playerDoc == null) return false;
 
+    var restockWidgetOn = false;
     try {
       final Map<String, dynamic> updatePayload = {
         "uid": playerDoc.id,
@@ -602,11 +627,14 @@ class FirestoreHelper {
       if (Platform.isIOS) {
         final widgetToken = await HomeWidget.getWidgetData<String>('widget_push_token') ?? "";
         updatePayload['widget_push_token'] = widgetToken.isEmpty ? FieldValue.delete() : widgetToken;
+        restockWidgetOn = (await getInstalledWidgetsInfo()).isRestockWidgetInstalled;
+        updatePayload['widget_restocks'] = restockWidgetOn ? true : FieldValue.delete();
       }
 
       if (_playerDoc()?.id != playerDoc.id) return false;
       log("Uploading data to Firestore: $updatePayload");
       await playerDoc.update(updatePayload);
+      if (Platform.isIOS) await Prefs().setRestockWidgetUploaded(restockWidgetOn);
       return true;
     } catch (error) {
       log("Error in uploadLastActiveTime: $error");
@@ -854,6 +882,26 @@ class FirestoreHelper {
       log("Failed to sync FCM token: $e");
       logErrorToCrashlytics("Failed to sync FCM token", e, s);
       return false;
+    }
+  }
+
+  Future<void> syncNotificationPermission(String permission) async {
+    if (_syncingPermission) return;
+    _syncingPermission = true;
+    try {
+      await uidCompleter.future;
+      final playerDoc = _playerDoc();
+      if (playerDoc == null) return;
+      final synced = "${playerDoc.id}:$permission";
+      if (synced == await Prefs().getNotificationPermissionSynced()) return;
+      // Update, not set: never create a partial player
+      await playerDoc.update({"notificationPermission": permission});
+      await Prefs().setNotificationPermissionSynced(synced);
+    } catch (e, s) {
+      if (e is FirebaseException && e.code == "not-found") return;
+      logErrorToCrashlytics("Failed to sync notification permission", e, s);
+    } finally {
+      _syncingPermission = false;
     }
   }
 

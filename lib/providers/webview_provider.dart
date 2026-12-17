@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 // ignore: depend_on_referenced_packages
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -28,6 +28,7 @@ import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/torn-pda-native/auth/native_auth_models.dart';
 import 'package:torn_pda/torn-pda-native/auth/native_auth_provider.dart';
 import 'package:torn_pda/torn-pda-native/auth/native_user_provider.dart';
+import 'package:torn_pda/utils/crash_screen.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/utils/torn_web.dart';
 import 'package:torn_pda/utils/user_helper.dart';
@@ -1186,7 +1187,7 @@ class WebViewProvider extends ChangeNotifier {
 
   // Only when it can be shown again
   bool chatHidden(bool wanted) =>
-      wanted && ((NativeChat.compiled && NativeChat.prefs.inAppEnabled) || chatRemovalEnabledGlobal);
+      wanted && ((pdaChat().session.compiled && pdaChat().prefs.inAppEnabled) || chatRemovalEnabledGlobal);
 
   bool _chatHideListening = false;
   bool _chatHideLast = false;
@@ -1473,8 +1474,8 @@ class WebViewProvider extends ChangeNotifier {
         chatRemovalEnabledGlobal = settingsProvider.chatRemoveEnabled;
         _syncChatHide();
       });
-      NativeChat.prefs.addListener(_syncChatHide);
-      NativeChat.remoteEnabled.addListener(_syncChatHide);
+      pdaChat().prefs.addListener(_syncChatHide);
+      pdaChat().session.remoteEnabled.addListener(_syncChatHide);
     }
 
     _useTabIcons = await Prefs().getUseTabsIcons();
@@ -1639,8 +1640,6 @@ class WebViewProvider extends ChangeNotifier {
     if (_restoreDone?.isCompleted == false) _restoreDone!.complete();
   }
 
-  // TODO: old references to [windowId] can theoretically be removed since we are no longer using the windowId to open new tabs
-  // (as we now use the [_openNewTabFromWindowRequest] method in WebViewFull and avoid creating new windows)
   Future addTab({
     GlobalKey? tabKey,
     int? windowId,
@@ -3031,6 +3030,7 @@ class WebViewProvider extends ChangeNotifier {
     final browserType = await Prefs().getDefaultBrowser();
     if (browserType == 'app' || forceApp || browserTapType == BrowserTapType.deeplink) {
       analytics?.logScreenView(screenName: 'browser_full');
+      reportCrashScreen('browser_full');
 
       String? authUrl = await _assessNativeAuth(inputUrl: url, nativeUser: nativeUser, nativeAuth: nativeAuth);
 
@@ -3254,6 +3254,8 @@ class WebViewProvider extends ChangeNotifier {
         }
 
         if (error) {
+          if (loginResponse?.tokensGone == true) return inputUrl;
+
           // Reset time with some delay, so that rapidly opening tabs don't cause
           Future.delayed(const Duration(seconds: 2)).then((_) {
             nativeAuth.lastAuthRedirect = DateTime.fromMicrosecondsSinceEpoch(elapsedSinceLastAuth);

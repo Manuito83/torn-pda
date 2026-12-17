@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background_dark"
+    android:padding="4dp">
+
+    <LinearLayout
+        android:id="@+id/widget_content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="vertical">
+
+        <LinearLayout style="@style/WidgetBarHeader">
+
+            <ImageView
+                android:id="@+id/bar_icon"
+                style="@style/WidgetBarIcon" />
+
+            <TextView
+                android:id="@+id/bar_value"
+                style="@style/WidgetBarValue" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/bar_progress_energy"
+            style="@style/WidgetBarProgress"
+            android:progressTint="#45C145" />
+
+        <ProgressBar
+            android:id="@+id/bar_progress_nerve"
+            style="@style/WidgetBarProgress"
+            android:progressTint="#C60303"
+            android:visibility="gone" />
+
+        <ProgressBar
+            android:id="@+id/bar_progress_happy"
+            style="@style/WidgetBarProgress"
+            android:progressTint="#E6AD02"
+            android:visibility="gone" />
+
+        <ProgressBar
+            android:id="@+id/bar_progress_life"
+            style="@style/WidgetBarProgress"
+            android:progressTint="#03A9F4"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/bar_full"
+            style="@style/WidgetBarFull" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_open_app"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:text="Open Torn PDA"
+        android:textColor="#FFFFFF"
+        android:textSize="11sp"
+        android:visibility="gone" />
+</FrameLayout>

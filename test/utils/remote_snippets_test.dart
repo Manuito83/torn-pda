@@ -16,7 +16,7 @@ void main() {
     const id = RemoteSnippets.quickItemsRun;
     addTearDown(() => RemoteSnippets.setOverride(id, '', ''));
 
-    RemoteSnippets.setOverride(id, '1.0.1', 'console.log("rc");');
+    RemoteSnippets.setOverride(id, '1.0.2', 'console.log("rc");');
     final js = runQuickItemJS(item: '206', itemName: 'Xanax', faction: true);
     expect(js, startsWith('window.__pdaQuickItemsRunArgs = {"item":"206","itemName":"Xanax","faction":true,'));
     expect(js, endsWith('console.log("rc");'));

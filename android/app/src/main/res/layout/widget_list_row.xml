@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row_root"
+    style="@style/WidgetListRow">
+
+    <TextView
+        android:id="@+id/row_age"
+        style="@style/WidgetListAge"
+        android:fontFeatureSettings="tnum"
+        android:maxLines="1"
+        android:text="4m" />
+
+    <ImageView
+        android:id="@+id/row_dot"
+        style="@style/WidgetListDot" />
+
+    <TextView
+        android:id="@+id/row_text"
+        style="@style/WidgetListText"
+        android:layout_width="0dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:text="Someone attacked you and lost." />
+</LinearLayout>

@@ -1,0 +1,264 @@
+{
+ "stocks": {
+  "jap": {
+   "update": 1795854363,
+   "stocks": [
+    {
+     "id": 294,
+     "name": "Bottle of Sake",
+     "quantity": 94,
+     "cost": 40
+    },
+    {
+     "id": 278,
+     "name": "Kabuki Mask",
+     "quantity": 58,
+     "cost": 10000
+    },
+    {
+     "id": 433,
+     "name": "Sensu",
+     "quantity": 19,
+     "cost": 500
+    },
+    {
+     "id": 237,
+     "name": "Kodachi",
+     "quantity": 0,
+     "cost": 95000,
+     "nextRestock": "2026-11-26T11:00:00.000Z"
+    },
+    {
+     "id": 236,
+     "name": "Kama",
+     "quantity": 9,
+     "cost": 50000
+    },
+    {
+     "id": 238,
+     "name": "Sai",
+     "quantity": 22,
+     "cost": 1000
+    },
+    {
+     "id": 197,
+     "name": "Ecstasy",
+     "quantity": 746,
+     "cost": 37859
+    },
+    {
+     "id": 239,
+     "name": "Ninja Star",
+     "quantity": 1,
+     "cost": 500
+    },
+    {
+     "id": 235,
+     "name": "Wooden Nunchakus",
+     "quantity": 15,
+     "cost": 5000
+    },
+    {
+     "id": 279,
+     "name": "Maneki Neko",
+     "quantity": 149,
+     "cost": 50000
+    },
+    {
+     "id": 204,
+     "name": "Speed",
+     "quantity": 1309,
+     "cost": 6783
+    },
+    {
+     "id": 427,
+     "name": "Sumo Doll",
+     "quantity": 50,
+     "cost": 300
+    },
+    {
+     "id": 205,
+     "name": "Vicodin",
+     "quantity": 4182,
+     "cost": 6008
+    },
+    {
+     "id": 395,
+     "name": "Metal Nunchakus",
+     "quantity": 87,
+     "cost": 400000
+    },
+    {
+     "id": 233,
+     "name": "BT MP9",
+     "quantity": 450,
+     "cost": 55000
+    },
+    {
+     "id": 334,
+     "name": "Flexible Body Armor",
+     "quantity": 101,
+     "cost": 15000000
+    },
+    {
+     "id": 277,
+     "name": "Cherry Blossom",
+     "quantity": 4427,
+     "cost": 500
+    },
+    {
+     "id": 206,
+     "name": "Xanax",
+     "quantity": 0,
+     "cost": 707852,
+     "nextRestock": "2026-11-28T07:15:00.000Z"
+    },
+    {
+     "id": 429,
+     "name": "Chopsticks",
+     "quantity": 34,
+     "cost": 20
+    },
+    {
+     "id": 234,
+     "name": "Chain Whip",
+     "quantity": 25,
+     "cost": 2500
+    },
+    {
+     "id": 434,
+     "name": "Yakitori Lantern",
+     "quantity": 44,
+     "cost": 4500
+    },
+    {
+     "id": 437,
+     "name": "Glow Stick",
+     "quantity": 612,
+     "cost": 20
+    },
+    {
+     "id": 1249,
+     "name": "Hydrochloric Acid",
+     "quantity": 0,
+     "cost": 24500,
+     "nextRestock": "2026-11-22T14:30:00.000Z"
+    },
+    {
+     "id": 1333,
+     "name": "Bonded Latex",
+     "quantity": 2426,
+     "cost": 220000
+    },
+    {
+     "id": 1492,
+     "name": "Counterfeit Manga",
+     "quantity": 2784,
+     "cost": 25512
+    },
+    {
+     "id": 1493,
+     "name": "Whale Meat",
+     "quantity": 2649,
+     "cost": 2001
+    },
+    {
+     "id": 196,
+     "name": "Cannabis",
+     "quantity": 949,
+     "cost": 10367
+    }
+   ]
+  },
+  "swi": {
+   "update": 1795854355,
+   "stocks": [
+    {
+     "id": 273,
+     "name": "Chamois Plushie",
+     "quantity": 26,
+     "cost": 400
+    },
+    {
+     "id": 272,
+     "name": "Edelweiss",
+     "quantity": 3037,
+     "cost": 900
+    },
+    {
+     "id": 436,
+     "name": "Snowboard",
+     "quantity": 453,
+     "cost": 6000
+    },
+    {
+     "id": 398,
+     "name": "SIG 552",
+     "quantity": 25,
+     "cost": 7500000
+    },
+    {
+     "id": 361,
+     "name": "Neumune Tablet",
+     "quantity": 0,
+     "cost": 900000,
+     "nextRestock": "2026-11-28T02:30:00.000Z"
+    },
+    {
+     "id": 223,
+     "name": "Jackhammer",
+     "quantity": 51,
+     "cost": 5000000
+    },
+    {
+     "id": 199,
+     "name": "LSD",
+     "quantity": 5159,
+     "cost": 25797
+    },
+    {
+     "id": 224,
+     "name": "Swiss Army Knife",
+     "quantity": 118,
+     "cost": 2500
+    },
+    {
+     "id": 222,
+     "name": "Flash Grenade",
+     "quantity": 195,
+     "cost": 12000
+    },
+    {
+     "id": 203,
+     "name": "Shrooms",
+     "quantity": 1290,
+     "cost": 2838
+    },
+    {
+     "id": 435,
+     "name": "Dozen White Roses",
+     "quantity": 1,
+     "cost": 950000000
+    },
+    {
+     "id": 1489,
+     "name": "Ephedrine Powder",
+     "quantity": 83,
+     "cost": 12356
+    },
+    {
+     "id": 1490,
+     "name": "Safrole Oil",
+     "quantity": 1672,
+     "cost": 5530
+    },
+    {
+     "id": 1491,
+     "name": "Ergotamine Ampoule",
+     "quantity": 243,
+     "cost": 4605
+    }
+   ]
+  }
+ }
+}

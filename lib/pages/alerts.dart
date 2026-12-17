@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:bot_toast/bot_toast.dart';
 // Flutter imports:
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -32,10 +32,12 @@ import 'package:torn_pda/widgets/alerts/alert_cards.dart';
 import 'package:torn_pda/widgets/alerts/discreet_info.dart';
 import 'package:torn_pda/widgets/alerts/events_filter_dialog.dart';
 import 'package:torn_pda/widgets/alerts/loot_npc_dialog.dart';
+import 'package:torn_pda/widgets/alerts/notifications_off_banner.dart';
 import 'package:torn_pda/widgets/alerts/refills_requested_dialog.dart';
 import 'package:torn_pda/widgets/alerts/work_stats_targets_dialog.dart';
 import 'package:torn_pda/widgets/chat/native_chat.dart';
 import 'package:torn_pda/widgets/loot/loot_rangers_explanation.dart';
+import 'package:torn_pda/widgets/territory_map/territory_alerts_sheet.dart';
 
 class AlertsSettings extends StatefulWidget {
   final Function stockMarketInMenuCallback;
@@ -139,6 +141,7 @@ class AlertsSettingsState extends State<AlertsSettings> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      const NotificationsOffBanner(padding: EdgeInsets.fromLTRB(16, 14, 16, 0)),
                       _summaryHeader(),
                       if (_liveActivitiesSupported()) _liveActivitiesCard(),
                       _barsCard(),
@@ -166,7 +169,7 @@ class AlertsSettingsState extends State<AlertsSettings> {
     return (Platform.isIOS && kSdkIos >= 16.2) || (Platform.isAndroid && kSdkAndroid >= 26);
   }
 
-  bool get _dmPushOn => NativeChat.compiled && NativeChat.prefs.dmPush;
+  bool get _dmPushOn => pdaChat().session.compiled && pdaChat().prefs.dmPush;
 
   int _countOn(List<bool?> flags) => flags.where((f) => f == true).length;
 
@@ -189,6 +192,7 @@ class AlertsSettingsState extends State<AlertsSettings> {
     return [
       m.travelNotification,
       m.foreignRestockNotification,
+      _settingsProvider.newItemAlerts,
       m.cityShopRestockNotification,
       m.abroadStayNotification,
     ];
@@ -595,6 +599,14 @@ class AlertsSettingsState extends State<AlertsSettings> {
           },
         ),
         if (m.foreignRestockNotification ?? false) _foreignRestockOptions(),
+        AlertRow(
+          title: "New items abroad",
+          subtitle: "Get notified when a shop abroad starts selling a new item",
+          value: _settingsProvider.newItemAlerts,
+          onChanged: (value) {
+            setState(() => _settingsProvider.newItemAlerts = value);
+          },
+        ),
         AlertRow(
           title: "City shops",
           subtitle: "Get notified about restocks of city shop items you follow",
@@ -1214,6 +1226,13 @@ class AlertsSettingsState extends State<AlertsSettings> {
           onChanged: _onRetalsToggled,
         ),
         if ((m.retalsNotification ?? false) && _factionApiAccess) _retalsOptions(),
+        if (!_settingsProvider.disableTerritoryMap)
+          AlertRow(
+            title: "Territory alerts",
+            subtitle: "Assaults, endings, owner changes and rackets from the Territory Map",
+            trailing: _chevron(),
+            onTap: () => showTerritoryAlertsSheet(context),
+          ),
         AlertRow(
           title: "Faction assist messages",
           subtitle: "Receive attack assist messages manually triggered by your faction mates",
@@ -1465,24 +1484,18 @@ class AlertsSettingsState extends State<AlertsSettings> {
               },
             ),
           ]),
-        if (NativeChat.compiled)
-          ListenableBuilder(
-            listenable: NativeChat.prefs,
-            builder: (context, _) => AlertRow(
-              title: "DM notifications",
-              subtitle:
-                  "$alertDmPushText. Sound, vibration and glow while the chat is open are in the chat settings",
-              extra: Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
-                  onPressed: () => showChatSettingsFrom(context, alerts: true),
-                  child: const Text("Chat settings"),
-                ),
+        if (pdaChat().session.compiled)
+          DmPushRow(
+            subtitle: "$alertDmPushText. Sound, vibration and glow while the chat is open are in the chat settings",
+            extra: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                onPressed: () => showChatSettingsFrom(context, alerts: true),
+                child: const Text("Chat settings"),
               ),
-              value: NativeChat.prefs.dmPush,
-              onChanged: (enabled) => setState(() => NativeChat.prefs.setDmPush(enabled)),
             ),
+            onChanged: (_) => setState(() {}),
           ),
         AlertRow(
           title: "Forums subscribed threads",

@@ -46,8 +46,8 @@ class AppIconMenuController extends GetxController {
     await load();
     final list = appIconMenuItems(slots.value, NativeChat.shortcutTitle);
     // Titles for the next cold start
-    if (NativeChat.usable) {
-      NativeChat.prefs.setShortcutCache([
+    if (pdaChat().session.usable) {
+      pdaChat().prefs.setShortcutCache([
         for (final item in list)
           if (item.type.startsWith(NativeChat.shortcutPrefix))
             '${item.type.substring(NativeChat.shortcutPrefix.length)}|${item.localizedTitle}',

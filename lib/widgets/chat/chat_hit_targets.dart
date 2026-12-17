@@ -12,9 +12,8 @@ import 'package:torn_pda/widgets/chat/native_chat.dart';
 
 /// An armed call opening
 Future<void> attackCalledTarget(int id) async {
-  final navigator = NativeChat.leaveForBrowser(
-    backTo: NativeChat.factionOps.joined.value?.roomId ?? ChatFactionOps.roomId,
-  );
+  final chat = pdaChat();
+  final navigator = chat.windows.leaveForBrowser(backTo: chat.factionOps.joined.value?.roomId ?? ChatFactionOps.roomId);
   if (navigator == null) return;
   final app = navigator.context;
   final listed = Provider.of<TargetsProvider?>(app, listen: false)?.allTargets.any((t) => t.playerId == id) ?? false;
@@ -29,7 +28,7 @@ List<Retal> _retals() => Get.isRegistered<RetalsController>() ? Get.find<RetalsC
 
 /// Targets, war members and retals
 List<ChatHitTarget> knownHitTargets() {
-  final context = NativeChat.navigatorKey?.currentContext;
+  final context = pdaChat().windows.navigatorKey?.currentContext;
   final targets = context == null ? null : Provider.of<TargetsProvider?>(context, listen: false);
   return [
     if (targets != null) ...targetsOf(targets.allTargets),

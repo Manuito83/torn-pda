@@ -4,16 +4,16 @@ import 'dart:io';
 
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
+import 'package:torn_chat/chat_engine.dart';
 import 'package:torn_pda/main.dart' show navigatorKey;
 import 'package:torn_pda/providers/chain_status_controller.dart';
 import 'package:torn_pda/providers/pip_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
-import 'package:torn_pda/torn-pda-native/chat/chat_engine.dart';
 import 'package:torn_pda/utils/js_snippets/js_chain_web.dart';
 import 'package:torn_pda/utils/torn_web.dart';
 import 'package:torn_pda/utils/webview/webview_handlers.dart';
@@ -91,7 +91,7 @@ bool chainMiniHiddenByBrowser(BuildContext context) =>
     context.select<WebViewProvider?, bool>((w) => w?.browserShowInForeground ?? false);
 
 // No room over a full screen chat
-bool get _hiddenByChat => NativeChat.screenOpen.value || NativeChat.bigWindowFull;
+bool get _hiddenByChat => pdaChat().windows.screenOpen.value || pdaChat().windows.bigWindowFull;
 
 class ChainMiniHost extends StatelessWidget {
   const ChainMiniHost({super.key});
@@ -102,7 +102,7 @@ class ChainMiniHost extends StatelessWidget {
     final hidden = chainMiniHiddenByBrowser(context);
     final open = Get.find<ChainStatusController>().miniWindowOpen;
     final mini = ListenableBuilder(
-      listenable: Listenable.merge([open, NativeChat.bigWindow, NativeChat.screenOpen]),
+      listenable: Listenable.merge([open, pdaChat().windows.bigWindow, pdaChat().windows.screenOpen]),
       builder: (context, _) =>
           open.value && !hidden && !_hiddenByChat ? const _ChainMiniFrame() : const SizedBox.shrink(),
     );
@@ -137,6 +137,7 @@ class _ChainMiniFrameState extends State<_ChainMiniFrame> with WidgetsBindingObs
   bool _tornTab = false;
   bool _warm = !Platform.isAndroid;
   bool _loadStopped = false;
+  bool _probing = false;
   String _loadError = '';
 
   double get _width => _widths[_chain.miniWindowSize];
@@ -226,20 +227,38 @@ class _ChainMiniFrameState extends State<_ChainMiniFrame> with WidgetsBindingObs
     }
   }
 
-  void _toReload(String why) {
-    _reportFailure(why);
+  Future<void> _toReload(String why) async {
+    if (_probing) return;
+    final c = _controller;
+    final generation = _generation;
+    final state = _state;
+    var message = 'Chain mini window $why created=${c != null} loadStop=$_loadStopped error=$_loadError';
+    final probing = (why == 'no_bar' || why == 'bar_lost') && !_chain.miniWindowFailureReported && !Platform.isWindows;
+    if (probing && c != null) {
+      _probing = true;
+      try {
+        final result = await c.evaluateJavascript(source: chainWebProbe).timeout(const Duration(seconds: 2));
+        message += ' ${result ?? 'probe=null'}';
+      } catch (_) {
+        message += ' probe=failed';
+      } finally {
+        _probing = false;
+      }
+      if (!mounted || _generation != generation || _state != state || _controller != c) return;
+    }
+    _reportFailure(message);
     setState(() {
       _controller = null;
       _state = _MiniState.reload;
     });
   }
 
-  void _reportFailure(String why) {
+  void _reportFailure(String message) {
     if (_chain.miniWindowFailureReported || Platform.isWindows) return;
     _chain.miniWindowFailureReported = true;
     try {
       FirebaseCrashlytics.instance.recordError(
-        'Chain mini window $why created=${_controller != null} loadStop=$_loadStopped error=$_loadError',
+        message,
         null,
         reason: 'Chain mini window failure',
         fatal: false,
@@ -373,11 +392,11 @@ class _ChainMiniFrameState extends State<_ChainMiniFrame> with WidgetsBindingObs
         textZoom: 100,
         mediaPlaybackRequiresUserGesture: true,
         isInspectable: kDebugMode || settings.browserRemoteDebugging,
-        contentBlockers: [if (NativeChat.compiled) tchatBundleBlocker],
+        contentBlockers: [if (pdaChat().session.compiled) tchatBundleBlocker],
       ),
       initialUserScripts: UnmodifiableListView([
         UserScript(source: _viewportScript, injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START),
-        if (NativeChat.compiled) tchatGuardScript,
+        if (pdaChat().session.compiled) tchatGuardScript,
       ]),
       onWebViewCreated: (c) {
         _controller = c;

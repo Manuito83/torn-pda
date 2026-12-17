@@ -6,6 +6,7 @@ import 'package:torn_pda/models/api_v2/torn_v2.swagger.dart';
 
 enum ApiSelection_v1 {
   appWidget,
+  appWidgetWithStocks,
   keyValidation,
   travel,
   ownBasic,
@@ -53,6 +54,7 @@ enum ApiSelection_v2 {
   userFriendsList,
   forumThread,
   forumCategories,
+  appWidget,
 }
 
 class ApiError {

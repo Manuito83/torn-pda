@@ -8,19 +8,22 @@ import 'dart:io';
 // Flutter imports:
 import 'package:bot_toast/bot_toast.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // Package imports:
 // ignore: depend_on_referenced_packages
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:synchronized/synchronized.dart';
 import 'package:torn_pda/main.dart';
 
 // Project imports:
 import 'package:torn_pda/models/userscript_model.dart';
 import 'package:torn_pda/torn-pda-native/stats/app_settings_daily.dart';
 import 'package:torn_pda/utils/js_snippets/js_handlers.dart';
+import 'package:torn_pda/utils/safe_file.dart';
 import 'package:torn_pda/utils/script_storage.dart';
+import 'package:torn_pda/utils/sembast_db.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
 import 'package:torn_pda/utils/webview_dialog_helper.dart';
 import 'package:uuid/uuid.dart';
@@ -689,6 +692,22 @@ class UserScriptsProvider extends ChangeNotifier {
     }
   }
 
+  void _showScriptsLost() {
+    final context = navigatorKey.currentContext;
+    if (context == null) return;
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Scripts lost"),
+        content: const Text(
+          "Your scripts could not be recovered. This can happen if the phone turns off while saving.\n\n"
+          "Add them again, or import a local or cloud backup from Settings if you have one.",
+        ),
+        actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text("OK"))],
+      ),
+    );
+  }
+
   Future<void> _forceResetScripts() async {
     _userScriptList.clear();
     _isSafeToSave = true;
@@ -773,10 +792,12 @@ class UserScriptsProvider extends ChangeNotifier {
     return File('${backupDir.path}/userscripts_backup.json');
   }
 
+  final Lock _backupLock = Lock();
+
   Future<void> _writeBackupFile(String jsonString) async {
     try {
       final file = await _getBackupFile();
-      await file.writeAsString(jsonString);
+      await _backupLock.synchronized(() => writeFileSafely(file, utf8.encode(jsonString)));
     } catch (e, trace) {
       log("📜❌ Error writing backup file: $e", name: "UserScriptsProvider");
       if (!Platform.isWindows) {
@@ -789,8 +810,10 @@ class UserScriptsProvider extends ChangeNotifier {
   Future<String?> _readBackupFile() async {
     try {
       final file = await _getBackupFile();
-      if (await file.exists()) {
-        return await file.readAsString();
+      if (await file.exists() && !await isDamagedJsonFile(file)) {
+        final saved = await file.readAsString();
+        json.decode(saved);
+        return saved;
       }
     } catch (e, trace) {
       log("📜❌ Error reading backup file: $e", name: "UserScriptsProvider");
@@ -915,11 +938,17 @@ class UserScriptsProvider extends ChangeNotifier {
     // 2. Only check if it's "first time" if no scripts exist
 
     try {
+      final canOpenPrefs = await PrefsDatabase.canOpen();
+      final repair = await PrefsDatabase.getString(PrefsDatabase.repairKey, '');
+      // Restored prefs may be older
+      final preferBackup = repair == 'restored' && await _readBackupFile() != null;
+      if (repair.isNotEmpty && !preferBackup) await PrefsDatabase.remove(PrefsDatabase.repairKey);
+
       // If scripts exist, load them regardless of app update status
       String? savedScripts;
       const int maxRetries = 5;
 
-      for (int attempt = 1; attempt <= maxRetries; attempt++) {
+      for (int attempt = 1; attempt <= maxRetries && !preferBackup; attempt++) {
         savedScripts = await _loadUserScriptsFromStorage();
         if (savedScripts != null) {
           if (attempt > 1) {
@@ -992,6 +1021,7 @@ class UserScriptsProvider extends ChangeNotifier {
         final saveString = json.encode(_userScriptList);
         final encodedString = "PDA_B64:${base64Encode(utf8.encode(saveString))}";
         await Prefs().setUserScriptsList(encodedString);
+        if (preferBackup) await PrefsDatabase.remove(PrefsDatabase.repairKey);
 
         log("📜 RECOVERED from Shadow Backup! (${_userScriptList.length} scripts)", name: "UserScriptsProvider");
         BotToast.showText(text: "Scripts were recovered from backup after unsuccessful DB load!");
@@ -1021,6 +1051,28 @@ class UserScriptsProvider extends ChangeNotifier {
         log("📜 User never visited scripts section, initializing empty list", name: "UserScriptsProvider");
         _isSafeToSave = true;
         notifyListeners();
+        return;
+      }
+
+      final backupFile = await _getBackupFile();
+      if (canOpenPrefs && !await backupFile.exists()) {
+        log("📜 Scripts were never saved, loading the default ones", name: "UserScriptsProvider");
+        _isSafeToSave = true;
+        await addDefaultScripts();
+        notifyListeners();
+        return;
+      }
+
+      if (canOpenPrefs && await isDamagedJsonFile(backupFile)) {
+        log("📜 Scripts are gone and the backup is damaged", name: "UserScriptsProvider");
+        await Prefs().setUserScriptsList("PDA_B64:${base64Encode(utf8.encode("[]"))}");
+        _writeBackupFile("[]");
+        _isSafeToSave = true;
+        notifyListeners();
+        if (!Platform.isWindows) {
+          FirebaseCrashlytics.instance.recordError("Userscripts lost, starting empty", StackTrace.current);
+        }
+        _showScriptsLost();
         return;
       }
 

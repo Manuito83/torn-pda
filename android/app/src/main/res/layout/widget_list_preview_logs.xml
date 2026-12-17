@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background_dark"
+    android:orientation="vertical"
+    android:padding="6dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            style="@style/WidgetListTitle"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="Logs" />
+
+        <include layout="@layout/widget_reload" />
+
+        <ImageView style="@style/WidgetListOpen" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetListRow">
+
+        <TextView
+            style="@style/WidgetListAge"
+            android:text="2m" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:maxLines="2"
+            android:text="Gym train strength" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetListRow">
+
+        <TextView
+            style="@style/WidgetListAge"
+            android:text="15m" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:maxLines="2"
+            android:text="Item use Xanax" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetListRow">
+
+        <TextView
+            style="@style/WidgetListAge"
+            android:text="2h" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:maxLines="2"
+            android:text="Attack mug receive" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetListRow">
+
+        <TextView
+            style="@style/WidgetListAge"
+            android:text="5h" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:maxLines="2"
+            android:text="Bazaar sell" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetListRow">
+
+        <TextView
+            style="@style/WidgetListAge"
+            android:text="8h" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:maxLines="2"
+            android:text="Crime success" />
+    </LinearLayout>
+</LinearLayout>

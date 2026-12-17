@@ -27,6 +27,7 @@ class LiveUpdateNotificationReceiver : BroadcastReceiver() {
                 // or a swipe with the app dead leaves the session deduping forever
                 LiveUpdateSessionRegistry(it, LiveUpdateActivityType.TRAVEL).clear(sessionId)
                 LiveUpdateSessionRegistry(it, LiveUpdateActivityType.RACING).clear(sessionId)
+                LiveUpdateSessionRegistry(it, LiveUpdateActivityType.SCRIPT).clear(sessionId)
             }
             listeners.forEach { it.onNotificationDismissed(sessionId) }
         } else if (intent?.action == ACTION_REFRESH) {

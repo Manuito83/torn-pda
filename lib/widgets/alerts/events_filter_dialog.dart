@@ -1,5 +1,5 @@
 // Flutter imports:
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // Project imports:
 import 'package:torn_pda/models/firebase_user_model.dart';
@@ -235,6 +235,32 @@ class EventsFilterDialogState extends State<EventsFilterDialog> {
                       } else {
                         setState(() {
                           FirestoreHelper().removeFromEventsFilter('market_sales');
+                        });
+                      }
+                    },
+                    activeTrackColor: Colors.redAccent[100],
+                    activeThumbColor: Colors.red,
+                    inactiveThumbColor: Colors.green[100],
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: <Widget>[
+                  const Text("Items received"),
+                  Switch(
+                    value: _firebaseUserModel!.eventsFilter.contains('items_received'),
+                    onChanged: (value) {
+                      if (value) {
+                        setState(() {
+                          FirestoreHelper().addToEventsFilter('items_received');
+                        });
+                      } else {
+                        setState(() {
+                          FirestoreHelper().removeFromEventsFilter('items_received');
                         });
                       }
                     },

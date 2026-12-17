@@ -54,6 +54,8 @@ import android.view.View;
 import java.util.Arrays;
 import io.flutter.plugin.common.MethodCall;
 import android.content.ContentResolver;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -77,6 +79,7 @@ public class MainActivity extends FlutterActivity {
     private HandlerThread pixelProbeThread;
     private MethodChannel shareChannel;
     private Map<String, String> pendingShare;
+    private boolean hcppLaunch;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -200,6 +203,13 @@ public class MainActivity extends FlutterActivity {
 
     private MethodChannel.Result myResult;
 
+    @NonNull
+    @Override
+    public List<String> getFlutterEngineFlags() {
+        hcppLaunch = HcppLaunchPolicy.countLaunch(this);
+        return super.getFlutterEngineFlags();
+    }
+
     @Override
     public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
         GeneratedPluginRegistrant.registerWith(flutterEngine);
@@ -278,12 +288,65 @@ public class MainActivity extends FlutterActivity {
                             probeWebViewPixels(call, result);
                             break;
 
+                        case "setHcppRequested":
+                            HcppLaunchPolicy.setRequested(this, Boolean.TRUE.equals(call.argument("requested")),
+                                    Boolean.TRUE.equals(call.argument("rearm")));
+                            result.success(null);
+                            break;
+
+                        case "hcppTripped":
+                            result.success(HcppLaunchPolicy.isTripped(this));
+                            break;
+
+                        case "takeHcppTripEvent":
+                            result.success(HcppLaunchPolicy.takeTripEvent(this));
+                            break;
+
+                        case "confirmHcppLaunch":
+                            if (hcppLaunch) {
+                                HcppLaunchPolicy.confirmLaunch(this);
+                            }
+                            result.success(null);
+                            break;
+
+                        case "setProcessStateSummary":
+                            String screen = call.argument("screen");
+                            ActivityManager manager = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && screen != null && manager != null) {
+                                try {
+                                    byte[] bytes = screen.getBytes(StandardCharsets.UTF_8);
+                                    manager.setProcessStateSummary(Arrays.copyOf(bytes, Math.min(bytes.length, 128)));
+                                } catch (Exception ignored) {
+                                }
+                            }
+                            result.success(null);
+                            break;
+
                         case "getProcessExitReasons":
                             try {
                                 result.success(getProcessExitReasons());
                             } catch (Exception e) {
                                 result.error("UNAVAILABLE", "Failed to get exit reasons: " + e.getMessage(), null);
                             }
+                            break;
+
+                        case "readContentUri":
+                            String contentUri = call.argument("uri");
+                            new Thread(() -> {
+                                try (InputStream in = getContentResolver().openInputStream(Uri.parse(contentUri))) {
+                                    if (in == null) throw new IOException("No stream");
+                                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                                    byte[] buffer = new byte[64 * 1024];
+                                    int read;
+                                    while ((read = in.read(buffer)) != -1) {
+                                        out.write(buffer, 0, read);
+                                    }
+                                    byte[] bytes = out.toByteArray();
+                                    runOnUiThread(() -> result.success(bytes));
+                                } catch (Exception e) {
+                                    runOnUiThread(() -> result.error("UNREADABLE", e.getMessage(), null));
+                                }
+                            }).start();
                             break;
 
                         default:
@@ -486,7 +549,8 @@ public class MainActivity extends FlutterActivity {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     String channelId = notification.getNotification().getChannelId();
                     if (LiveUpdateNotificationChannel.TRAVEL_CHANNEL_ID.equals(channelId)
-                            || LiveUpdateNotificationChannel.RACING_CHANNEL_ID.equals(channelId)) {
+                            || LiveUpdateNotificationChannel.RACING_CHANNEL_ID.equals(channelId)
+                            || LiveUpdateNotificationChannel.SCRIPT_CHANNEL_ID.equals(channelId)) {
                         continue;
                     }
                 }
@@ -539,7 +603,7 @@ public class MainActivity extends FlutterActivity {
         long threshold = Math.max(lastReported, installed);
         long newest = lastReported;
 
-        List<ApplicationExitInfo> infos = am.getHistoricalProcessExitReasons(packageName, 0, 5);
+        List<ApplicationExitInfo> infos = am.getHistoricalProcessExitReasons(packageName, 0, 10);
         for (ApplicationExitInfo info : infos) {
             if (!packageName.equals(info.getProcessName()) || info.getTimestamp() <= threshold) {
                 continue;
@@ -550,6 +614,12 @@ public class MainActivity extends FlutterActivity {
             exit.put("importance", info.getImportance());
             exit.put("timestamp", info.getTimestamp());
             exit.put("description", info.getDescription());
+            exit.put("pss", info.getPss());
+            exit.put("rss", info.getRss());
+            byte[] summary = info.getProcessStateSummary();
+            if (summary != null) {
+                exit.put("screen", new String(summary, StandardCharsets.UTF_8));
+            }
             exits.add(exit);
             newest = Math.max(newest, info.getTimestamp());
         }

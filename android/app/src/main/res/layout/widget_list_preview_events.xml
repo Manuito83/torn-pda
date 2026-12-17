@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background_dark"
+    android:orientation="vertical"
+    android:padding="6dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            style="@style/WidgetListTitle"
+            android:text="Events" />
+
+        <TextView
+            style="@style/WidgetListUnread"
+            android:text="2" />
+
+        <include layout="@layout/widget_reload" />
+
+        <ImageView style="@style/WidgetListOpen" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetListRow">
+
+        <TextView
+            style="@style/WidgetListAge"
+            android:text="4m" />
+
+        <ImageView style="@style/WidgetListDot" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:maxLines="2"
+            android:text="Someone attacked you and lost."
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetListRow">
+
+        <TextView
+            style="@style/WidgetListAge"
+            android:text="3h" />
+
+        <ImageView style="@style/WidgetListDot" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:maxLines="2"
+            android:text="You were sent $1,000,000 from someone."
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetListRow">
+
+        <TextView
+            style="@style/WidgetListAge"
+            android:text="9h" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:maxLines="2"
+            android:text="Your faction's organized crime was successful." />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetListRow">
+
+        <TextView
+            style="@style/WidgetListAge"
+            android:text="1d" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:maxLines="2"
+            android:text="You have been trained by the director of your company." />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetListRow">
+
+        <TextView
+            style="@style/WidgetListAge"
+            android:text="2d" />
+
+        <TextView
+            style="@style/WidgetListText"
+            android:layout_width="0dp"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:maxLines="2"
+            android:text="Someone mugged you and stole $52,301." />
+    </LinearLayout>
+</LinearLayout>

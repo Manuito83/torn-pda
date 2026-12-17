@@ -1,7 +1,8 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 // Package imports:
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_font_icons/flutter_font_icons.dart';
 import 'package:flutter_material_design_icons/flutter_material_design_icons.dart';
 
@@ -15,6 +16,7 @@ enum DrawerSection {
   awards,
   items,
   rankedWars,
+  territoryMap,
   stockMarket,
   wiki,
   alerts,
@@ -22,11 +24,15 @@ enum DrawerSection {
   settings,
   about,
   tips,
-  divider2;
+  divider2,
+  feedback;
 
   bool get isDivider {
     return this == DrawerSection.divider1 || this == DrawerSection.divider2;
   }
+
+  // Needs Firebase Auth and Firestore
+  bool get hiddenHere => Platform.isWindows && this == DrawerSection.feedback;
 
   String get title {
     switch (this) {
@@ -48,6 +54,8 @@ enum DrawerSection {
         return 'Items';
       case DrawerSection.rankedWars:
         return 'Ranked Wars';
+      case DrawerSection.territoryMap:
+        return 'Territory Map';
       case DrawerSection.stockMarket:
         return 'Stock Market';
       case DrawerSection.wiki:
@@ -56,6 +64,8 @@ enum DrawerSection {
         return 'Alerts';
       case DrawerSection.settings:
         return 'Settings';
+      case DrawerSection.feedback:
+        return 'Feedback';
       case DrawerSection.about:
         return 'About';
       case DrawerSection.tips:
@@ -86,6 +96,8 @@ enum DrawerSection {
         return MdiIcons.packageVariantClosed;
       case DrawerSection.rankedWars:
         return MaterialCommunityIcons.sword_cross;
+      case DrawerSection.territoryMap:
+        return MdiIcons.mapLegend;
       case DrawerSection.stockMarket:
         return MdiIcons.bankTransfer;
       case DrawerSection.wiki:
@@ -94,6 +106,8 @@ enum DrawerSection {
         return Icons.notifications_active;
       case DrawerSection.settings:
         return Icons.settings;
+      case DrawerSection.feedback:
+        return Icons.lightbulb_outline;
       case DrawerSection.about:
         return Icons.info_outline;
       case DrawerSection.tips:
@@ -161,6 +175,16 @@ enum DrawerSection {
 }
 
 const drawerChatId = 'chat';
+
+// Start section from the saved default
+DrawerSection startSection(String saved, {required bool territoryMapOff}) {
+  // The browser opens over Profile
+  if (saved == 'browser' || saved == 'browser_full') return DrawerSection.profile;
+  final legacy = int.tryParse(saved);
+  final section = legacy != null ? DrawerSection.fromIndex(legacy) : DrawerSection.fromId(saved);
+  if (section == DrawerSection.territoryMap && territoryMapOff) return DrawerSection.profile;
+  return section ?? DrawerSection.profile;
+}
 
 /// New sections join, chat above Profile
 List<String> drawerFullOrder(List<String> saved) {
