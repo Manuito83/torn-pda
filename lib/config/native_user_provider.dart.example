@@ -9,6 +9,7 @@ class NativeUserProvider extends ChangeNotifier {
   bool get keychainAccessDenied => false;
   int? get playerId => null;
   PushRegister? get pushRegister => null;
+  final ValueNotifier<int> loginChanges = ValueNotifier(0);
 
   Future<void> loadPreferences() async {}
   void eraseUserPreferences() {}

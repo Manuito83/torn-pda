@@ -14,10 +14,13 @@ class NativeAuthProvider extends ChangeNotifier {
     required NativeUserProvider userProvider,
     required GetInitDataModel loginData,
     bool jwtOnly = false,
+    bool signedOut = false,
   }) async {
     return TornLoginResponseContainer(
       success: false,
       message: "Native auth not configured",
     );
   }
+
+  bool reloginSilenced(NativeUserProvider userProvider) => false;
 }
