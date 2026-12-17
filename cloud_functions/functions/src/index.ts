@@ -35,6 +35,7 @@ import { registerActivityToken, registerPushToStartToken /*, sendTestTravelPushT
 import { recalculateStats } from "./players/stats_recalc";
 import { updateCityShops /*, cityShopsTest */ } from "./city_shops/city_shops";
 import { countActives } from "./shared/metrics";
+import * as panelFunctions from "./panel/panel";
 import * as feedbackFunctions from "./feedback/feedback";
 import * as feedbackAttachments from "./feedback/attachments";
 import * as feedbackComments from "./feedback/comments";
@@ -68,6 +69,11 @@ export const loot = {
 
 export const metrics = {
   countActives: countActives
+};
+
+export const panel = {
+  hourly: panelFunctions.hourly,
+  daily: panelFunctions.daily
 };
 
 export const stale = {
