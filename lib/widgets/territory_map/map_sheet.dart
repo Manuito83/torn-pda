@@ -80,11 +80,17 @@ class _MapSheetState extends State<MapSheet> {
   }
 
   void _dragHeader(DragUpdateDetails details) {
-    if (_sheet.isAttached) _sheet.jumpTo(_sheet.size - _sheet.pixelsToSize(details.delta.dy));
+    if (!_sheet.isAttached) return;
+    _sheet.jumpTo((_sheet.size - _sheet.pixelsToSize(details.delta.dy)).clamp(0.0, widget.maxSize));
   }
 
   void _endHeaderDrag(DragEndDetails _) {
     if (!_sheet.isAttached) return;
+    // Plain lists keep the size they were dragged to
+    if (widget.pinned == null) {
+      if (_sheet.size < _closeBelow) _close();
+      return;
+    }
     if (_sheet.size < widget.maxSize * 0.6) return _close();
     _sheet.jumpTo(widget.maxSize);
   }
