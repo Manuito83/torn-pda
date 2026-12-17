@@ -110,11 +110,17 @@ class _MVersion {
     this.hotfixes = const [],
   });
 
-  List<_MHotfix> hotfixesAfter(int? previousBuild) =>
-      hotfixes.where((h) => previousBuild == null || h.build > previousBuild).toList();
-
   bool onlyHotfixesFor(int? previousBuild) =>
-      previousBuild != null && build != null && previousBuild >= build! && hotfixesAfter(previousBuild).isNotEmpty;
+      previousBuild != null && build != null && previousBuild >= build! && hotfixes.any((h) => h.build > previousBuild);
+
+  // Hotfixes hidden if base was skipped
+  List<_MVersion> cardsFor(int? previousBuild) {
+    if (onlyHotfixesFor(previousBuild)) {
+      return [for (final h in hotfixes) if (h.build > previousBuild!) h.asVersion];
+    }
+    final skippedBase = previousBuild != null && build != null && previousBuild < build!;
+    return [if (!skippedBase) for (final h in hotfixes) h.asVersion, this];
+  }
 
   // Contributors ordered by items (only those visible on this platform)
   List<String> get contributors {
@@ -141,7 +147,7 @@ List<_MVersion> _modernChangelog() => [
       _MHotfix(
         version: 'v4.1.1',
         date: '19 December 2026',
-        build: 735,
+        build: 736,
         sections: [
           _MSection(
             icon: Icons.handyman,
@@ -4102,12 +4108,7 @@ class ChangeLogState extends State<ChangeLog> {
     for (final version in _modernVersions) {
       if (!_showAllChanges && itemNumber > _initialItemsToShow) break;
       final onlyHotfixes = !_showAllChanges && version.onlyHotfixesFor(widget.previousBuild);
-      final cards = [
-        for (final hotfix in version.hotfixesAfter(onlyHotfixes ? widget.previousBuild : null))
-          hotfix.asVersion,
-        if (!onlyHotfixes) version,
-      ];
-      for (final card in cards) {
+      for (final card in version.cardsFor(_showAllChanges ? null : widget.previousBuild)) {
         if (itemNumber > 1) {
           itemList.add(
             const Padding(
