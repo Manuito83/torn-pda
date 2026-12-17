@@ -374,7 +374,7 @@ async function checkFaction(id: any, factionsList: any, db: any, refFactions: an
                     bulkDetails: numberOrRetals.toString(),
                     vibration: subscribers[key].vibration,
                     sound: "sword_clash.aiff"
-                })
+                }).catch((e) => logger.warn(`ERROR RETALS SEND ${subscribers[key].uid}\n${e}`))
             );
         }
 

@@ -191,7 +191,7 @@ export const lootAlerts = onSchedule(
                                     assistId: npcId,
                                     vibration: sub.vibration,
                                     sound: "sword_clash.aiff"
-                                })
+                                }).catch((e) => logger.warn(`ERROR LOOT SEND ${sub.uid}\n${e}`))
                             );
 
                             bucketMap[ahead] = pending.ts;
