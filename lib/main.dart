@@ -114,9 +114,9 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:workmanager/workmanager.dart';
 
 // TODO (App release)
-const String appVersion = '4.1.1';
-const String androidCompilation = '736';
-const String iosCompilation = '736';
+const String appVersion = '4.1.2';
+const String androidCompilation = '737';
+const String iosCompilation = '737';
 
 /// All Firestore fields related to alerts configuration
 /// Used for auth recovery and local backup restoration
