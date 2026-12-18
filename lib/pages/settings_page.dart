@@ -2786,6 +2786,44 @@ class SettingsPageState extends State<SettingsPage> {
           ),
         ),
         SearchableRow(
+          label: "Keep the header still",
+          searchText: _searchText,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 30, right: 20, top: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Flexible(child: Text("Keep the header still")),
+                    Switch(
+                      value: _settingsProvider.stillMenuHeader,
+                      onChanged: !_settingsProvider.animatedMenuHeader
+                          ? null
+                          : (still) {
+                              setState(() {
+                                _settingsProvider.stillMenuHeader = still;
+                              });
+                            },
+                      activeTrackColor: Colors.lightGreenAccent,
+                      activeThumbColor: Colors.green,
+                    ),
+                  ],
+                ),
+                Text(
+                  "Shows the skyline and its decorations without movement",
+                  style: TextStyle(
+                    color: Colors.grey[600],
+                    fontSize: 12,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        SearchableRow(
           label: "Header theme",
           searchText: _searchText,
           child: Padding(

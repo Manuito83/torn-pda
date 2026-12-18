@@ -56,6 +56,7 @@ class MenuHeaderSky extends StatefulWidget {
   final bool dark;
   final bool extraDark;
   final Color background;
+  final bool still;
 
   const MenuHeaderSky({
     super.key,
@@ -63,6 +64,7 @@ class MenuHeaderSky extends StatefulWidget {
     required this.dark,
     required this.extraDark,
     required this.background,
+    this.still = false,
   });
 
   @override
@@ -86,6 +88,8 @@ class _MenuHeaderSkyState extends State<MenuHeaderSky> with SingleTickerProvider
     _lastFrame = elapsed;
     _clock.value = ((_resumeAt + elapsed).inMilliseconds / 1000 / skyLoopSeconds) % 1;
   }
+
+  bool get _stillWanted => widget.still || MediaQuery.disableAnimationsOf(context);
 
   void _runOrStop() {
     final run = !_still && _foreground;
@@ -114,7 +118,7 @@ class _MenuHeaderSkyState extends State<MenuHeaderSky> with SingleTickerProvider
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _still = MediaQuery.disableAnimationsOf(context);
+    _still = _stillWanted;
     _runOrStop();
   }
 
@@ -122,6 +126,10 @@ class _MenuHeaderSkyState extends State<MenuHeaderSky> with SingleTickerProvider
   void didUpdateWidget(MenuHeaderSky old) {
     super.didUpdateWidget(old);
     if (old.theme != widget.theme || old.dark != widget.dark) _decor = widget.theme.decor?.call(widget.dark);
+    if (old.still != widget.still) {
+      _still = _stillWanted;
+      _runOrStop();
+    }
   }
 
   @override

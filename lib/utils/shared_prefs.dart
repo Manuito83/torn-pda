@@ -130,6 +130,7 @@ class Prefs with ChatPrefsStorage {
   final String _kSyncDeviceTheme = "tornLite_syncDeviceTheme";
   final String _kDarkThemeToSync = "tornLite_themeToSync";
   final String _kAnimatedMenuHeader = "pda_animatedMenuHeader";
+  final String _kStillMenuHeader = "pda_stillMenuHeader";
   final String _kMenuHeaderTheme = "pda_menuHeaderTheme";
   final String _kDynamicAppIcons = "pda_dynamicAppIcons";
   final String _kDynamicAppIconsManual = "pda_dynamicAppIconsManual";
@@ -1354,6 +1355,14 @@ class Prefs with ChatPrefsStorage {
 
   Future setAnimatedMenuHeader(bool value) async {
     return await PrefsDatabase.setBool(_kAnimatedMenuHeader, value);
+  }
+
+  Future<bool> getStillMenuHeader() async {
+    return await PrefsDatabase.getBool(_kStillMenuHeader, false);
+  }
+
+  Future setStillMenuHeader(bool value) async {
+    return await PrefsDatabase.setBool(_kStillMenuHeader, value);
   }
 
   Future<String> getMenuHeaderTheme() async {

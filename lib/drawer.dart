@@ -2405,6 +2405,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
               dark: _themeProvider!.currentTheme != AppTheme.light,
               extraDark: _themeProvider!.currentTheme == AppTheme.extraDark,
               background: canvas,
+              still: settings.stillMenuHeader,
             ),
           ),
         ),
