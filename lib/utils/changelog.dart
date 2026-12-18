@@ -82,13 +82,45 @@ class _MSection {
   const _MSection({required this.icon, required this.title, required this.color, required this.items});
 }
 
+class _MHotfix {
+  final String version;
+  final String date;
+  final int build;
+  final List<_MSection> sections;
+
+  const _MHotfix({required this.version, required this.date, required this.build, required this.sections});
+
+  _MVersion get asVersion => _MVersion(version: version, date: date, sections: sections);
+}
+
 class _MVersion {
   final String version;
   final String date;
+  final int? build;
   final List<_MSection> sections;
-  final List<String> hotfixes;
+  final List<String> notices;
+  final List<_MHotfix> hotfixes;
 
-  const _MVersion({required this.version, required this.date, required this.sections, required this.hotfixes});
+  const _MVersion({
+    required this.version,
+    required this.date,
+    required this.sections,
+    this.build,
+    this.notices = const [],
+    this.hotfixes = const [],
+  });
+
+  bool onlyHotfixesFor(int? previousBuild) =>
+      previousBuild != null && build != null && previousBuild >= build! && hotfixes.any((h) => h.build > previousBuild);
+
+  // Hotfixes hidden if base was skipped
+  List<_MVersion> cardsFor(int? previousBuild) {
+    if (onlyHotfixesFor(previousBuild)) {
+      return [for (final h in hotfixes) if (h.build > previousBuild!) h.asVersion];
+    }
+    final skippedBase = previousBuild != null && build != null && previousBuild < build!;
+    return [if (!skippedBase) for (final h in hotfixes) h.asVersion, this];
+  }
 
   // Contributors ordered by items (only those visible on this platform)
   List<String> get contributors {
@@ -110,7 +142,25 @@ List<_MVersion> _modernChangelog() => [
   const _MVersion(
     version: 'v4.1.0',
     date: '18 December 2026',
-    hotfixes: [],
+    build: 734,
+    hotfixes: [
+      _MHotfix(
+        version: 'v4.1.1',
+        date: '19 December 2026',
+        build: 736,
+        sections: [
+          _MSection(
+            icon: Icons.handyman,
+            title: 'Fixed',
+            color: Color(0xFF2E7D32),
+            items: [
+              _MItem('Browser: fixed automatic login failing', androidOnly: true),
+              _MItem('Map and foreign stocks: fixed panels that were hard to close'),
+            ],
+          ),
+        ],
+      ),
+    ],
     sections: [
       _MSection(
         icon: Icons.auto_awesome,
@@ -199,7 +249,6 @@ List<_MVersion> _modernChangelog() => [
   const _MVersion(
     version: 'v4.0.1',
     date: '20 November 2026',
-    hotfixes: [],
     sections: [
       _MSection(
         icon: Icons.auto_awesome,
@@ -241,7 +290,6 @@ List<_MVersion> _modernChangelog() => [
   const _MVersion(
     version: 'v4.0.0',
     date: '14 November 2026',
-    hotfixes: [],
     sections: [
       _MSection(
         icon: Icons.auto_awesome,
@@ -465,7 +513,6 @@ List<_MVersion> _modernChangelog() => [
   const _MVersion(
     version: 'v3.17.0',
     date: '01 October 2026',
-    hotfixes: [],
     sections: [
       _MSection(
         icon: Icons.auto_awesome,
@@ -623,7 +670,6 @@ List<_MVersion> _modernChangelog() => [
   const _MVersion(
     version: 'v3.16.0',
     date: '28 August 2026',
-    hotfixes: [],
     sections: [
       _MSection(
         icon: Icons.auto_awesome,
@@ -687,7 +733,6 @@ List<_MVersion> _modernChangelog() => [
   const _MVersion(
     version: 'v3.15.0',
     date: '08 August 2026',
-    hotfixes: [],
     sections: [
       _MSection(
         icon: Icons.auto_awesome,
@@ -826,7 +871,7 @@ List<_MVersion> _modernChangelog() => [
     const _MVersion(
       version: 'v3.14.3',
       date: '06 July 2026',
-      hotfixes: ["Android hotfix"],
+      notices: ["Android hotfix"],
       sections: [
         _MSection(
           icon: Icons.handyman,
@@ -840,7 +885,6 @@ List<_MVersion> _modernChangelog() => [
   const _MVersion(
     version: 'v3.14.2',
     date: '05 July 2026',
-    hotfixes: [],
     sections: [
       _MSection(
         icon: Icons.handyman,
@@ -858,7 +902,6 @@ List<_MVersion> _modernChangelog() => [
   const _MVersion(
     version: 'v3.14.1',
     date: '30 June 2026',
-    hotfixes: [],
     sections: [
       _MSection(
         icon: Icons.trending_up,
@@ -883,7 +926,6 @@ List<_MVersion> _modernChangelog() => [
   _MVersion(
     version: 'v3.14.0',
     date: '28 June 2026',
-    hotfixes: [],
     sections: [
       const _MSection(
         icon: Icons.auto_awesome,
@@ -1011,8 +1053,9 @@ Color _sectionAccent(Color base, bool isDark) {
 
 class ChangeLog extends StatefulWidget {
   final bool autoTriggered;
+  final int? previousBuild;
 
-  const ChangeLog({super.key, this.autoTriggered = true});
+  const ChangeLog({super.key, this.autoTriggered = true, this.previousBuild});
 
   @override
   ChangeLogState createState() => ChangeLogState();
@@ -4064,16 +4107,23 @@ class ChangeLogState extends State<ChangeLog> {
 
     for (final version in _modernVersions) {
       if (!_showAllChanges && itemNumber > _initialItemsToShow) break;
-      if (itemNumber > 1) {
-        itemList.add(
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24, horizontal: 50),
-            child: Divider(thickness: 1, color: Colors.blueGrey),
-          ),
-        );
+      final onlyHotfixes = !_showAllChanges && version.onlyHotfixesFor(widget.previousBuild);
+      for (final card in version.cardsFor(_showAllChanges ? null : widget.previousBuild)) {
+        if (itemNumber > 1) {
+          itemList.add(
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24, horizontal: 50),
+              child: Divider(thickness: 1, color: Colors.blueGrey),
+            ),
+          );
+        }
+        itemList.add(_ModernVersionCard(version: card));
+        itemNumber++;
       }
-      itemList.add(_ModernVersionCard(version: version));
-      itemNumber++;
+      if (onlyHotfixes) {
+        itemNumber = _initialItemsToShow + 1;
+        break;
+      }
     }
 
     for (final entry in _changeLogItems.entries) {
@@ -4248,24 +4298,34 @@ class _ModernVersionCard extends StatelessWidget {
             ),
           ),
         ),
-        for (final hotfix in version.hotfixes)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.only(top: 1),
-                  child: Icon(Icons.local_fire_department, color: Colors.orange, size: 20),
-                ),
-                const SizedBox(width: 10),
-                Expanded(child: Text(hotfix, style: const TextStyle(fontSize: 15, height: 1.4))),
-              ],
-            ),
-          ),
+        for (final notice in version.notices) _NoticeLine(text: notice),
         for (final section in version.sections) _ModernSectionTile(section: section, contributors: contributors),
         _ContributorsFooter(contributors: contributors),
       ],
+    );
+  }
+}
+
+class _NoticeLine extends StatelessWidget {
+  final String text;
+
+  const _NoticeLine({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 1),
+            child: Icon(Icons.local_fire_department, color: Colors.orange, size: 20),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 15, height: 1.4))),
+        ],
+      ),
     );
   }
 }

@@ -26,6 +26,8 @@ const _closeBelow = 0.1;
 
 const _closePull = 60.0;
 
+const _crampedHeight = 150.0;
+
 // Close button clear of the bubble
 const mapSheetEndGap = 56.0;
 
@@ -78,11 +80,17 @@ class _MapSheetState extends State<MapSheet> {
   }
 
   void _dragHeader(DragUpdateDetails details) {
-    if (_sheet.isAttached) _sheet.jumpTo(_sheet.size - _sheet.pixelsToSize(details.delta.dy));
+    if (!_sheet.isAttached) return;
+    _sheet.jumpTo((_sheet.size - _sheet.pixelsToSize(details.delta.dy)).clamp(0.0, widget.maxSize));
   }
 
   void _endHeaderDrag(DragEndDetails _) {
     if (!_sheet.isAttached) return;
+    // Plain lists keep the size they were dragged to
+    if (widget.pinned == null) {
+      if (_sheet.size < _closeBelow) _close();
+      return;
+    }
     if (_sheet.size < widget.maxSize * 0.6) return _close();
     _sheet.jumpTo(widget.maxSize);
   }
@@ -126,7 +134,18 @@ class _MapSheetState extends State<MapSheet> {
     final themeProvider = context.watch<ThemeProvider>();
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     final side = widget.flush ? 0.0 : 16.0;
-    final pinned = widget.pinned;
+    final body = Padding(
+      padding: EdgeInsets.only(left: side, right: widget.flush ? 0 : 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: widget.children),
+    );
+    // Header stays put, only the list scrolls
+    final pinned =
+        widget.pinned ??
+        (ScrollController scroll) => ListView(
+          controller: scroll,
+          padding: EdgeInsets.only(bottom: mapBottomMargin(context)),
+          children: [body],
+        );
     final handle = Center(
       child: Container(
         width: 36,
@@ -161,15 +180,11 @@ class _MapSheetState extends State<MapSheet> {
       color: themeProvider.secondBackground,
       elevation: 8,
       borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-      clipBehavior: pinned == null ? Clip.none : Clip.antiAlias,
+      clipBehavior: widget.fitContent ? Clip.none : Clip.antiAlias,
       child: DefaultTextStyle.merge(
         style: TextStyle(color: themeProvider.mainText, fontSize: 13),
         child: child,
       ),
-    );
-    final body = Padding(
-      padding: EdgeInsets.only(left: side, right: widget.flush ? 0 : 16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: widget.children),
     );
     if (widget.fitContent) {
       return LayoutBuilder(
@@ -180,21 +195,27 @@ class _MapSheetState extends State<MapSheet> {
             child: Transform.translate(
               offset: Offset(0, _pull),
               child: panel(
-                SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(0, 6, 0, mapBottomMargin(context)),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onVerticalDragUpdate: _pullHeader,
-                        onVerticalDragEnd: _endPull,
-                        onVerticalDragCancel: () => setState(() => _pull = 0),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onVerticalDragUpdate: _pullHeader,
+                      onVerticalDragEnd: _endPull,
+                      onVerticalDragCancel: () => setState(() => _pull = 0),
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 6),
                         child: Column(children: [handle, header]),
                       ),
-                      body,
-                    ],
-                  ),
+                    ),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.only(bottom: mapBottomMargin(context)),
+                        child: body,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -205,41 +226,44 @@ class _MapSheetState extends State<MapSheet> {
     return NotificationListener<Notification>(
       onNotification: _onNotification,
       child: LayoutBuilder(
-        builder: (context, box) => DraggableScrollableSheet(
-          controller: _sheet,
-          initialChildSize: widget.initialSize ?? (landscape ? 0.28 : 0.45),
-          minChildSize: 0,
-          maxChildSize: widget.maxSize,
-          builder: (context, scroll) => panel(
-            pinned != null
-                // Full height, dragging slides, not squeezes
-                ? OverflowBox(
-                    alignment: Alignment.topCenter,
-                    minHeight: box.maxHeight * widget.maxSize,
-                    maxHeight: box.maxHeight * widget.maxSize,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onVerticalDragUpdate: _dragHeader,
-                          onVerticalDragEnd: _endHeaderDrag,
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Column(children: [handle, header]),
-                          ),
+        builder: (context, box) {
+          final full = box.maxHeight * widget.maxSize;
+          // Landscape keyboard leaves no header room
+          final cramped = widget.pinned == null && full < _crampedHeight;
+          return DraggableScrollableSheet(
+            controller: _sheet,
+            initialChildSize: widget.initialSize ?? (landscape ? 0.28 : 0.45),
+            minChildSize: 0,
+            maxChildSize: widget.maxSize,
+            builder: (context, scroll) => panel(
+              // Full height, dragging slides, not squeezes
+              OverflowBox(
+                alignment: Alignment.topCenter,
+                minHeight: cramped ? null : full,
+                maxHeight: cramped ? null : full,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Same slot, the list keeps focus
+                    if (cramped)
+                      const SizedBox.shrink()
+                    else
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onVerticalDragUpdate: _dragHeader,
+                        onVerticalDragEnd: _endHeaderDrag,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Column(children: [handle, header]),
                         ),
-                        Expanded(child: pinned(scroll)),
-                      ],
-                    ),
-                  )
-                : ListView(
-                    controller: scroll,
-                    padding: EdgeInsets.fromLTRB(0, 6, 0, mapBottomMargin(context)),
-                    children: [handle, header, body],
-                  ),
-          ),
-        ),
+                      ),
+                    Expanded(child: pinned(scroll)),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

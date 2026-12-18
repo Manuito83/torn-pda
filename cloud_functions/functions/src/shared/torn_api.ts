@@ -70,10 +70,8 @@ async function getTornJson(url: string, timeoutMs?: number, headers?: Record<str
   }
 }
 
-export async function getUsersRefills(apiKey: string) {
-  const response = await fetch(tornUrl(`https://api.torn.com/user/?selections=refills&key=${apiKey}&comment=PDA-Alerts`));
-  const data = await response.json() as any;
-  return data;
+export async function getUsersRefills(apiKey: string, timeoutMs?: number) {
+  return getUserSelections(apiKey, "refills", "PDA-Alerts", timeoutMs);
 }
 
 export async function getUsersForums(apiKey: string): Promise<ForumsApiResponse> {

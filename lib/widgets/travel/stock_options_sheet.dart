@@ -53,6 +53,22 @@ class StockOptionsSheet extends StatelessWidget {
     );
   }
 
+  void _dragGrabber(DragUpdateDetails details) {
+    if (!controller.isAttached) return;
+    final size = controller.size - controller.pixelsToSize(details.delta.dy);
+    controller.jumpTo(size.clamp(0.0, 1.0));
+  }
+
+  void _endGrabberDrag(DragEndDetails _) {
+    // The Listener already closes a low sheet
+    if (!controller.isAttached || controller.size < _lowSize / 2) return;
+    controller.animateTo(
+      _isHigh ? _highSize : _lowSize,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final themeProvider = context.watch<ThemeProvider>();
@@ -82,25 +98,33 @@ class StockOptionsSheet extends StatelessWidget {
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
                 boxShadow: [BoxShadow(blurRadius: 2, color: Colors.orange[800]!)],
               ),
-              child: ListView(
-                controller: scrollController,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 30),
+              // A Column would overflow while closing
+              child: Stack(
                 children: [
-                  _grabber(themeProvider),
-                  _countries(themeProvider),
-                  _items(themeProvider),
-                  ListenableBuilder(
-                    listenable: controller,
-                    builder: (context, _) => Center(
-                      child: OutlinedButton.icon(
-                        onPressed: _toggleHeight,
-                        icon: Icon(_isHigh ? Icons.expand_more : Icons.expand_less, color: Colors.orange[800]),
-                        label: Text(_isHigh ? 'Less' : 'More', style: TextStyle(color: Colors.orange[800])),
-                        style: OutlinedButton.styleFrom(side: BorderSide(color: Colors.orange[800]!)),
-                      ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 32),
+                    child: ListView(
+                      controller: scrollController,
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 30),
+                      children: [
+                        _countries(themeProvider),
+                        _items(themeProvider),
+                        ListenableBuilder(
+                          listenable: controller,
+                          builder: (context, _) => Center(
+                            child: OutlinedButton.icon(
+                              onPressed: _toggleHeight,
+                              icon: Icon(_isHigh ? Icons.expand_more : Icons.expand_less, color: Colors.orange[800]),
+                              label: Text(_isHigh ? 'Less' : 'More', style: TextStyle(color: Colors.orange[800])),
+                              style: OutlinedButton.styleFrom(side: BorderSide(color: Colors.orange[800]!)),
+                            ),
+                          ),
+                        ),
+                        more,
+                      ],
                     ),
                   ),
-                  more,
+                  _grabber(themeProvider),
                 ],
               ),
             );
@@ -117,6 +141,8 @@ class StockOptionsSheet extends StatelessWidget {
         children: [
           GestureDetector(
             onTap: _toggleHeight,
+            onVerticalDragUpdate: _dragGrabber,
+            onVerticalDragEnd: _endGrabberDrag,
             behavior: HitTestBehavior.opaque,
             child: Center(
               child: Container(
