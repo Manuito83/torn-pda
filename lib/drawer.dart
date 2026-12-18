@@ -124,6 +124,7 @@ import 'package:torn_pda/widgets/drawer/pda_update_dialog.dart';
 import 'package:torn_pda/widgets/drawer/remote_announcement_dialog.dart';
 import 'package:torn_pda/widgets/drawer/wiki_menu.dart';
 import 'package:torn_pda/widgets/menu_header/sky.dart';
+import 'package:torn_pda/widgets/menu_header/snow_scene.dart';
 import 'package:torn_pda/widgets/menu_header/sky_painter.dart';
 import 'package:torn_pda/widgets/segmented_toggle.dart';
 import 'package:torn_pda/widgets/tct_clock.dart';
@@ -2197,6 +2198,8 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     );
   }
 
+  final _snowLogoKey = GlobalKey();
+
   Widget _getDrawerHeader() {
     final settings = context.watch<SettingsProvider>();
     final showMemory = settings.showMemoryInDrawer;
@@ -2206,6 +2209,10 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     final celebration = animated
         ? menuHeaderCelebration(settings.menuHeaderTheme, DateTime.now(), skyThemes.keys)
         : null;
+    final snowing = celebration == TornCelebration.christmasTown;
+    final sky = skyThemes[celebration] ?? citySky;
+    final skyTop = (_themeProvider!.currentTheme == AppTheme.light ? sky.skyLight : sky.skyDark).first;
+    final ink = animated ? (skyTop.computeLuminance() > 0.35 ? Colors.black : Colors.white) : null;
     final canvas = _themeProvider!.canvas;
     final halo = animated ? [for (final blur in [4.0, 10.0, 18.0]) Shadow(color: canvas, blurRadius: blur)] : null;
     final header = SizedBox(
@@ -2243,9 +2250,9 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Padding(
-                            padding: EdgeInsets.only(left: 4, top: 1),
-                            child: Text("API CALLS (60s)", style: TextStyle(fontSize: 9)),
+                          Padding(
+                            padding: const EdgeInsets.only(left: 4, top: 1),
+                            child: Text("API CALLS (60s)", style: TextStyle(fontSize: 9, color: ink)),
                           ),
                           if (_apiController.delayCalls)
                             StreamBuilder<Map<String, dynamic>>(
@@ -2258,7 +2265,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
                                   "QUEUE: $queueLength${queueLength > 0 ? ' (delay ${avgTime.ceil()} sec)' : ''}",
                                   style: TextStyle(
                                     fontSize: 9,
-                                    color: queueLength == 0 ? _themeProvider!.mainText : Colors.red,
+                                    color: queueLength == 0 ? ink ?? _themeProvider!.mainText : Colors.red,
                                     fontWeight: queueLength == 0 ? FontWeight.normal : FontWeight.bold,
                                   ),
                                 );
@@ -2279,7 +2286,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
             Flexible(
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: celebration == null ? double.infinity : 120),
-                child: const ChatLogoBubble(),
+                child: ChatLogoBubble(logoKey: snowing ? _snowLogoKey : null),
               ),
             ),
             Padding(
@@ -2401,7 +2408,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
           child: TickerMode(
             enabled: !_webViewProvider.browserShowInForeground || _webViewProvider.webViewSplitActive,
             child: MenuHeaderSky(
-              theme: skyThemes[celebration] ?? citySky,
+              theme: sky,
               dark: _themeProvider!.currentTheme != AppTheme.light,
               extraDark: _themeProvider!.currentTheme == AppTheme.extraDark,
               background: canvas,
@@ -2410,6 +2417,13 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
           ),
         ),
         header,
+        if (snowing)
+          Positioned.fill(
+            child: TickerMode(
+              enabled: !_webViewProvider.browserShowInForeground || _webViewProvider.webViewSplitActive,
+              child: SnowScene(logoKey: _snowLogoKey, still: settings.stillMenuHeader),
+            ),
+          ),
       ],
     );
   }

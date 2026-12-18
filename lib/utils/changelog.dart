@@ -162,6 +162,8 @@ List<_MVersion> _modernChangelog() => [
             color: Color(0xFFE65100),
             items: [
               _MItem('Menu: option to keep the animated header still'),
+              _MItem('Menu: snow piles up on the logo during Christmas Town'),
+              _MItem('Settings: clearer modern webview rendering status', androidOnly: true),
             ],
           ),
           _MSection(
