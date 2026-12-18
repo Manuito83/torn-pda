@@ -13,9 +13,11 @@ import 'package:torn_pda/models/territory_map/map_labels.dart';
 import 'package:torn_pda/models/territory_map/map_state.dart';
 import 'package:torn_pda/models/territory_map/map_views.dart';
 import 'package:torn_pda/providers/territory_map_3d_controller.dart';
+import 'package:torn_pda/utils/territory_map/offscreen_queue.dart';
 import 'package:torn_pda/widgets/territory_map/site_3d_painter.dart';
 import 'package:torn_pda/widgets/territory_map/city_ground_painter.dart';
 import 'package:torn_pda/widgets/territory_map/city_night_layer.dart';
+import 'package:torn_pda/widgets/territory_map/still_city.dart';
 import 'package:torn_pda/widgets/territory_map/surroundings_3d_painter.dart';
 import 'package:torn_pda/widgets/territory_map/surroundings_layer.dart';
 import 'package:torn_pda/widgets/territory_map/territory_overlay_painter.dart';
@@ -32,17 +34,16 @@ const _maxRoofLabels = 60;
 // Two triangles per grid cell
 const gridCorners = [(0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)];
 
-Future<ui.Image> renderCityGround(GroundPaints paints, Rect bounds, Color background, int width) {
-  final scale = width / bounds.width;
-  final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder)
-    ..drawColor(background, BlendMode.src)
-    ..scale(scale)
-    ..translate(-bounds.left, -bounds.top);
-  paintCityGround(canvas, paints, bounds, scale);
-  final picture = recorder.endRecording();
-  return picture.toImage(width, (bounds.height * scale).ceil()).whenComplete(picture.dispose);
-}
+Future<ui.Image> renderCityGround(
+  OffscreenQueue queue,
+  GroundPaints paints,
+  Rect bounds,
+  Color background,
+  int width,
+) => queue.tiledImage(bounds, width, (canvas, part) {
+  canvas.drawColor(background, BlendMode.src);
+  paintCityGround(canvas, paints, part, width / bounds.width);
+});
 
 // Ground image on a grid of triangles
 class CityGroundGrid {
@@ -161,11 +162,15 @@ class City3dPainter extends CustomPainter {
     required this.background,
     required this.pixelRatio,
     required this.lightTheme,
+    required this.still,
     this.night,
     this.ownLines,
     this.site,
-  }) : super(repaint: Listenable.merge([scene, night, site?.host]));
+  }) : super(repaint: Listenable.merge([scene, night, site?.host, still])) {
+    still.watch(Listenable.merge([scene, night, site?.host]));
+  }
 
+  final StillCity still;
   final TerritoryMap3dController scene;
   final Int32List colors;
   final Color background;
@@ -186,18 +191,24 @@ class City3dPainter extends CustomPainter {
       _paintVeil(canvas, size);
       return site?.doorLight(canvas, scene.projection);
     }
-    final recorder = ui.PictureRecorder();
-    _paintCity(Canvas(recorder)..scale(pixelRatio), size);
-    final picture = recorder.endRecording();
-    final image = picture.toImageSync((size.width * pixelRatio).ceil(), (size.height * pixelRatio).ceil());
-    picture.dispose();
-    canvas.drawImageRect(
-      image,
-      Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
-      Offset.zero & Size(image.width / pixelRatio, image.height / pixelRatio),
-      _paint,
-    );
-    image.dispose();
+    if (still.imageFor(size) case final image?) {
+      canvas.drawImageRect(
+        image,
+        Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+        Offset.zero & Size(image.width / pixelRatio, image.height / pixelRatio),
+        _paint,
+      );
+    } else {
+      final recorder = ui.PictureRecorder();
+      _paintCity(Canvas(recorder)..scale(pixelRatio), size);
+      final picture = recorder.endRecording();
+      canvas
+        ..save()
+        ..scale(1 / pixelRatio)
+        ..drawPicture(picture)
+        ..restore();
+      still.capture(picture, size, (size.width * pixelRatio).ceil(), (size.height * pixelRatio).ceil());
+    }
     _paintVeil(canvas, size);
     site?.doorLight(canvas, scene.projection);
   }
@@ -282,15 +293,19 @@ class City3dPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(City3dPainter old) =>
-      old.scene != scene ||
-      old.colors != colors ||
-      old.background != background ||
-      old.pixelRatio != pixelRatio ||
-      old.lightTheme != lightTheme ||
-      old.night != night ||
-      old.ownLines != ownLines ||
-      old.site != site;
+  bool shouldRepaint(City3dPainter old) {
+    final changed =
+        old.scene != scene ||
+        old.colors != colors ||
+        old.background != background ||
+        old.pixelRatio != pixelRatio ||
+        old.lightTheme != lightTheme ||
+        old.night != night ||
+        old.ownLines != ownLines ||
+        old.site != site;
+    if (changed) still.outdate();
+    return changed;
+  }
 }
 
 // War columns and selection, on top

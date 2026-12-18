@@ -25,6 +25,7 @@ import 'package:torn_pda/providers/territory_map_switches.dart';
 import 'package:torn_pda/providers/territory_map_usage.dart';
 import 'package:torn_pda/utils/memory_info.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
+import 'package:torn_pda/utils/territory_map/offscreen_queue.dart';
 import 'package:torn_pda/utils/territory_map/territory_map_files.dart';
 
 const _forcedQuality = String.fromEnvironment('TERRITORY_MAP_QUALITY');
@@ -38,6 +39,8 @@ class TerritoryMapController extends ChangeNotifier with TerritoryMapSwitches {
   final TerritoryMapFiles _files;
   final _prefs = Prefs();
   final lastFlights = LastFlightsAnswer();
+  // Shared by every map view
+  final offscreen = OffscreenQueue();
 
   TerritoryFile? territories;
   Map<String, Path> paths = const {};
@@ -99,6 +102,8 @@ class TerritoryMapController extends ChangeNotifier with TerritoryMapSwitches {
   List<StripCell> stripCells = const [];
   Map<String, ClosurePath> closurePaths = const {};
   Future<void>? _groundLoading;
+  // Also true if unreadable
+  bool groundTried = false;
   Relief? relief;
   Future<void>? _reliefLoading;
 
@@ -301,6 +306,7 @@ class TerritoryMapController extends ChangeNotifier with TerritoryMapSwitches {
     } catch (e) {
       debugPrint('territory map: surroundings unreadable: $e');
     }
+    groundTried = true;
     notifyListeners();
   }();
 

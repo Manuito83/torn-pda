@@ -6,6 +6,7 @@ import 'package:torn_pda/models/territory_map/map_state.dart';
 import 'package:torn_pda/models/territory_map/map_views.dart';
 import 'package:torn_pda/models/territory_map/territory_file.dart';
 import 'package:torn_pda/models/territory_map/territory_index.dart';
+import 'package:torn_pda/utils/territory_map/offscreen_queue.dart';
 import 'package:torn_pda/widgets/territory_map/city_ground_painter.dart';
 import 'package:torn_pda/widgets/territory_map/surroundings_strip_painter.dart';
 
@@ -13,6 +14,9 @@ const nearScale = 0.5;
 
 // The far image shows below about this
 const farGroundScale = 0.15;
+
+// Bigger can hang weak GPUs
+const maxCityImageWidth = 2048;
 
 // Built once per theme and background
 class TerritoryPaints {
@@ -65,7 +69,8 @@ class TerritoryPaints {
   };
 
   void scaleTo(double pixelsPerUnit) {
-    border.strokeWidth = 1 / pixelsPerUnit;
+    // Hairline when far, as the image
+    border.strokeWidth = pixelsPerUnit > nearScale ? 1 / pixelsPerUnit : 0;
     war.strokeWidth = 2 / pixelsPerUnit;
 
     final period = 12 / pixelsPerUnit;
@@ -93,7 +98,6 @@ void paintTerritories(
   required Map<int, int> colors,
   required TerritoryPaints paints,
   required double pixelsPerUnit,
-  required bool borders,
   List<TerritoryWar> wars = const [],
   Map<String, Shade>? shades,
 }) {
@@ -106,7 +110,7 @@ void paintTerritories(
     final color = colors[owner?.factionId];
     canvas.drawPath(path, shades == null ? paints.fillOf(color) : paints.shadeOf(shades[t.code], color));
     if (shades == null && (owner?.irradiated ?? false)) canvas.drawPath(path, paints.irradiated);
-    if (borders) canvas.drawPath(outlines[t.code] ?? path, paints.border);
+    canvas.drawPath(outlines[t.code] ?? path, paints.border);
   }
   for (final war in wars) {
     final path = paths[war.territory];
@@ -115,6 +119,7 @@ void paintTerritories(
 }
 
 Future<ui.Image> renderFarImage({
+  required OffscreenQueue queue,
   required TerritoryFile file,
   required Map<String, Path> paths,
   required Map<String, Path> outlines,
@@ -127,37 +132,33 @@ Future<ui.Image> renderFarImage({
   // Null draws the whole city
   Rect? area,
   Iterable<Territory>? territories,
+  void Function()? onProgress,
 }) {
   final bounds = file.bounds;
   final shown = area ?? bounds;
-  final pixelsPerUnit = width / shown.width;
-  final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder)
-    ..scale(pixelsPerUnit)
-    ..translate(-shown.left, -shown.top)
-    ..drawRect(bounds.deflate(surroundingsEdge), paints.backgroundFill);
-  if (paints.ground case final ground?) {
-    canvas
-      ..save()
-      ..clipRect(bounds);
-    paintCityGround(canvas, ground, shown, farGroundScale);
-    canvas.restore();
-  }
-  paintTerritories(
-    canvas,
-    territories ?? file.territories.values,
-    paths: paths,
-    outlines: outlines,
-    ownership: ownership,
-    colors: colors,
-    paints: paints,
-    pixelsPerUnit: pixelsPerUnit,
-    borders: true,
-    shades: shades,
-    wars: wars,
-  );
-  final picture = recorder.endRecording();
-  return picture.toImage(width, (shown.height * pixelsPerUnit).ceil()).whenComplete(picture.dispose);
+  final drawn = territories ?? file.territories.values;
+  return queue.tiledImage(shown, width, (canvas, part) {
+    canvas.drawRect(bounds.deflate(surroundingsEdge), paints.backgroundFill);
+    if (paints.ground case final ground?) {
+      canvas
+        ..save()
+        ..clipRect(bounds);
+      paintCityGround(canvas, ground, part, farGroundScale);
+      canvas.restore();
+    }
+    paintTerritories(
+      canvas,
+      drawn.where((t) => t.bounds.overlaps(part)),
+      paths: paths,
+      outlines: outlines,
+      ownership: ownership,
+      colors: colors,
+      paints: paints,
+      pixelsPerUnit: width / shown.width,
+      shades: shades,
+      wars: wars,
+    );
+  }, onProgress: onProgress);
 }
 
 class TerritoryBasePainter extends CustomPainter {
@@ -227,7 +228,6 @@ class TerritoryBasePainter extends CustomPainter {
       colors: colors,
       paints: paints,
       pixelsPerUnit: scale,
-      borders: scale > nearScale,
       wars: wars,
       shades: shades,
     );

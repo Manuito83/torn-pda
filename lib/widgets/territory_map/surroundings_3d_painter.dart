@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:torn_pda/models/territory_map/city_camera.dart';
 import 'package:torn_pda/models/territory_map/surroundings_relief.dart';
+import 'package:torn_pda/utils/territory_map/offscreen_queue.dart';
 import 'package:torn_pda/widgets/territory_map/city_3d_painter.dart';
 import 'package:torn_pda/widgets/territory_map/surroundings_layer.dart';
 import 'package:torn_pda/widgets/territory_map/surroundings_strip_painter.dart';
@@ -13,7 +14,13 @@ import 'package:torn_pda/widgets/territory_map/territory_base_painter.dart';
 const _skyBand = 0.3;
 
 // Photos with the strip on top
-Future<ui.Image> renderSurroundingsAtlas(ui.Image far, ui.Image? mid, StripPaints strip, ReliefMesh mesh) {
+Future<ui.Image> renderSurroundingsAtlas(
+  OffscreenQueue queue,
+  ui.Image far,
+  ui.Image? mid,
+  StripPaints strip,
+  ReliefMesh mesh,
+) {
   final s = strip.surroundings;
   final ax = mesh.atlasX, ay = mesh.atlasY;
   final paint = Paint()..filterQuality = FilterQuality.medium;
@@ -44,7 +51,7 @@ Future<ui.Image> renderSurroundingsAtlas(ui.Image far, ui.Image? mid, StripPaint
   paintSurroundingsStrip(canvas, strip, s.near, farGroundScale);
   canvas.restore();
   final picture = recorder.endRecording();
-  return picture.toImage(ax.pixel.last.ceil(), ay.pixel.last.ceil()).whenComplete(picture.dispose);
+  return queue.image(picture, ax.pixel.last.ceil(), ay.pixel.last.ceil());
 }
 
 // Relief round the city, fogged far off

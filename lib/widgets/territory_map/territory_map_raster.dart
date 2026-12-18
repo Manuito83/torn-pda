@@ -14,11 +14,20 @@ const _settleAfter = Duration(milliseconds: 200);
 
 // Far image and moving snapshot
 class TerritoryMapRaster {
-  TerritoryMapRaster(this._controller, this._transform, this._onChange);
+  TerritoryMapRaster(
+    this._controller,
+    this._transform,
+    this._onChange, {
+    this.farImageWait = const Duration(seconds: 20),
+  });
 
   final TerritoryMapController _controller;
   final TransformationController _transform;
   final VoidCallback _onChange;
+
+  // Longer than a stuck queue job
+  final Duration farImageWait;
+  Timer? _farImageDeadline;
   bool _disposed = false;
 
   Size? size;
@@ -30,6 +39,23 @@ class TerritoryMapRaster {
   TerritoryPaints? _farImagePaints;
   int _farImageWidth = 0;
   bool _rendering = false;
+
+  // Retried once data or colors change
+  int? _failedVersion;
+  TerritoryPaints? _failedPaints;
+  bool get farImageFailed => _failedPaints != null;
+
+  // A sharper view is on its way
+  bool get sharpening => _pending > 0;
+  int _pending = 0;
+  int _latest = 0;
+  bool _moved = false;
+
+  // Far image covers until sharp
+  bool get standIn => sharpening && (_moving || (!_moved && _snapshot == null));
+
+  // Something is still being drawn
+  bool get busy => _rendering || sharpening;
 
   // Kept after moving, reused while still valid
   ui.Image? _snapshot;
@@ -43,13 +69,15 @@ class TerritoryMapRaster {
 
   bool _still = false;
   bool _holdStill = false;
+  Rect? _failedView;
 
   set holdStill(bool value) {
     _holdStill = value;
     if (!value) _still = false;
   }
 
-  ui.Image? get snapshot => _moving || _still ? _snapshot : null;
+  // The old one stays until replaced
+  ui.Image? get snapshot => _moving || _still || sharpening ? _snapshot : null;
 
   // Covers the whole view
   bool get still => _still && _snapshot != null;
@@ -58,6 +86,7 @@ class TerritoryMapRaster {
     _disposed = true;
     farImage?.dispose();
     _settle?.cancel();
+    _farImageDeadline?.cancel();
     _snapshot?.dispose();
   }
 
@@ -75,6 +104,7 @@ class TerritoryMapRaster {
     final index = _controller.index;
     if (size == null || farImage == null || paints == null || index == null) return;
 
+    _moved = true;
     _settle?.cancel();
     _settle = Timer(_settleAfter, () {
       if (_disposed || (!_moving && !_holdStill)) return;
@@ -98,24 +128,26 @@ class TerritoryMapRaster {
         scale > _snapshotScale / 2 &&
         snapshotRect.contains(visible.center);
     _moving = true;
-    if (!reusable) _drawSnapshot(visible, scale);
+    if (!reusable) _drawSnapshot(visible, scale, moving: true);
   }
 
   // The exact view, under the city life
   void keepStill() {
     final farImage = this.farImage;
-    if (!_holdStill || _moving || farImage == null || size == null || paints == null || _controller.index == null) {
-      return;
-    }
+    if (!_holdStill || _moving || sharpening || farImage == null) return;
+    if (size == null || paints == null || _controller.index == null) return;
+    // Wait for the gesture to end
+    if (_settle?.isActive ?? false) return;
     final visible = visibleScene!;
+    // A failed view would loop
+    if (visible == _failedView) return;
     if (_still && !_snapshotOutdated && snapshotRect == visible) return;
     final scale = _transform.value.getMaxScaleOnAxis();
     if (scale * pixelRatio <= farImage.width / _controller.territories!.bounds.width) return;
     _drawSnapshot(visible, scale);
-    _still = true;
   }
 
-  void _drawSnapshot(Rect visible, double scale) {
+  void _drawSnapshot(Rect visible, double scale, {bool moving = false}) {
     final size = this.size!;
     final paints = this.paints!;
     final recorder = ui.PictureRecorder();
@@ -142,19 +174,46 @@ class TerritoryMapRaster {
       colors: _controller.colors,
       paints: paints,
       pixelsPerUnit: scale,
-      borders: scale > nearScale,
       wars: _controller.shownWars,
       shades: _controller.shades,
     );
     final picture = recorder.endRecording();
-    _snapshot?.dispose();
-    _snapshot = picture.toImageSync((size.width * pixelRatio).ceil(), (size.height * pixelRatio).ceil());
-    picture.dispose();
-    snapshotRect = visible;
-    _snapshotScale = scale;
-    _snapshotVersion = _controller.dataVersion;
-    _snapshotState = _controller.state;
-    _snapshotPaints = paints;
+    final width = (size.width * pixelRatio).ceil(), height = (size.height * pixelRatio).ceil();
+    final version = _controller.dataVersion;
+    final state = _controller.state;
+    final id = ++_latest;
+    _pending++;
+    _controller.offscreen
+        .imageIf(() => !_disposed && id == _latest, picture, width, height)
+        .then(
+          (image) {
+            _pending--;
+            if (image == null) return;
+            if (_disposed) return image.dispose();
+            _failedView = null;
+            // A still view must match the camera
+            if (id != _latest || (!moving && (_moving || visibleScene != visible))) {
+              image.dispose();
+            } else {
+              _snapshot?.dispose();
+              _snapshot = image;
+              snapshotRect = visible;
+              _snapshotScale = scale;
+              _snapshotVersion = version;
+              _snapshotState = state;
+              _snapshotPaints = paints;
+              if (!moving) _still = _holdStill;
+            }
+            _onChange();
+          },
+          onError: (Object e) {
+            _pending--;
+            debugPrint('territory map: view capture failed: $e');
+            _failedView = visible;
+            _still = false;
+            if (!_disposed) _onChange();
+          },
+        );
   }
 
   bool get _snapshotOutdated =>
@@ -188,12 +247,28 @@ class TerritoryMapRaster {
     final paints = this.paints!;
     final version = _controller.dataVersion;
     if (_rendering ||
+        (version == _failedVersion && paints == _failedPaints) ||
         !_farImageNeeded ||
         (version == _farImageVersion && paints == _farImagePaints && farImage?.width == width)) {
       return;
     }
     _rendering = true;
+    var expired = false;
+    void failed(Object e) {
+      debugPrint('territory map: city image failed: $e');
+      _rendering = false;
+      _failedVersion = version;
+      _failedPaints = paints;
+      if (!_disposed) _onChange();
+    }
+
+    Timer startDeadline() => _farImageDeadline = Timer(farImageWait, () {
+      expired = true;
+      failed('no answer');
+    });
+    var deadline = startDeadline();
     renderFarImage(
+      queue: _controller.offscreen,
       file: _controller.territories!,
       paths: _controller.paths,
       outlines: _controller.outlines,
@@ -202,17 +277,29 @@ class TerritoryMapRaster {
       paints: paints,
       width: width,
       shades: _controller.shades,
-    ).then((image) {
-      _rendering = false;
-      if (_disposed) {
-        image.dispose();
-        return;
-      }
-      farImage?.dispose();
-      farImage = image;
-      _farImageVersion = version;
-      _farImagePaints = paints;
-      _onChange();
-    });
+      // Slow phones get the wait per job
+      onProgress: () {
+        if (expired || _disposed) return;
+        deadline.cancel();
+        deadline = startDeadline();
+      },
+    ).then(
+      (image) {
+        deadline.cancel();
+        if (expired || _disposed) return image.dispose();
+        _rendering = false;
+        _failedVersion = null;
+        _failedPaints = null;
+        farImage?.dispose();
+        farImage = image;
+        _farImageVersion = version;
+        _farImagePaints = paints;
+        _onChange();
+      },
+      onError: (Object e) {
+        deadline.cancel();
+        if (!expired) failed(e);
+      },
+    );
   }
 }

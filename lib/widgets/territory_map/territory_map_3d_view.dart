@@ -37,6 +37,7 @@ import 'package:torn_pda/widgets/territory_map/map_load_note.dart';
 import 'package:torn_pda/widgets/territory_map/parked_rig_3d_painter.dart';
 import 'package:torn_pda/widgets/territory_map/parked_rig_art.dart';
 import 'package:torn_pda/widgets/territory_map/short_animation.dart';
+import 'package:torn_pda/widgets/territory_map/still_city.dart';
 import 'package:torn_pda/widgets/territory_map/surroundings_3d_painter.dart';
 import 'package:torn_pda/widgets/territory_map/surroundings_images.dart';
 import 'package:torn_pda/widgets/territory_map/surroundings_layer.dart';
@@ -44,7 +45,6 @@ import 'package:torn_pda/widgets/territory_map/surroundings_strip_painter.dart';
 import 'package:torn_pda/widgets/territory_map/territory_base_painter.dart';
 import 'package:torn_pda/widgets/territory_map/territory_map_frame_stats.dart';
 
-const _groundImageWidth = 3072;
 const _frameStats = bool.fromEnvironment('TERRITORY_MAP_FRAME_STATS');
 
 class TerritoryMap3dView extends StatefulWidget {
@@ -74,6 +74,7 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
   Object? _ownLinesFor;
 
   CityGroundGrid? _ground;
+  late final _still = StillCity(_map.offscreen);
   Object? _groundFor;
   SurroundingsImages? _photos;
   SurroundingsTerrain? _terrain;
@@ -227,6 +228,7 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
     _pulseRun.dispose();
     _pulse.dispose();
     _ticker.dispose();
+    _still.dispose();
     _scene
       ..removeListener(_onScene)
       ..dispose();
@@ -321,13 +323,13 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
       lightTheme: lightTheme,
       background: background,
     );
-    renderCityGround(paints, mesh.bounds, background, _groundImageWidth).then((image) {
+    renderCityGround(controller.offscreen, paints, mesh.bounds, background, maxCityImageWidth).then((image) {
       if (!mounted || _groundFor != key) return image.dispose();
       setState(() {
         _ground?.dispose();
         _ground = CityGroundGrid(image, mesh.bounds);
       });
-    });
+    }, onError: (Object e) => debugPrint('territory map: 3D ground failed: $e'));
     _syncTerrain(controller, paints, lightTheme, key);
   }
 
@@ -346,19 +348,25 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
     final reliefMesh = ReliefMesh(relief, surroundings, resolution: controller.surroundingsQuality.atlasShare);
     var drawing = false;
     late final SurroundingsImages photos;
-    photos = _photos = SurroundingsImages(controller.surroundingsPhoto, () {
+    photos = _photos = SurroundingsImages(controller.surroundingsPhoto, controller.offscreen, () {
       if (drawing || !photos.photosReady || !identical(_photos, photos)) return;
       drawing = true;
-      renderSurroundingsAtlas(photos.far!, photos.mid, strip, reliefMesh).then((atlas) {
-        if (!mounted || _groundFor != key) return atlas.dispose();
-        _photos = null;
-        photos.dispose();
-        setState(() {
-          _terrain?.dispose();
-          _terrain = SurroundingsTerrain(atlas, reliefMesh, surroundingsAir(lightTheme: lightTheme));
-        });
-        _terrainDrawn();
-      });
+      renderSurroundingsAtlas(controller.offscreen, photos.far!, photos.mid, strip, reliefMesh).then(
+        (atlas) {
+          if (!mounted || _groundFor != key) return atlas.dispose();
+          _photos = null;
+          photos.dispose();
+          setState(() {
+            _terrain?.dispose();
+            _terrain = SurroundingsTerrain(atlas, reliefMesh, surroundingsAir(lightTheme: lightTheme));
+          });
+          _terrainDrawn();
+        },
+        onError: (Object e) {
+          debugPrint('territory map: surroundings atlas failed: $e');
+          _terrainDrawn();
+        },
+      );
     })..show(lightTheme: lightTheme, pixelsPerUnit: 0, quality: controller.surroundingsQuality);
   }
 
@@ -545,6 +553,7 @@ class _TerritoryMap3dViewState extends State<TerritoryMap3dView> with SingleTick
                     background: background,
                     pixelRatio: MediaQuery.devicePixelRatioOf(context),
                     lightTheme: lightTheme,
+                    still: _still,
                     night: life?.night.level,
                     ownLines: _ownLines,
                     site: _site,

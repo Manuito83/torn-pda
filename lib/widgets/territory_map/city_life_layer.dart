@@ -7,6 +7,7 @@ import 'package:torn_pda/models/territory_map/city_planes.dart';
 import 'package:torn_pda/models/territory_map/map_usage.dart';
 import 'package:torn_pda/providers/city_life_controller.dart';
 import 'package:torn_pda/providers/territory_map_usage.dart';
+import 'package:torn_pda/utils/territory_map/offscreen_queue.dart';
 import 'package:torn_pda/widgets/territory_map/city_life_shapes.dart';
 import 'package:torn_pda/widgets/territory_map/ships_painter.dart';
 import 'package:torn_pda/widgets/territory_map/short_animation.dart';
@@ -28,12 +29,14 @@ class CityLifeLayer extends StatefulWidget {
   const CityLifeLayer({
     super.key,
     required this.life,
+    required this.queue,
     required this.visible,
     required this.scale,
     required this.lightTheme,
   });
 
   final CityLifeController life;
+  final OffscreenQueue queue;
   final Rect visible;
   final double scale;
   final bool lightTheme;
@@ -46,7 +49,7 @@ class _CityLifeLayerState extends State<CityLifeLayer> {
   late final AppLifecycleListener _lifecycle;
   bool _shown = false;
   final _shapes = CityLifeShapes();
-  final _sky = SkyShapes();
+  late final _sky = SkyShapes(widget.queue);
   final _ships = ShipShapes();
 
   @override
@@ -104,7 +107,7 @@ class _CityLifeLayerState extends State<CityLifeLayer> {
 
 class _CityLifePainter extends CustomPainter {
   _CityLifePainter(this.life, this.visible, this.scale, this.lightTheme, this.shapes, this.sky, this.ships)
-    : super(repaint: Listenable.merge([life, life.night.level]));
+    : super(repaint: Listenable.merge([life, life.night.level, sky]));
 
   final CityLifeController life;
   final Rect visible;

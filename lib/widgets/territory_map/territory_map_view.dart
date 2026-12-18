@@ -38,16 +38,25 @@ import 'package:torn_pda/widgets/territory_map/territory_overlay_painter.dart';
 
 const _maxScale = 6.0;
 const _doubleTapZoom = 2.5;
-const _maxFarImageWidth = 3072;
 const _focusMaxScale = 3.0;
 const _frameStats = bool.fromEnvironment('TERRITORY_MAP_FRAME_STATS');
 
 class TerritoryMapView extends StatefulWidget {
-  const TerritoryMapView({super.key, this.extraLayers = const [], this.onLayerTap, this.showLife = true, this.squawk});
+  const TerritoryMapView({
+    super.key,
+    this.extraLayers = const [],
+    this.onLayerTap,
+    this.showLife = true,
+    this.drawn,
+    this.squawk,
+  });
 
   final List<MapLayer> extraLayers;
   final ValueChanged<Object>? onLayerTap;
   final bool showLife;
+
+  // Set once past the spinner
+  final ValueNotifier<bool>? drawn;
 
   final SquawkHostController? squawk;
 
@@ -64,7 +73,7 @@ class _TerritoryMapViewState extends State<TerritoryMapView> with SingleTickerPr
 
   late final TerritoryMapController _controller;
   late final TerritoryMapRaster _raster;
-  late final _photos = SurroundingsImages(_controller.surroundingsPhoto, () {
+  late final _photos = SurroundingsImages(_controller.surroundingsPhoto, _controller.offscreen, () {
     if (mounted) setState(() {});
   });
   bool _cameraSet = false;
@@ -245,7 +254,10 @@ class _TerritoryMapViewState extends State<TerritoryMapView> with SingleTickerPr
 
   Future<void> _photosLoaded() async {
     await _controller.loadGround();
-    await WidgetsBinding.instance.endOfFrame;
+    // Each frame may queue more
+    do {
+      await WidgetsBinding.instance.endOfFrame;
+    } while (mounted && _raster.busy);
     await _photos.loaded;
   }
 
@@ -361,11 +373,21 @@ class _TerritoryMapViewState extends State<TerritoryMapView> with SingleTickerPr
           WidgetsBinding.instance.addPostFrameCallback((_) => _keepCenter(before, size, file.bounds));
         }
 
-        final imageWidth = (3 * size.width * pixelRatio).clamp(1024, _maxFarImageWidth).round();
-        _raster
-          ..drawFarImage(imageWidth)
-          ..keepStill();
-        if (paints.strip case final strip?) _photos.drawStrip(strip, controller.surroundingsQuality);
+        final imageWidth = (3 * size.width * pixelRatio).clamp(1024, maxCityImageWidth).round();
+        // One render, ground included
+        if (controller.groundTried) _raster.drawFarImage(imageWidth);
+        // Live vectors now can hang weak GPUs
+        if (_raster.farImage == null && !_raster.farImageFailed) {
+          return ColoredBox(
+            color: surroundingsAir(lightTheme: lightTheme),
+            child: const Center(child: CircularProgressIndicator()),
+          );
+        }
+        widget.drawn?.value = true;
+        _raster.keepStill();
+        if (paints.strip case final strip? when !_raster.sharpening) {
+          _photos.drawStrip(strip, controller.surroundingsQuality);
+        }
 
         // Air past the horizon
         return ColoredBox(
@@ -387,7 +409,8 @@ class _TerritoryMapViewState extends State<TerritoryMapView> with SingleTickerPr
                 final scale = _transform.value.getMaxScaleOnAxis();
                 final image = _raster.farImage;
                 final snapshot = _raster.snapshot;
-                final useImage = image != null && scale * pixelRatio <= image.width / file.bounds.width;
+                final useImage =
+                    image != null && (_raster.standIn || scale * pixelRatio <= image.width / file.bounds.width);
                 final farStrip = useImage || (snapshot != null && !_raster.still);
                 if (surroundings != null) {
                   _photos.show(
@@ -486,7 +509,13 @@ class _TerritoryMapViewState extends State<TerritoryMapView> with SingleTickerPr
                           scale: scale,
                         ),
                       if (life != null)
-                        CityLifeLayer(life: life, visible: visible, scale: scale, lightTheme: lightTheme),
+                        CityLifeLayer(
+                          life: life,
+                          queue: controller.offscreen,
+                          visible: visible,
+                          scale: scale,
+                          lightTheme: lightTheme,
+                        ),
                       CustomPaint(
                         size: Size.infinite,
                         painter: TerritoryOverlayPainter(

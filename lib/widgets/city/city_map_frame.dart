@@ -34,19 +34,30 @@ CityFrame pushCityMapFrame(
   final browser = context.read<WebViewProvider>();
   final mapKey = GlobalKey();
   final lifeHidden = ValueNotifier(false);
+  final mapDrawn = ValueNotifier(false);
   final route = _frameRoute<Object?>(
     origin: _frameOrigin(hole, webArea, button, navigator),
     screenAtOpen: MediaQuery.sizeOf(navigator.context),
     arrival: arrival,
-    builder: (_) =>
-        TerritoryMapPage(city: page, cityPrices: prices, mapKey: mapKey, lifeHidden: lifeHidden, pickItem: pick),
+    builder: (_) => TerritoryMapPage(
+      city: page,
+      cityPrices: prices,
+      mapKey: mapKey,
+      lifeHidden: lifeHidden,
+      mapDrawn: mapDrawn,
+      pickItem: pick,
+    ),
   );
   map.showPage(page);
   final closed = navigator.push(route);
   // Recoloring repaints a page going away
   unawaited(route.completed.then((_) => map.hidePage(page)));
   unawaited(closed.then((_) => browser.notifyDialogClosed()));
-  return (closed: closed, picture: _pictureOnClose(route, mapKey, lifeHidden, map), shown: _entranceOver(route));
+  return (
+    closed: closed,
+    picture: _pictureOnClose(route, mapKey, lifeHidden, mapDrawn, map),
+    shown: _entranceOver(route),
+  );
 }
 
 // Entered, or already going away
@@ -69,6 +80,7 @@ Future<String?> _pictureOnClose(
   ModalRoute<Object?> route,
   GlobalKey mapKey,
   ValueNotifier<bool> lifeHidden,
+  ValueNotifier<bool> mapDrawn,
   TerritoryMapController map,
 ) {
   final animation = route.animation!;
@@ -76,14 +88,14 @@ Future<String?> _pictureOnClose(
   Future<String?> take() async {
     lifeHidden.value = true;
     await WidgetsBinding.instance.endOfFrame;
-    return cityMapPictureUrl(mapKey);
+    return cityMapPictureUrl(mapKey, map.offscreen);
   }
 
   void listen(AnimationStatus status) {
     if (status != AnimationStatus.reverse) return;
     animation.removeStatusListener(listen);
-    // No picture of a past day
-    picture.complete(map.pastDay != null ? null : take().catchError((_) => null));
+    // Only a drawn map of today
+    picture.complete(map.pastDay != null || !mapDrawn.value ? null : take().catchError((_) => null));
   }
 
   animation.addStatusListener(listen);

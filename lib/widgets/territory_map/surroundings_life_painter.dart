@@ -5,12 +5,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:torn_pda/models/territory_map/city_ground.dart';
 import 'package:torn_pda/models/territory_map/city_sky.dart';
 import 'package:torn_pda/models/territory_map/surroundings.dart';
+import 'package:torn_pda/utils/territory_map/offscreen_queue.dart';
 import 'package:torn_pda/widgets/territory_map/city_life_shapes.dart';
 import 'package:torn_pda/widgets/territory_map/point_buffer.dart';
 
 // Small sprites, stretched; built once
-class SkyShapes {
+class SkyShapes extends ChangeNotifier {
+  SkyShapes(this._queue);
+
+  final OffscreenQueue _queue;
   final _made = <ui.Image>[];
+  bool _disposed = false;
   late final cloudsDay = [_cloud(1, _dayCloud), _cloud(77, _dayCloud)];
   late final cloudsNight = [_cloud(1, _nightCloud), _cloud(77, _nightCloud)];
   late final cloudShadows = [_cloud(1, _shadowCloud), _cloud(77, _shadowCloud)];
@@ -20,14 +25,25 @@ class SkyShapes {
   final sprite = Paint()..filterQuality = FilterQuality.low;
   final glints = ColorMesh();
 
-  ui.Image _sprite(int width, int height, void Function(Canvas canvas) draw) {
+  // Holds the image once drawn
+  _Sprite _sprite(int width, int height, void Function(Canvas canvas) draw) {
     final recorder = ui.PictureRecorder();
     draw(Canvas(recorder));
-    final picture = recorder.endRecording();
-    final image = picture.toImageSync(width, height);
-    picture.dispose();
-    _made.add(image);
-    return image;
+    final made = _Sprite();
+    _queue
+        .image(recorder.endRecording(), width, height)
+        .then(
+          (image) {
+            if (_disposed) return image.dispose();
+            _made.add(image);
+            made.image = image;
+            notifyListeners();
+          },
+          onError: (Object e) {
+            debugPrint('territory map: sprite failed: $e');
+          },
+        );
+    return made;
   }
 
   void _puffs(Canvas canvas, List<(double, double, double)> puffs, Offset shift, Color color, double solid) {
@@ -40,7 +56,7 @@ class SkyShapes {
   }
 
   // Cumulus from above, shaded side lower right
-  ui.Image _cloud(int seed, void Function(Canvas, List<(double, double, double)>) layers) {
+  _Sprite _cloud(int seed, void Function(Canvas, List<(double, double, double)>) layers) {
     final puffs = <(double, double, double)>[];
     for (var i = 0; i < 54; i++) {
       final a = groundHash(i * 3 + seed) * 2 * pi, d = pow(groundHash(i * 5 + seed + 1), 0.8) * 0.36;
@@ -67,7 +83,7 @@ class SkyShapes {
       _puffs(canvas, puffs, Offset.zero, const Color.fromRGBO(12, 22, 40, 0.5), 0.35);
 
   // High cloud shadow, no hard core
-  ui.Image _veil(int seed) {
+  _Sprite _veil(int seed) {
     final puffs = <(double, double, double)>[];
     for (var i = 0; i < 24; i++) {
       final a = groundHash(i * 3 + seed) * 2 * pi, d = pow(groundHash(i * 5 + seed + 1), 0.9) * 0.3;
@@ -76,15 +92,24 @@ class SkyShapes {
     return _sprite(256, 200, (canvas) => _puffs(canvas, puffs, Offset.zero, const Color.fromRGBO(14, 24, 44, 0.44), 0));
   }
 
+  @override
   void dispose() {
+    _disposed = true;
     for (final image in _made) {
       image.dispose();
     }
     _made.clear();
+    super.dispose();
   }
 }
 
-void _drawSprite(Canvas canvas, SkyShapes shapes, ui.Image image, Offset at, double turn, Size size, double alpha) {
+class _Sprite {
+  ui.Image? image;
+}
+
+void _drawSprite(Canvas canvas, SkyShapes shapes, _Sprite made, Offset at, double turn, Size size, double alpha) {
+  final image = made.image;
+  if (image == null) return;
   shapes.sprite.color = Color.fromRGBO(255, 255, 255, alpha.clamp(0.0, 1.0));
   canvas
     ..save()
@@ -198,6 +223,7 @@ void paintClouds(
   required double dark,
   required bool lightTheme,
 }) {
+  if (sky.clouds.isEmpty) return;
   final looks = lightTheme && dark < 0.5 ? shapes.cloudsDay : shapes.cloudsNight;
   for (final cloud in sky.clouds) {
     final spot = cloudAt(cloud, clock, surroundings);

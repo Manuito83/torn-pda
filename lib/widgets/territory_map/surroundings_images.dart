@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:torn_pda/models/territory_map/surroundings_quality.dart';
+import 'package:torn_pda/utils/territory_map/offscreen_queue.dart';
 import 'package:torn_pda/widgets/territory_map/surroundings_strip_painter.dart';
 import 'package:torn_pda/widgets/territory_map/territory_base_painter.dart';
 
@@ -18,9 +19,10 @@ typedef StripTile = ({Rect area, ui.Image image, double pixelsPerUnit});
 
 // Landscape photos and far strip tiles
 class SurroundingsImages {
-  SurroundingsImages(this._read, this._onChange);
+  SurroundingsImages(this._read, this._queue, this._onChange);
 
   final Future<Uint8List> Function(String name) _read;
+  final OffscreenQueue _queue;
   final VoidCallback _onChange;
 
   ui.Image? far, mid, near, farLights, midLights;
@@ -97,17 +99,26 @@ class SurroundingsImages {
       final buffer = await ui.ImmutableBuffer.fromUint8List(await _read(name));
       final descriptor = await ui.ImageDescriptor.encoded(buffer);
       buffer.dispose();
-      final codec = await descriptor.instantiateCodec(
-        targetWidth: share >= 1 ? null : max(1, (descriptor.width * share).round()),
-      );
-      final frame = await codec.getNextFrame();
-      codec.dispose();
-      descriptor.dispose();
-      if (_disposed || (theme != null && theme != _theme)) {
-        frame.image.dispose();
+      bool stale() => _disposed || (theme != null && theme != _theme);
+      // Decoding uploads a texture too
+      final image = await _queue
+          .run(() async {
+            if (stale()) return null;
+            final codec = await descriptor.instantiateCodec(
+              targetWidth: share >= 1 ? null : max(1, (descriptor.width * share).round()),
+            );
+            final frame = await codec.getNextFrame();
+            codec.dispose();
+            await _queue.waitDrawn(frame.image);
+            return frame.image;
+          })
+          .whenComplete(descriptor.dispose);
+      if (image == null) return;
+      if (stale()) {
+        image.dispose();
         return;
       }
-      keep(frame.image);
+      keep(image);
       _onChange();
     } catch (e) {
       debugPrint('territory map: photo $name unreadable: $e');
@@ -137,10 +148,27 @@ class SurroundingsImages {
       Rect.fromLTRB(b.right - edge, b.top, n.right, b.bottom),
     ];
     _pending++;
+    bool stale() => _disposed || !identical(paints, _stripPaints) || quality != _stripQuality;
+    Future<List<StripTile>> drawTiles() async {
+      final tiles = <StripTile>[];
+      try {
+        for (final area in areas) {
+          if (stale()) break;
+          tiles.add(await _drawTile(paints, area, pixelsPerUnit));
+        }
+      } catch (_) {
+        for (final tile in tiles) {
+          tile.image.dispose();
+        }
+        rethrow;
+      }
+      return tiles;
+    }
+
     unawaited(
-      Future.wait([for (final area in areas) _drawTile(paints, area, pixelsPerUnit)])
+      drawTiles()
           .then((tiles) {
-            if (_disposed || !identical(paints, _stripPaints) || quality != _stripQuality) {
+            if (stale()) {
               for (final tile in tiles) {
                 tile.image.dispose();
               }
@@ -156,6 +184,7 @@ class SurroundingsImages {
               }
             });
           })
+          .catchError((Object e) => debugPrint('territory map: surroundings strip failed: $e'))
           .whenComplete(_done),
     );
   }
@@ -167,8 +196,8 @@ class SurroundingsImages {
       ..translate(-area.left, -area.top);
     paintSurroundingsStrip(canvas, paints, area, farGroundScale);
     final picture = recorder.endRecording();
-    final image = await picture.toImage((area.width * pixelsPerUnit).ceil(), (area.height * pixelsPerUnit).ceil());
-    picture.dispose();
+    final width = (area.width * pixelsPerUnit).ceil(), height = (area.height * pixelsPerUnit).ceil();
+    final image = await _queue.image(picture, width, height);
     return (area: area, image: image, pixelsPerUnit: pixelsPerUnit);
   }
 
