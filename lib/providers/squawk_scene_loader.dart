@@ -7,7 +7,7 @@ import 'package:squawk/squawk.dart';
 import 'package:torn_pda/utils/territory_map/squawk_images.dart';
 
 const _worldAsset = 'packages/squawk/assets/world/city-v1.bin';
-const _loadTimeout = Duration(seconds: 25);
+const _loadTimeout = Duration(seconds: 90);
 const _keepScene = Duration(seconds: 30);
 const _emblemTimeout = Duration(seconds: 5);
 
@@ -72,7 +72,7 @@ class SquawkSceneLoader extends ChangeNotifier {
       final loaded = await Future.wait([
         if (mapImage != null) mapDecal(mapImage, mapBounds, background) else Future<MapOverlay?>.value(),
         factions.colors.isEmpty ? Future<MapOverlay?>.value() : compute(_tintOf, (_world!, factions)),
-        scene.load(_world!, padEnd: padSpot).then((_) => null),
+        scene.load(_world!).then((_) => null),
       ]);
       final emblem = await emblemLoad;
       if (_closed || run != _run) return scene.dispose();

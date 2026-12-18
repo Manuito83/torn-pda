@@ -397,6 +397,8 @@ class Prefs with ChatPrefsStorage {
   final String _kSquawkBook = "pda_squawkBook";
   final String _kSquawkOutbox = "pda_squawkOutbox";
   final String _kSquawkStage = "pda_squawkStage";
+  final String _kSquawkQuality = "pda_squawkQuality";
+  final String _kSquawkAutoQuality = "pda_squawkAutoQuality";
   final String _kTerritoryMapDiaryStrip = "pda_territoryMapDiaryStrip";
   final String _kTerritoryMapFlightsButton = "pda_territoryMapFlightsButton";
   final String _kTerritoryMapFlatFlights = "pda_territoryMapFlatFlights";
@@ -3927,6 +3929,22 @@ class Prefs with ChatPrefsStorage {
 
   Future setSquawkStage(String value) async {
     return await PrefsDatabase.setString(_kSquawkStage, value);
+  }
+
+  Future<String> getSquawkQuality() async {
+    return await PrefsDatabase.getString(_kSquawkQuality, "");
+  }
+
+  Future setSquawkQuality(String value) async {
+    return await PrefsDatabase.setString(_kSquawkQuality, value);
+  }
+
+  Future<String> getSquawkAutoQuality() async {
+    return await PrefsDatabase.getString(_kSquawkAutoQuality, "");
+  }
+
+  Future setSquawkAutoQuality(String value) async {
+    return await PrefsDatabase.setString(_kSquawkAutoQuality, value);
   }
 
   /// ----------------------------

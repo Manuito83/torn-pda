@@ -6,6 +6,7 @@ import 'package:squawk/squawk.dart';
 import 'package:torn_pda/models/territory_map/squawk_usage.dart';
 import 'package:torn_pda/providers/squawk_host_controller.dart';
 import 'package:torn_pda/providers/squawk_ride_tally.dart';
+import 'package:torn_pda/widgets/territory_map/city_life_layer.dart' show showMapToast;
 import 'package:torn_pda/widgets/territory_map/closes_with_squawk.dart';
 import 'package:torn_pda/widgets/territory_map/rig_badge.dart';
 import 'package:torn_pda/widgets/territory_map/squawk_board_parts.dart';
@@ -207,6 +208,13 @@ Future<void> rideFromMap(
               onCrash: () => tally?.crashed(),
               onPractice: () => tally?.practiced(),
               onLowFps: () => tally?.slow(),
+              lowQuality: host.progress.flyLow,
+              onQualityJudged: !host.progress.judgesQuality
+                  ? null
+                  : (low) {
+                      host.progress.qualityJudged(low);
+                      if (low) showMapToast('Lower quality for smoother flights. Change it in Settings');
+                    },
               onTake: ticket == null || free ? null : (take) => host.progress.sessionTaken(ticket, take),
               onLocalPass: counted == null ? null : () => usage.count(squawkTaskFeature(SquawkTaskStep.pass, counted)),
               onFreeWindow: ticket == null || !free

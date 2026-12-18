@@ -43,6 +43,7 @@ import 'package:torn_pda/providers/pip_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/shortcuts_provider.dart';
 import 'package:torn_pda/providers/spies_controller.dart';
+import 'package:torn_pda/providers/squawk_controller.dart';
 import 'package:torn_pda/providers/territory_alerts_controller.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/providers/user_controller.dart';
@@ -76,6 +77,7 @@ import 'package:torn_pda/widgets/settings/browser_info_dialog.dart';
 import 'package:torn_pda/widgets/settings/reviving_services_dialog.dart';
 import 'package:torn_pda/widgets/spies/spies_management_dialog.dart';
 import 'package:torn_pda/widgets/stats/ffscouter_info.dart';
+import 'package:torn_pda/widgets/territory_map/squawk_quality_setting.dart';
 import 'package:torn_pda/providers/ffscouter_cache_controller.dart';
 import 'package:torn_pda/providers/ffscouter_notes_controller.dart';
 import 'package:torn_pda/providers/ffscouter_premium_controller.dart';
@@ -121,6 +123,7 @@ class SettingsPageState extends State<SettingsPage> {
   late ThemeProvider _themeProvider;
   late ShortcutsProvider _shortcutsProvider;
   late WebViewProvider _webViewProvider;
+  var _flightShown = false;
   final ApiCallerController _apiController = Get.find<ApiCallerController>();
   final SpiesController _spyController = Get.find<SpiesController>();
 
@@ -326,6 +329,7 @@ class SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     _themeProvider = Provider.of<ThemeProvider>(context);
     _webViewProvider = Provider.of<WebViewProvider>(context);
+    _flightShown = context.select<SquawkController, bool>((squawk) => squawk.shown);
 
     return Scaffold(
       backgroundColor: _themeProvider.canvas,
@@ -3089,6 +3093,8 @@ class SettingsPageState extends State<SettingsPage> {
           ),
         ),
       ),
+      if (_flightShown && !_settingsProvider.disableTerritoryMap)
+        SearchableRow(label: "Flight quality", searchText: _searchText, child: const SquawkQualitySetting()),
       SearchableRow(
         label: "Back button exits app",
         searchText: _searchText,

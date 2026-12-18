@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:squawk/squawk.dart';
 import 'package:torn_pda/models/territory_map/squawk_access.dart';
+import 'package:torn_pda/models/territory_map/squawk_quality.dart';
 import 'package:torn_pda/models/territory_map/squawk_usage.dart';
 import 'package:torn_pda/providers/territory_map_usage.dart';
 import 'package:torn_pda/utils/squawk_badge_calls.dart';
@@ -81,6 +82,24 @@ class SquawkController extends ChangeNotifier {
   bool get sessionWaiting => desk.waiting;
   String? sessionRefused([String? task]) => desk.refusedNote(task);
 
+  SquawkQuality quality = SquawkQuality.auto;
+  SquawkQuality? _judged;
+  bool get flyLow => squawkFlyLow(quality, _judged);
+  bool get judgesQuality => quality == SquawkQuality.auto && _judged == null;
+
+  void setQuality(SquawkQuality value) {
+    quality = value;
+    unawaited(_write(() => _prefs.setSquawkQuality(value.name)));
+    notifyListeners();
+  }
+
+  // Auto never climbs back by itself
+  void qualityJudged(bool low) {
+    final judged = _judged = low ? SquawkQuality.low : SquawkQuality.high;
+    unawaited(_write(() => _prefs.setSquawkAutoQuality(judged.name)));
+    notifyListeners();
+  }
+
   bool get shown => !off && squawkOpen(level);
 
   bool get boardsShown => shown && boardsOpenFor(open: _boardsOpen, listed: _listed?.level);
@@ -149,6 +168,8 @@ class SquawkController extends ChangeNotifier {
     if (loaded || _loading) return;
     _loading = true;
     try {
+      quality = squawkQualityFrom(await _prefs.getSquawkQuality()) ?? SquawkQuality.auto;
+      _judged = squawkQualityFrom(await _prefs.getSquawkAutoQuality());
       _lobby = lobbyStateFrom(await _prefs.getSquawkLobby());
       book = CrewBook.fromJson(await _prefs.getSquawkBook()).withOpen(_all);
       await desk.load();
