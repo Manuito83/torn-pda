@@ -109,4 +109,15 @@ void _propertyTests() {
       expect(source(mode: HcppMode.forcedOff), "forced");
     });
   });
+
+  test('status line', () {
+    String status({bool requested = true, bool launched = true, bool active = false, bool tripped = false}) =>
+        hcppStatusText(requested: requested, launched: launched, active: active, tripped: tripped);
+    expect(status(active: true), "Active");
+    expect(status(launched: false), "Turns on after a full app restart");
+    expect(status(requested: false, active: true), "Turns off after a full app restart");
+    expect(status(), "Not available on this device");
+    expect(status(launched: false, tripped: true), "Turned off after two failed starts");
+    expect(status(requested: false, launched: false), "Not active");
+  });
 }

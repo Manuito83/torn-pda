@@ -295,6 +295,10 @@ public class MainActivity extends FlutterActivity {
                             result.success(null);
                             break;
 
+                        case "hcppLaunched":
+                            result.success(hcppLaunch);
+                            break;
+
                         case "hcppTripped":
                             result.success(HcppLaunchPolicy.isTripped(this));
                             break;
