@@ -58,6 +58,9 @@ class MenuHeaderSky extends StatefulWidget {
   final Color background;
   final bool still;
 
+  // Shared with layers drawn over it
+  final ValueNotifier<double> clock;
+
   const MenuHeaderSky({
     super.key,
     required this.theme,
@@ -65,6 +68,7 @@ class MenuHeaderSky extends StatefulWidget {
     required this.extraDark,
     required this.background,
     this.still = false,
+    required this.clock,
   });
 
   @override
@@ -72,7 +76,7 @@ class MenuHeaderSky extends StatefulWidget {
 }
 
 class _MenuHeaderSkyState extends State<MenuHeaderSky> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  final _clock = ValueNotifier<double>(0);
+  late final _clock = widget.clock;
   final _towers = skyTowers();
   late final Ticker _ticker = createTicker(_tick);
   late SkyDecor? _decor = widget.theme.decor?.call(widget.dark);
@@ -136,7 +140,6 @@ class _MenuHeaderSkyState extends State<MenuHeaderSky> with SingleTickerProvider
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
-    _clock.dispose();
     super.dispose();
   }
 

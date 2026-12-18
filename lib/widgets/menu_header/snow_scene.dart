@@ -1,8 +1,8 @@
 import 'dart:math';
 
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:torn_pda/models/menu_header/snow_pile.dart';
+import 'package:torn_pda/widgets/menu_header/logo_layer.dart';
 
 // Logo snow, street and plow
 class SnowScene extends StatefulWidget {
@@ -15,36 +15,23 @@ class SnowScene extends StatefulWidget {
   State<SnowScene> createState() => _SnowSceneState();
 }
 
-class _SnowSceneState extends State<SnowScene> with SingleTickerProviderStateMixin {
+class _SnowSceneState extends State<SnowScene> with SingleTickerProviderStateMixin, LogoLayer {
   final _random = Random();
   late final _pile = SnowPile(_random);
   late final _street = SnowStreet(_random);
-  final _frame = ValueNotifier<int>(0);
-  late final Ticker _ticker = createTicker(_tick);
-  Duration _last = Duration.zero;
   double _clock = 0;
-  Rect? _logo;
 
-  Rect? _findLogo() {
-    final logo = widget.logoKey.currentContext?.findRenderObject();
-    final scene = context.findRenderObject();
-    if (logo is! RenderBox || scene is! RenderBox || !logo.hasSize || !scene.hasSize) return null;
-    if (logo.size.isEmpty || scene.size.isEmpty || !scene.size.isFinite) return null;
-    return logo.localToGlobal(Offset.zero, ancestor: scene) & logo.size;
-  }
+  @override
+  GlobalKey get logoKey => widget.logoKey;
 
-  void _tick(Duration elapsed) {
-    final dt = (elapsed - _last).inMicroseconds / 1e6;
-    if (dt < 0.033) return;
-    _last = elapsed;
-    _advance(min(dt, 0.05));
-    _frame.value++;
-  }
+  @override
+  bool get still => widget.still;
 
-  void _advance(double dt) {
-    final scene = context.findRenderObject();
-    final logo = _logo = _findLogo();
-    if (logo == null || scene is! RenderBox) return;
+  @override
+  void advance(double dt) {
+    final scene = this.scene;
+    final logo = this.logo;
+    if (logo == null || scene == null) return;
     final side = logo.shortestSide;
     final street = scene.size.height - _streetInset;
     _clock += dt;
@@ -59,48 +46,9 @@ class _SnowSceneState extends State<SnowScene> with SingleTickerProviderStateMix
     _street.step(dt);
   }
 
-  void _placeAfterLayout() {
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _logo = _findLogo();
-      _frame.value++;
-    });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _runOrStop();
-    _placeAfterLayout();
-  }
-
-  @override
-  void didUpdateWidget(SnowScene old) {
-    super.didUpdateWidget(old);
-    _runOrStop();
-    _placeAfterLayout();
-  }
-
-  void _runOrStop() {
-    final run = !widget.still && !MediaQuery.disableAnimationsOf(context);
-    if (run && !_ticker.isActive) {
-      _last = Duration.zero;
-      _ticker.start();
-    } else if (!run && _ticker.isActive) {
-      _ticker.stop();
-    }
-  }
-
-  @override
-  void dispose() {
-    _ticker.dispose();
-    _frame.dispose();
-    super.dispose();
-  }
-
   void _knock(TapUpDetails details) {
-    final logo = _logo;
-    if (logo == null || !_ticker.isActive) return;
+    final logo = this.logo;
+    if (logo == null || !ticker.isActive) return;
     _pile.knock((details.localPosition.dx - logo.left) / logo.shortestSide);
   }
 
@@ -113,10 +61,10 @@ class _SnowSceneState extends State<SnowScene> with SingleTickerProviderStateMix
         painter: _SnowPainter(
           pile: _pile,
           street: _street,
-          logo: () => _logo,
+          logo: () => logo,
           clock: () => _clock,
-          running: () => _ticker.isActive,
-          repaint: _frame,
+          running: () => ticker.isActive,
+          repaint: frame,
         ),
       ),
     ),

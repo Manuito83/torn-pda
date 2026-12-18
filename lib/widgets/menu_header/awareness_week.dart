@@ -20,7 +20,7 @@ const awarenessWeekSky = SkyTheme(
 // x, y as fractions of the sky
 const _watchers = [(0.09, 0.2), (0.2, 0.5), (0.07, 0.66), (0.88, 0.27), (0.8, 0.55), (0.93, 0.7)];
 
-Offset _spotlight(Size size, double t) =>
+Offset awarenessSpotlight(Size size, double t) =>
     Offset(size.width * (0.5 + 0.36 * sin(2 * pi * 2 * t)), size.height * (0.24 + 0.07 * sin(2 * pi * 3 * t + 1)));
 
 class AwarenessWeekDecor extends SkyDecor {
@@ -41,7 +41,7 @@ class AwarenessWeekDecor extends SkyDecor {
 
   @override
   void back(Canvas canvas, Size size, double t, List<Rect> towers) {
-    final spot = _spotlight(size, t);
+    final spot = awarenessSpotlight(size, t);
     drawGlow(canvas, _paint, spot, 36, _spotHalo, dark ? 0.26 : 0.34, squash: 0.7);
     final ink = Color.fromRGBO(30, 34, 40, dark ? 0.5 : 0.4);
     canvas.save();
@@ -57,7 +57,7 @@ class AwarenessWeekDecor extends SkyDecor {
 
   @override
   void mid(Canvas canvas, Size size, double t, List<Rect> towers) {
-    final spot = _spotlight(size, t);
+    final spot = awarenessSpotlight(size, t);
     for (var i = 0; i < _watchers.length; i++) {
       final at = Offset(size.width * _watchers[i].$1, size.height * _watchers[i].$2);
       final blinking = (t * 5 + i * 0.37) % 1 < 0.03;

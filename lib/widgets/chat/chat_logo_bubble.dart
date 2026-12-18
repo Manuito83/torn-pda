@@ -47,7 +47,7 @@ Listenable _shownWhen(NativeChat chat) =>
 class ChatLogoBubble extends StatelessWidget {
   const ChatLogoBubble({super.key, this.logoKey});
 
-  // Lets the snow find the logo
+  // Lets header layers find the logo
   final Key? logoKey;
 
   // Fractions of the logo side

@@ -124,8 +124,9 @@ import 'package:torn_pda/widgets/drawer/pda_update_dialog.dart';
 import 'package:torn_pda/widgets/drawer/remote_announcement_dialog.dart';
 import 'package:torn_pda/widgets/drawer/wiki_menu.dart';
 import 'package:torn_pda/widgets/menu_header/sky.dart';
-import 'package:torn_pda/widgets/menu_header/snow_scene.dart';
 import 'package:torn_pda/widgets/menu_header/sky_painter.dart';
+import 'package:torn_pda/widgets/menu_header/snow_scene.dart';
+import 'package:torn_pda/widgets/menu_header/watched_logo.dart';
 import 'package:torn_pda/widgets/segmented_toggle.dart';
 import 'package:torn_pda/widgets/tct_clock.dart';
 import 'package:torn_pda/widgets/chaining/chain_attack.dart';
@@ -829,6 +830,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _skyClock.dispose();
     selectNotificationStream.close();
     _willPopSubscription?.cancel();
     _intentListenerSub?.cancel();
@@ -2198,7 +2200,8 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     );
   }
 
-  final _snowLogoKey = GlobalKey();
+  final _headerLogoKey = GlobalKey();
+  final _skyClock = ValueNotifier<double>(0);
 
   Widget _getDrawerHeader() {
     final settings = context.watch<SettingsProvider>();
@@ -2210,6 +2213,8 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         ? menuHeaderCelebration(settings.menuHeaderTheme, DateTime.now(), skyThemes.keys)
         : null;
     final snowing = celebration == TornCelebration.christmasTown;
+    final ticking = !_webViewProvider.browserShowInForeground || _webViewProvider.webViewSplitActive;
+    final watched = celebration == TornCelebration.awareness;
     final sky = skyThemes[celebration] ?? citySky;
     final skyTop = (_themeProvider!.currentTheme == AppTheme.light ? sky.skyLight : sky.skyDark).first;
     final ink = animated ? (skyTop.computeLuminance() > 0.35 ? Colors.black : Colors.white) : null;
@@ -2281,12 +2286,18 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
               }
             }),
             showMemory
-                ? const Padding(padding: EdgeInsets.all(8.0), child: MemoryBarWidgetDrawer())
+                ? Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle(color: ink),
+                      child: const MemoryBarWidgetDrawer(),
+                    ),
+                  )
                 : const SizedBox.shrink(),
             Flexible(
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: celebration == null ? double.infinity : 120),
-                child: ChatLogoBubble(logoKey: snowing ? _snowLogoKey : null),
+                child: ChatLogoBubble(logoKey: snowing || watched ? _headerLogoKey : null),
               ),
             ),
             Padding(
@@ -2406,13 +2417,14 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
           top: 0,
           bottom: 8,
           child: TickerMode(
-            enabled: !_webViewProvider.browserShowInForeground || _webViewProvider.webViewSplitActive,
+            enabled: ticking,
             child: MenuHeaderSky(
               theme: sky,
               dark: _themeProvider!.currentTheme != AppTheme.light,
               extraDark: _themeProvider!.currentTheme == AppTheme.extraDark,
               background: canvas,
               still: settings.stillMenuHeader,
+              clock: _skyClock,
             ),
           ),
         ),
@@ -2420,8 +2432,19 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
         if (snowing)
           Positioned.fill(
             child: TickerMode(
-              enabled: !_webViewProvider.browserShowInForeground || _webViewProvider.webViewSplitActive,
-              child: SnowScene(logoKey: _snowLogoKey, still: settings.stillMenuHeader),
+              enabled: ticking,
+              child: SnowScene(logoKey: _headerLogoKey, still: settings.stillMenuHeader),
+            ),
+          ),
+        if (watched)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: 8,
+            child: TickerMode(
+              enabled: ticking,
+              child: WatchedLogo(logoKey: _headerLogoKey, skyClock: _skyClock, still: settings.stillMenuHeader),
             ),
           ),
       ],
