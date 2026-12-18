@@ -53,3 +53,16 @@ class WebViewUtils {
     return null;
   }
 }
+
+extension WebViewSettingsUpdate on InAppWebViewController {
+  Future<void> updateSettings(void Function(InAppWebViewSettings settings) change) async {
+    final settings = await getSettings();
+    if (settings == null) return;
+    change(settings);
+    // Stale insets can crash WebKit
+    settings
+      ..minimumViewportInset = null
+      ..maximumViewportInset = null;
+    await setSettings(settings: settings);
+  }
+}

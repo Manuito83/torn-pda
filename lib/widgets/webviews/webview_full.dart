@@ -2350,9 +2350,7 @@ class WebViewFullState extends State<WebViewFull>
 
               // Avoid downloading the same image many times in a loop
               if (u == _currentUrl) {
-                final InAppWebViewSettings newSettings = (await webViewController!.getSettings())!;
-                newSettings.useOnDownloadStart = false;
-                webViewController!.setSettings(settings: newSettings);
+                await webViewController!.updateSettings((settings) => settings.useOnDownloadStart = false);
                 _firstLoadRestoreDownloads = false;
                 loadImageWithBackground(controller, u);
                 return;
@@ -3210,10 +3208,7 @@ class WebViewFullState extends State<WebViewFull>
     if (controller == null) return;
     final shown = !_webViewProvider.chatHidden(hidden);
     controller.evaluateJavascript(source: shown ? restoreChatJS() : removeChatJS());
-    final settings = await controller.getSettings();
-    if (settings == null) return;
-    settings.contentBlockers = [if (!shown) tchatBundleBlocker];
-    await controller.setSettings(settings: settings);
+    await controller.updateSettings((settings) => settings.contentBlockers = [if (!shown) tchatBundleBlocker]);
     await controller.removeUserScriptsByGroupName(groupName: tchatGuardScript.groupName!);
     if (!shown) await controller.addUserScript(userScript: _guardedOnce(tchatGuardScript));
     _chatReloadPending = shown;
@@ -6711,9 +6706,7 @@ class WebViewFullState extends State<WebViewFull>
 
   Future<void> _revertTransparentBackground() async {
     if (_firstLoadRevertBackground) {
-      final InAppWebViewSettings newSettings = (await webViewController!.getSettings())!;
-      newSettings.transparentBackground = false;
-      webViewController!.setSettings(settings: newSettings);
+      await webViewController!.updateSettings((settings) => settings.transparentBackground = false);
       if (Platform.isAndroid) {
         try {
           await webViewController!.setBackgroundColor(color: _themeProvider.canvas.toARGB32());
@@ -6725,17 +6718,13 @@ class WebViewFullState extends State<WebViewFull>
 
   Future<void> _revertDownloads() async {
     if (_firstLoadRestoreDownloads) {
-      final InAppWebViewSettings newSettings = (await webViewController!.getSettings())!;
-      newSettings.useOnDownloadStart = true;
-      webViewController!.setSettings(settings: newSettings);
+      await webViewController!.updateSettings((settings) => settings.useOnDownloadStart = true);
       _firstLoadRestoreDownloads = false;
     }
   }
 
   Future<void> setBrowserTextZoom(int value) async {
-    final InAppWebViewSettings newSettings = (await webViewController!.getSettings())!;
-    newSettings.textZoom = value;
-    webViewController!.setSettings(settings: newSettings);
+    await webViewController!.updateSettings((settings) => settings.textZoom = value);
   }
 
   Rect? get _splitPanelRect {

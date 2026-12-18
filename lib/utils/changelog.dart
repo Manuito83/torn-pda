@@ -147,6 +147,20 @@ class _MVersion {
 
 List<_MVersion> _modernChangelog() => [
   const _MVersion(
+    version: 'v4.2.0',
+    date: '15 January 2027',
+    sections: [
+      _MSection(
+        icon: Icons.handyman,
+        title: 'Fixed',
+        color: Color(0xFF2E7D32),
+        items: [
+          _MItem('Browser: fixed a crash when changing some settings', iosOnly: true),
+        ],
+      ),
+    ],
+  ),
+  const _MVersion(
     version: 'v4.1.0',
     date: '18 December 2026',
     build: 734,

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
+import 'package:torn_pda/utils/webview/webview_utils.dart';
 
 class BrowserZoomLivePanel extends StatefulWidget {
   final VoidCallback onClose;
@@ -51,14 +52,7 @@ class BrowserZoomLivePanelState extends State<BrowserZoomLivePanel> {
     for (final tab in _webViewProvider.tabList) {
       final InAppWebViewController? controller = tab.webViewKey?.currentState?.webViewController;
       if (controller == null) continue;
-      controller
-          .getSettings()
-          .then((settings) {
-            if (settings == null) return;
-            settings.initialScale = scale;
-            controller.setSettings(settings: settings);
-          })
-          .catchError((_) {});
+      controller.updateSettings((settings) => settings.initialScale = scale).catchError((_) {});
     }
   }
 
