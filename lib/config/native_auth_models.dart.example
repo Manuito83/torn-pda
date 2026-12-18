@@ -18,6 +18,7 @@ class TornLoginResponseContainer {
   final String message;
   final int httpStatus;
   final bool transientError;
+  bool tokensGone = false;
 
   TornLoginResponseContainer({
     this.success = false,
