@@ -49,6 +49,7 @@ import 'package:torn_pda/models/oc/yata_members_model.dart';
 import 'package:torn_pda/models/quick_items_page.dart';
 import 'package:torn_pda/models/chat/chat_models.dart';
 import 'package:torn_pda/models/chat/chat_profile_icon.dart';
+import 'package:torn_pda/models/tabsave_model.dart';
 import 'package:torn_pda/models/userscript_model.dart';
 import 'package:torn_pda/models/webview/blank_page.dart';
 import 'package:torn_pda/models/webview/locked_tab_section.dart';
@@ -4137,10 +4138,10 @@ class WebViewFullState extends State<WebViewFull>
     h4 ??= document.querySelector("[class^='titleContainer___'] h4");
 
     if (h4 != null) {
-      title = pda_parser.HtmlParser.fix(h4.innerHtml.substring(0).trim());
+      title = cleanTabTitle(pda_parser.HtmlParser.fix(h4.innerHtml));
     }
 
-    if (h4 == null && showTitle) {
+    if (title.isEmpty && showTitle) {
       title = (await webViewController!.getTitle())!;
       if (title.contains(' |')) {
         title = title.split(' |')[0];

@@ -10,6 +10,9 @@ TabSaveModel tabSaveModelFromJson(String str) => TabSaveModel.fromJson(json.deco
 
 String tabSaveModelToJson(TabSaveModel data) => json.encode(data.toJson());
 
+// Torn headings carry line breaks and indentation
+String cleanTabTitle(String title) => title.replaceAll(RegExp(r'\s+'), ' ').trim();
+
 class TabSaveModel {
   TabSaveModel({
     this.tabsSave,
@@ -64,7 +67,7 @@ class TabsSave {
         tabUid: json["tabUid"],
         tabKey: json["tabKey"],
         url: json["url"],
-        pageTitle: json["pageTitle"],
+        pageTitle: json["pageTitle"] == null ? null : cleanTabTitle(json["pageTitle"]),
         chatRemovalActive: json["chat"],
         historyBack: json["historyBack"] == null ? null : List<String>.from(json["historyBack"].map((x) => x)),
         historyForward: json["historyForward"] == null ? null : List<String>.from(json["historyForward"].map((x) => x)),
