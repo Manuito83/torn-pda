@@ -87,8 +87,13 @@ class _FeedbackCreatePageState extends State<FeedbackCreatePage> with FeedbackSu
         actions: [
           TextButton(
             onPressed: (_valid || created) && !_sending && !blocked ? _send : null,
+            style: TextButton.styleFrom(foregroundColor: Colors.white, disabledForegroundColor: Colors.white38),
             child: _sending
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
                 : Text(created ? 'Retry' : 'Send'),
           ),
         ],
