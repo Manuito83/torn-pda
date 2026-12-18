@@ -87,7 +87,7 @@ void main() {
       expect(text, contains("screen=territory_map_3d "));
     });
 
-    test("is unknown when Android gave no summary", () {
+    test("is unknown when none was saved", () {
       final text = processExitSummary(ProcessExit.fromMap({"reason": 3}), secsSinceRg: -1, webView: "137");
       expect(text, contains("screen=unknown "));
     });
