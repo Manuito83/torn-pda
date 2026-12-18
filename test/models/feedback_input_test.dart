@@ -4,8 +4,8 @@ import 'package:torn_pda/models/feedback/feedback_models.dart';
 
 void main() {
   test('title rules', () {
-    expect(isValidFeedbackTitle('Dark mode'), isTrue);
-    expect(isValidFeedbackTitle('ab'), isFalse);
+    expect(isValidFeedbackTitle('Dark mode option'), isTrue);
+    expect(isValidFeedbackTitle('Something'), isFalse);
     expect(isValidFeedbackTitle('  a  '), isFalse);
     expect(isValidFeedbackTitle('!!!!'), isFalse);
     expect(isValidFeedbackTitle('x' * 121), isFalse);
@@ -21,6 +21,15 @@ void main() {
     expect(isValidFeedbackComment('   '), isFalse);
     expect(isValidFeedbackComment('test'), isTrue);
     expect(isValidFeedbackComment('x' * 2001), isFalse);
+  });
+
+  test('details need twenty characters unless a file is attached', () {
+    expect(isValidFeedbackDetails('', hasFiles: false), isFalse);
+    expect(isValidFeedbackDetails('Too short to read', hasFiles: false), isFalse);
+    expect(isValidFeedbackDetails('\n' * 25, hasFiles: false), isFalse);
+    expect(isValidFeedbackDetails('The send button vanishes', hasFiles: false), isTrue);
+    expect(isValidFeedbackDetails('', hasFiles: true), isTrue);
+    expect(feedbackCharsMissing('  abc  ', 10), 7);
   });
 
   test('pin forms only pass with six to twelve digits', () {
