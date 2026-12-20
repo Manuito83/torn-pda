@@ -4,7 +4,7 @@ import * as apn from "@parse/node-apn";
 import { PassEffects, mayAct } from "../alerts/effects";
 import { inTime } from "../shared/helpers";
 import { sendAll } from "../territory_map/fcm";
-import { WidgetPushResult, sendWidgetPush, sharedApnsProvider } from "../live_activities/apns";
+import { WidgetPushResult, isApnsToken, sendWidgetPush, sharedApnsProvider } from "../live_activities/apns";
 import { InstantRestock } from "./instant_restock";
 
 // Under the Worker's 5 s
@@ -32,7 +32,7 @@ export function restockWidgetMessage(codeName: string, ts: number): admin.messag
 export function wantsRestockWidgetPush(subscriber: any, restocks: InstantRestock[]): boolean {
   const token = subscriber.widget_push_token;
   if (subscriber.active === false) return false;
-  if (subscriber.widget_restocks !== true || typeof token !== "string" || token === "") return false;
+  if (subscriber.widget_restocks !== true || !isApnsToken(token)) return false;
   if (token === subscriber.widget_push_bad_token) return false;
   return restocks.some((r) => Number(subscriber.restockActiveAlerts?.[r.codeName]) > 0);
 }

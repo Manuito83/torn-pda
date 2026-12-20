@@ -39,6 +39,12 @@ function cachedProvider(): () => apn.Provider | undefined {
 // Kept per instance
 export const sharedApnsProvider = cachedProvider();
 
+const MAX_TOKEN_LENGTH = 512;
+
+export function isApnsToken(token: unknown): token is string {
+  return typeof token === "string" && token !== "" && token.length <= MAX_TOKEN_LENGTH;
+}
+
 interface TravelLAContentState {
   currentDestinationDisplayName: string;
   currentDestinationFlagAsset: string;
@@ -70,6 +76,7 @@ export async function sendTravelPushToStart(
   pushToStartToken: string,
   contentState: TravelLAContentState
 ): Promise<boolean> {
+  if (!isApnsToken(pushToStartToken)) return false;
   const topic = `${apnsKey().bundleId}.push-type.liveactivity`;
 
   const notification = new apn.Notification();
@@ -127,6 +134,7 @@ export async function sendRacingPushToStart(
   pushToStartToken: string,
   contentState: RacingLAContentState
 ): Promise<boolean> {
+  if (!isApnsToken(pushToStartToken)) return false;
   const topic = `${apnsKey().bundleId}.push-type.liveactivity`;
 
   const notification = new apn.Notification();
@@ -187,6 +195,7 @@ export async function sendRacingEnd(
   activityPushToken: string,
   contentState: RacingLAContentState
 ): Promise<boolean> {
+  if (!isApnsToken(activityPushToken)) return false;
   const topic = `${apnsKey().bundleId}.push-type.liveactivity`;
 
   const notification = new apn.Notification();
@@ -238,6 +247,7 @@ export async function sendRacingEnd(
 export type WidgetPushResult = "sent" | "invalid-token" | "failed";
 
 export async function sendWidgetPush(apnProvider: apn.Provider, widgetPushToken: string): Promise<WidgetPushResult> {
+  if (!isApnsToken(widgetPushToken)) return "failed";
   const notification = new apn.Notification();
   notification.topic = `${apnsKey().bundleId}.push-type.widgets`;
   notification.pushType = "widgets" as apn.NotificationPushType;

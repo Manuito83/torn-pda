@@ -52,6 +52,10 @@ function checkedRecently(uid: string, verifiedAt: unknown, now: number) {
   return typeof verifiedAt === "number" && now - verifiedAt < RECHECK_AFTER_MS + minutes * 60 * 1000;
 }
 
+export function recentlyVerified(player: any, now: number) {
+  return typeof player.verifiedAt === "number" && now - player.verifiedAt < MAX_RECHECK_MS;
+}
+
 function profileIds(profile: any) {
   const playerId = profile?.player_id;
   const faction = profile?.faction?.faction_id;
@@ -95,10 +99,10 @@ export function verifyReason(uid: string, before: any, after: any): "key" | "che
 }
 
 // Undefined if Torn gave no clear answer
-async function askTorn(apiKey: string, attempts: number) {
+async function askTorn(apiKey: string, attempts: number, timeoutMs = TORN_TIMEOUT_MS) {
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
-      const profile = await getUserSelections(apiKey, "profile", "PDA-Profile", TORN_TIMEOUT_MS);
+      const profile = await getUserSelections(apiKey, "profile", "PDA-Profile", timeoutMs);
       if (!profile.error || INVALID_KEY_ERRORS.includes(profile.error.code)) return profile;
     } catch (e) {
       logger.warn(`Profile check failed: ${e}`);
@@ -146,8 +150,10 @@ function dryRunSummary(probes: Probe[], seconds: number) {
   };
 }
 
-export async function verifyPlayer(uid: string, apiKey: unknown, attempts = 2, clearIfUnavailable = false): Promise<string> {
-  const profile = isApiKey(apiKey) ? await askTorn(apiKey, attempts) : { error: { code: 2 } };
+export async function verifyPlayer(uid: string, apiKey: unknown, attempts = 2, clearIfUnavailable = false,
+  timeoutMs?: number): Promise<string> {
+  const answer = isApiKey(apiKey) ? await askTorn(apiKey, attempts, timeoutMs) : { error: { code: 2 } };
+  const profile = answer?.error || profileIds(answer) ? answer : undefined;
   if (profile === undefined && !clearIfUnavailable) return "unavailable";
 
   const db = admin.firestore();

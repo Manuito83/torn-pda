@@ -1359,6 +1359,15 @@ export function hasUsableToken(token: unknown): token is string {
   return typeof token === "string" && token !== "" && token !== "windows" && token !== "error";
 }
 
+export function isInvalidToken(error: any): boolean {
+  const message = `${error?.message ?? error}`;
+  return error?.code === "messaging/mismatched-credential" ||
+    message.includes("registration token is not a valid FCM registration token") ||
+    message.includes("Requested entity was not found") ||
+    message.includes("NotRegistered") ||
+    message.includes("APNs device token is disabled");
+}
+
 export async function sendNotificationToUser({
   token,
   title,
@@ -1441,12 +1450,7 @@ export async function sendNotificationToUser({
     return await inTime(admin.messaging().send(payload), FCM_SEND_WAIT_MS, "FCM timeout");
   } catch (error: any) {
     const message = (error && error.message) ? error.message : String(error);
-    if (
-      message.includes("registration token is not a valid FCM registration token") ||
-      message.includes("Requested entity was not found") ||
-      message.includes("NotRegistered") ||
-      message.includes("APNs device token is disabled")
-    ) {
+    if (isInvalidToken(error)) {
       logger.warn(`Invalid FCM token. Skipping notification. (${message})`);
       return null;
     }

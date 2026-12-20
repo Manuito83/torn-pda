@@ -6,10 +6,12 @@ import { anHourInMilliseconds, isDiscreetNow } from "../shared/helpers";
 import { getUserSelections, INVALID_KEY_ERRORS, TOO_MANY_REQUESTS, isApiKey } from "../shared/torn_api";
 import { TORN_EXTRA_SECRETS } from "../shared/keys";
 import { takeRateLimitSlot } from "../shared/rate_limit";
-import { MAX_RECHECK_MS, RECIPIENT_FACTION_FIELD } from "../players/verified_players";
+import { RECIPIENT_FACTION_FIELD, recentlyVerified } from "../players/verified_players";
+import { currentMembers, keptMemberIds } from "./members";
 
 const ASSISTS_PER_HOUR = 60;
 const TORN_TIMEOUT_MS = 6 * 1000;
+const MEMBERS_TIMEOUT_MS = 3 * 1000;
 
 const FACTION_NOT_FOUND = -1;
 const INVALID_API_KEY = -2;
@@ -58,7 +60,7 @@ interface Requester {
 // Saved verification, only if recent
 export function verifiedRequester(player: any, now: number): Requester | undefined {
     const name = assistField({ attackName: player.verifiedName }, "attackName");
-    if (typeof player.verifiedAt !== "number" || now - player.verifiedAt >= MAX_RECHECK_MS) return undefined;
+    if (!recentlyVerified(player, now)) return undefined;
     if (name === "" || !Number.isSafeInteger(player.verifiedFaction)) return undefined;
     return {
         name,
@@ -93,6 +95,17 @@ async function findRequester(uid: string, player: any): Promise<Requester | numb
     logger.warn(`Call from uid ${uid}: Torn API unavailable (${profile.error?.error ?? "unexpected profile"}), ` +
         `${saved ? "using saved verification" : "no recent verification"}`);
     return saved ?? TORN_API_UNAVAILABLE;
+}
+
+const assistMemberIds = keptMemberIds();
+
+// Messages accepted by FCM
+export async function countSent(sends: Promise<unknown>[]): Promise<number> {
+    const results = await Promise.allSettled(sends);
+    if (results.length > 0 && results.every((result) => result.status === "rejected")) {
+        throw new HttpsError("unavailable", "Assists could not be sent");
+    }
+    return results.filter((result) => result.status === "fulfilled" && result.value).length;
 }
 
 export const sendAssistMessage = onCall({
@@ -146,18 +159,27 @@ export const sendAssistMessage = onCall({
         return failure(FACTION_NOT_FOUND);
     }
 
+    if (!await takeRateLimitSlot(`assist_player_${playerId}`, ASSISTS_PER_HOUR, anHourInMilliseconds)) {
+        logger.info(`Call from ${name} [${playerId}]: assist limit reached`);
+        return failure(ASSIST_LIMIT_REACHED);
+    }
+
     // Get all faction members that allow messages to be received
-    const response = await admin
+    const subscribed = admin
         .firestore()
         .collection("players")
         .where("active", "==", true)
         .where(RECIPIENT_FACTION_FIELD, "==", faction)
         .where("factionAssistMessage", "==", true)
         //.where("name", "==", `Manuito`)  // DEBUG (change also 'main.dart' to redirect functions)
-        .where("name", "!=", name) // Not the requestor's own name
-        .get();
+        .where("name", "!=", name); // Not the requestor's own name
+    const [response, memberIds] = await Promise.all([
+        subscribed.get(),
+        assistMemberIds(faction, apiKey, MEMBERS_TIMEOUT_MS),
+    ]);
 
-    const factionMembers = response.docs.filter((d) => d.id !== request.auth!.uid).map((d) => d.data());
+    const subscribers = response.docs.filter((d) => d.id !== request.auth!.uid).map((d) => d.data());
+    const factionMembers = currentMembers(subscribers, memberIds, Date.now());
     if (factionMembers.length === 0) {
         logger.info(`Call from ${name} [${playerId}]: 0 receptors`);
         // No one to notify
@@ -215,7 +237,6 @@ export const sendAssistMessage = onCall({
 
     const promises: Promise<any>[] = [];
     const levelText = level === "" ? "" : ` (level ${level})`;
-    let membersNotified = 0;
     for (const key of Array.from(factionMembers.keys())) {
         const thisMember = factionMembers[key];
 
@@ -241,14 +262,10 @@ export const sendAssistMessage = onCall({
                 sound: "sword_clash.aiff",
             })
         );
-
-        membersNotified++;
     }
 
-    logger.info(`Call from ${name} [${playerId}]: ${membersNotified} receptors`);
-
-    await Promise.all(promises);
-
-    return membersNotified;
+    const sent = await countSent(promises);
+    logger.info(`Call from ${name} [${playerId}]: ${sent} of ${factionMembers.length} receptors`);
+    return sent;
 
 });

@@ -70,6 +70,14 @@ export async function getFactionHeadlines(factionId: number, apiKey: string, tim
   );
 }
 
+export async function getFactionMembers(factionId: number, apiKey: string, timeoutMs: number) {
+  return getTornJson(
+    `https://api.torn.com/v2/faction/${factionId}/members?striptags=true&comment=PDA-Alerts`,
+    timeoutMs,
+    tornV2Headers(apiKey)
+  );
+}
+
 export async function getTornItem(id: number, apiKey: string, timeoutMs: number) {
   return getTornJson(`https://api.torn.com/v2/torn/${id}/items`, timeoutMs, tornV2Headers(apiKey));
 }

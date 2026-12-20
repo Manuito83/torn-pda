@@ -2,6 +2,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
 import { FactionModel, Attack, State } from "./types";
+import { currentMembers, readMemberIds } from "./members";
 import { sendNotificationToUser } from "../alerts/notification";
 import { isDiscreetNow } from "../shared/helpers";
 import { RECIPIENT_FACTION_FIELD } from "../players/verified_players";
@@ -295,6 +296,8 @@ async function checkFaction(id: any, factionsList: any, db: any, refFactions: an
             // Update the faction apiKey
             promisesFaction.push(db.ref(`retals/factions/${ownFactionId}/api`).set(lastActiveUserApiKey));
         }
+
+        subscribers = currentMembers(subscribers, readMemberIds(factionModel), now);
 
         for (const key of Array.from(subscribers.keys())) {
             // DEBUG

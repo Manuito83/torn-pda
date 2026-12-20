@@ -35,6 +35,7 @@ import * as apn from "@parse/node-apn";
 
 import { handleTravelLiveActivity } from "../live_activities/travel";
 import { handleRacingLiveActivity } from "../live_activities/racing";
+import { isApnsToken } from "../live_activities/apns";
 import { WIDGET_FIELDS, handleWidgetPush } from "../widgets/push";
 
 export const TORN_WAIT_MS = 15 * 1000;
@@ -138,7 +139,7 @@ const ALERT_CHECKS: (Channel & {
 ];
 
 function wantsWidgetPush(subscriber: any) {
-  return subscriber.widget_push_token && subscriber.widget_push_token !== subscriber.widget_push_bad_token;
+  return isApnsToken(subscriber.widget_push_token) && subscriber.widget_push_token !== subscriber.widget_push_bad_token;
 }
 
 const LIVE_PUSHES: (Channel & {
@@ -252,7 +253,7 @@ export const SUBSCRIBER_QUERIES: SubscriberQuery[] = [
         .where("alertsEnabled", "==", false)
         .where("widget_push_token", ">", ""),
     optional: true,
-    keep: (subscriber) => Boolean(wantsWidgetPush(subscriber)),
+    keep: wantsWidgetPush,
   },
   {
     label: "Android Low",

@@ -7,6 +7,7 @@ import { RECIPIENT_FACTION_FIELD } from "../players/verified_players";
 import { getFactionHeadlines, isApiKey } from "../shared/torn_api";
 import { TORN_EXTRA_SECRETS } from "../shared/keys";
 import { keepRejectedOf, keyHash, recentRejections, sameRejected } from "../shared/rejected_keys";
+import { currentMembers, fetchMemberIds } from "./members";
 import {
     Headline,
     HEADLINES_FACTIONS_PATH,
@@ -22,6 +23,7 @@ import {
 
 const maxKeysPerPass = 5;
 const tornTimeoutMs = 20 * 1000;
+const membersTimeoutMs = 10 * 1000;
 const noKeyPauseMs = 60 * 60 * 1000;
 const subscribersCheckMs = 24 * 60 * 60 * 1000;
 
@@ -133,8 +135,9 @@ async function checkFaction(db: admin.database.Database, id: string, node: any) 
     }
     if (fresh.length === 0) return;
 
-    const recipients = await loadSubscribers();
-    if (recipients.length === 0) return;
+    const list = await loadSubscribers();
+    if (list.length === 0) return;
+    const recipients = currentMembers(list, await fetchMemberIds(factionId, apiKey, membersTimeoutMs), now);
     await notify(recipients, fresh);
     logger.info(`Headlines faction ${factionId}: ${fresh.length} urgent to ${recipients.length} players`);
 }
@@ -146,7 +149,7 @@ async function factionSubscribers(factionId: number) {
         .where("active", "==", true)
         .where(RECIPIENT_FACTION_FIELD, "==", factionId)
         .where(HEADLINES_FIELD, "==", true)
-        .select("apiKey", "lastActive", "token", "vibration", "discrete", "discreetSchedule")
+        .select("apiKey", "lastActive", "token", "vibration", "discrete", "discreetSchedule", "verifiedPlayerId", "verifiedAt")
         .get();
     return snapshot.docs.map((d) => ({ ...d.data(), uid: d.id }) as any);
 }
