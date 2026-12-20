@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:developer';
 
 // Package imports:
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:torn_pda/main.dart';
@@ -5615,7 +5616,7 @@ class Prefs with ChatPrefsStorage {
   /// Methods for Refresh Rate
   /// ----------------------------
   Future<bool> getHighRefreshRateEnabled() async {
-    return await PrefsDatabase.getBool(_kHighRefreshRateEnabled, false);
+    return await PrefsDatabase.getBool(_kHighRefreshRateEnabled, defaultTargetPlatform == TargetPlatform.android);
   }
 
   Future setHighRefreshRateEnabled(bool value) async {
