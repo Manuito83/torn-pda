@@ -135,3 +135,14 @@ test("missing bundle keeps the time, newer format does not", { skip }, async () 
   assert.equal(saved?.free.flagged, false);
   assert.deepEqual(saved?.free.places, []);
 });
+
+test("with no judging left, points that reach the top wait", { skip }, async () => {
+  const checker = loadChecker(BUILT) as CheckerFiles;
+  const day = dayOf(issuedAt + 21 * MINUTE);
+  await admin.firestore().doc("badges/42").set({ free: { days: { [day]: { seconds: 0, judged: 5 } } } });
+  assert.deepEqual(await logWindow(context(21), checker, log(island, 0), 0), { status: "ok", wanted: false });
+  const saved = await badge();
+  assert.equal(saved?.points, undefined);
+  assert.deepEqual(saved?.free.places, []);
+  assert.equal(saved?.free.seconds, 469);
+});

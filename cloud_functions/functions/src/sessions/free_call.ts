@@ -91,12 +91,12 @@ export async function logWindow(context: FreeContext, checker: CheckerFiles, log
 
   const before = freeBadgeFrom(badgeBefore.get("free"), now);
   const top = { hours: false, points: false };
-  if (summary !== undefined && !judgedOut(before, now, limits) && !isOver(summary, limits)) {
+  if (summary !== undefined && !isOver(summary, limits)) {
     const points = withJudgedWindow(before, summary).points;
     const total = withPoints(badgeBefore.get("points"), points, now).total;
     top.points = points > 0 && await inTop("points.total", total, TOP_SIZE);
     const minutes = Math.floor((before.seconds + summary.airSeconds) / 60);
-    top.hours = !top.points && await inTop("free.minutes", minutes, limits.topRacers);
+    top.hours = !top.points && !judgedOut(before, now, limits) && await inTop("free.minutes", minutes, limits.topRacers);
   }
 
   const digestRef = freeDigests().doc(log.digest);
@@ -118,7 +118,8 @@ export async function logWindow(context: FreeContext, checker: CheckerFiles, log
     if (wanted) logger.info(`free window wanted: ${asked}`);
     const window: FreeWindow = { digest: log.digest, start: log.start, seconds, day: dayOf(now), wanted };
     const taken = withLoggedWindow(free, seconds, wanted, ticket, now);
-    const logged = !wanted && !isOver(summary, limits) ? withJudgedWindow(taken, summary) : { free: taken, points: 0 };
+    const pays = !wanted && !top.points && !isOver(summary, limits);
+    const logged = pays ? withJudgedWindow(taken, summary) : { free: taken, points: 0 };
     transaction.set(ticketRef, {
       playerId: player.playerId,
       windows: { ...windows, [`${log.windowId}`]: window },

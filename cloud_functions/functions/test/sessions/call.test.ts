@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "fs";
 import * as path from "path";
 import * as admin from "firebase-admin";
 import { endSigned } from "../../src/sessions/hand_in";
+import { reviewTop } from "../../src/sessions/review_runs";
 import { CheckerFiles, loadChecker } from "../../src/sessions/checker";
 import { BASIC_GRANT } from "../../src/sessions/grants";
 import { signedTask } from "../../src/sessions/races";
@@ -129,4 +130,73 @@ test("a contract below the top skips the judge", { skip }, async () => {
   const claim = { ...contractClaim(), mark: "00000000000000aa" };
   assert.equal((await handContract(claim)).status, "ok");
   assert.equal((await badge())?.tasks[CONTRACT].mark, claim.mark);
+});
+
+const keptRuns = async () => (await db().collection("kept_runs").get()).size;
+
+test("an honest contract is reviewed once its racer reaches the top", { skip }, async () => {
+  const { points } = await handContract(contractClaim()) as { points: number };
+  assert.equal((await badge())?.unchecked[CONTRACT].points, points);
+  await emptyPointsTable();
+  assert.equal(await reviewTop(checker(), () => true), 1);
+  const saved = await badge();
+  assert.equal(saved?.points.total, points);
+  assert.deepEqual(saved?.unchecked, {});
+  assert.equal(saved?.flagged, undefined);
+  assert.equal(await keptRuns(), 0);
+});
+
+test("a false contract loses its points at the top, and the run before comes back", { skip }, async () => {
+  const before = { score: 40, end: 1, extra: 0, mark: "00000000000000bb", format: 4, at: 1 };
+  await db().doc("badges/42").set({ tasks: { [CONTRACT]: before }, points: { total: 10, days: {} } }, { merge: true });
+  await handContract({ ...contractClaim(), score: 100, mark: "00000000000000aa" });
+  assert.ok((await badge())?.points.total > 10);
+  await emptyPointsTable();
+  await reviewTop(checker(), () => true);
+  const saved = await badge();
+  assert.equal(saved?.points.total, 10);
+  assert.deepEqual(saved?.tasks[CONTRACT], before);
+  assert.equal(saved?.flagged, true);
+  assert.equal(await keptRuns(), 0);
+});
+
+test("a judged run leaves nothing to review", { skip }, async () => {
+  const claim = contractClaim();
+  await handContract({ ...claim, score: claim.score - 20 });
+  await emptyPointsTable();
+  assert.equal((await handContract(claim)).status, "ok");
+  assert.deepEqual((await badge())?.unchecked, {});
+  assert.equal(await keptRuns(), 0);
+});
+
+test("a worse honest run does not clear the kept one", { skip }, async () => {
+  const claim = contractClaim();
+  await handContract({ ...claim, score: 100, mark: "00000000000000aa" });
+  const { unchecked } = (await badge())!;
+  await handContract({});
+  assert.deepEqual((await badge())?.unchecked, unchecked);
+  assert.equal(await keptRuns(), 1);
+});
+
+test("a recording the judge cannot read is tried three times, never flagged", { skip }, async () => {
+  await handContract(contractClaim());
+  await emptyPointsTable();
+  const kept = (await db().collection("kept_runs").get()).docs[0].ref;
+  const recording = Buffer.from((await kept.get()).get("recording"));
+  await kept.update({ recording: recording.subarray(0, recording.length - 40) });
+  assert.equal(await reviewTop(checker(), () => true), 0);
+  assert.equal(await reviewTop(checker(), () => true), 0);
+  assert.equal(await reviewTop(checker(), () => true), 1);
+  const saved = await badge();
+  assert.equal(saved?.points.total, 0);
+  assert.equal(saved?.flagged, undefined);
+});
+
+test("another build of the judge takes nothing back", { skip }, async () => {
+  const { points } = await handContract({ ...contractClaim(), mark: "00000000000000aa" }) as { points: number };
+  await emptyPointsTable();
+  await reviewTop({ ...checker(), build: "next" }, () => true);
+  const saved = await badge();
+  assert.equal(saved?.points.total, points);
+  assert.equal(saved?.flagged, undefined);
 });

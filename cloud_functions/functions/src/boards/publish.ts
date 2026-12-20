@@ -4,9 +4,10 @@ import { anHourInMilliseconds } from "../shared/helpers";
 import { isRecord } from "../sessions/badges";
 import { Grants } from "../sessions/grants";
 import { dayOf } from "../sessions/points";
-import { Boards, replayKey, topDocId } from "../sessions/races";
+import { uncheckedOf } from "../sessions/kept_runs";
+import { Boards, TOP_SIZE, replayKey, topDocId } from "../sessions/races";
 import { FactionLookup, FactionName, refreshFactionNames } from "./factions";
-import { factionsDoc, hoursDoc, mergedRows, publishedRows, racersDoc, statsDoc } from "./racer_files";
+import { RacerRow, factionsDoc, hoursDoc, mergedRows, publishedRows, racersDoc, statsDoc } from "./racer_files";
 import { RaceFile, lapOn, raceFile, withEras } from "./race_files";
 import { Marks, Reviewed, marksWith, noMarks, reportedLapOf } from "./reports";
 
@@ -33,6 +34,7 @@ export interface PublishState {
   eras: Record<string, number[]>;
   published: Record<string, string>;
   marks: Marks;
+  hidden: number[];
 }
 
 export interface PublishDeps {
@@ -53,11 +55,14 @@ const numbers = (raw: unknown) => Object.fromEntries(Object.entries(isRecord(raw
   .filter(([, v]) => Number.isSafeInteger(v))) as Record<string, number>;
 
 function stateFrom(raw: unknown): PublishState {
-  const state: PublishState = { cursor: 0, hourCursor: 0, fullDay: 0, fullTried: 0, eras: {}, published: {}, marks: noMarks() };
+  const state: PublishState = {
+    cursor: 0, hourCursor: 0, fullDay: 0, fullTried: 0, eras: {}, published: {}, marks: noMarks(), hidden: [],
+  };
   if (!isRecord(raw)) return state;
   for (const field of ["cursor", "hourCursor", "fullDay", "fullTried"] as const) {
     if (Number.isSafeInteger(raw[field])) state[field] = raw[field] as number;
   }
+  if (Array.isArray(raw.hidden)) state.hidden = raw.hidden.filter(Number.isSafeInteger);
   if (isRecord(raw.eras)) state.eras = raw.eras as PublishState["eras"];
   if (isRecord(raw.published)) state.published = raw.published as PublishState["published"];
   if (isRecord(raw.marks)) {
@@ -85,6 +90,12 @@ function replayNets(entries: unknown): Map<number, number> {
     if (Number.isSafeInteger(e?.playerId) && Number.isSafeInteger(e?.net)) nets.set(e.playerId, e.net);
   }
   return nets;
+}
+
+async function uncheckedTop(rows: RacerRow[], deps: PublishDeps): Promise<number[]> {
+  const ids = [...rows].sort((a, b) => b.points - a.points).slice(0, TOP_SIZE).map((row) => row.id);
+  const badges = ids.length ? await deps.badgesOf(ids) : [];
+  return badges.filter((b) => Object.keys(uncheckedOf(b)).length > 0).map((b) => b.playerId);
 }
 
 function factionCounts(factions: number[]): Map<number, number> {
@@ -143,7 +154,8 @@ export async function runPublish(deps: PublishDeps): Promise<void> {
     .map((b) => [b.playerId as number, b]));
   const reports = (await deps.reportsSince(state.cursor - OVERLAP_MS)).map(reportedLapOf)
     .filter((r): r is Reviewed => r !== undefined);
-  const reviewed = [...new Set(reports.map((r) => r.playerId))].filter((id) => !fresh.has(id));
+  const reviewed = [...new Set([...reports.map((r) => r.playerId), ...(slow ? state.hidden : [])])]
+    .filter((id) => !fresh.has(id));
   for (const badge of reviewed.length ? await deps.badgesOf(reviewed) : []) fresh.set(badge.playerId, badge);
   const freshList = [...fresh.values()];
   state.marks = marksWith(state.marks, reports);
@@ -187,12 +199,14 @@ export async function runPublish(deps: PublishDeps): Promise<void> {
     halls.push(raceFile(base, [], { race, era, marks, names, full: false, now: startMs }));
   }
 
+  const hidden = slow ? await uncheckedTop(rows, deps) : [];
   const files: { key: string; doc: Record<string, unknown>; hourly?: true }[] = [...boards, ...halls]
     .map((b) => ({ key: raceKey(b.race, b.era), doc: b as unknown as Record<string, unknown> }));
   if (slow) {
     const leaders = Object.fromEntries(boards.map((b) => [b.race, b.entries]));
     const totals = Object.fromEntries(boards.map((b) => [b.race, { era: b.era, eras: state.eras[b.race], total: b.total }]));
-    files.push({ key: RACERS_KEY, doc: racersDoc(rows, names, startMs), hourly: true });
+    const shown = rows.filter((row) => !hidden.includes(row.id));
+    files.push({ key: RACERS_KEY, doc: racersDoc(shown, names, startMs), hourly: true });
     files.push({ key: HOURS_KEY, doc: hoursDoc(rows, names, startMs), hourly: true });
     files.push({ key: FACTIONS_KEY, doc: factionsDoc(rows, names, leaders, startMs), hourly: true });
     files.push({ key: STATS_KEY, doc: statsDoc(rows, totals, startMs), hourly: true });
@@ -223,6 +237,7 @@ export async function runPublish(deps: PublishDeps): Promise<void> {
       logger.error(`publishBoards: replay ${key} not removed: ${e}`);
     }
   }
+  if (slow) state.hidden = hourlyUp ? hidden : [...new Set([...state.hidden, ...hidden])];
   if (boardsUp) state.cursor = startMs;
   if (slow && boardsUp && hourlyUp) state.hourCursor = startMs;
   if (full && boardsUp && hourlyUp) state.fullDay = dayOf(startMs);

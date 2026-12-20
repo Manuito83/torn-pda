@@ -171,3 +171,22 @@ test("a corrupt racers file is rebuilt in full", async () => {
   await pass();
   assert.deepEqual([t.puts, published(RACERS_KEY).racers.length], [[RACERS_KEY], 2]);
 });
+
+test("a top racer with unchecked points waits for the review", async () => {
+  const { t, pass, published } = setup();
+  const racers = () => published(RACERS_KEY).racers.map((r: any) => r.id);
+  t.badges = [
+    { ...raced(1, 900, NOW - 1000), points: { total: 500, days: {} }, unchecked: { rings_river: { points: 60, at: 1 } } },
+    raced(2, 950, NOW - 1000),
+  ];
+  await pass();
+  t.now += 61 * MINUTE;
+  t.badges[1] = raced(2, 940, t.now - 1000);
+  await pass();
+  assert.deepEqual(racers(), [2]);
+  assert.equal(published("squawk/stats.json.gz").racers, 2);
+  t.now += 61 * MINUTE;
+  t.badges[0] = { ...t.badges[0], unchecked: {}, updatedAt: t.now - 1000 };
+  await pass();
+  assert.deepEqual(racers(), [1, 2]);
+});

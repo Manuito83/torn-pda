@@ -12,6 +12,7 @@ import { readTicket, ticketConditions, ticketRejection } from "./ticket";
 import { SignedTask, TOP_SIZE, replayKey, signedEntry, topDocId } from "./races";
 import { withPoints } from "./points";
 import { badgeDocs, inTop, raceTops } from "./collections";
+import { claimRefusal, isFalse, keptRunRef, uncheckedOf, withUnchecked, withoutTask } from "./kept_runs";
 
 export type Ended =
   { status: "ok"; points: number } | { status: "rejected" } | { status: "flagged" } | { status: "unavailable" };
@@ -34,6 +35,8 @@ export async function judge(checker: CheckerFiles, task: string, take: Take, see
 export const stored = (checked: Checked, take: Take, at: number) => ({
   score: checked.score, end: take.steps, extra: checked.extra, mark: checked.mark, format: checked.format, at,
 });
+
+const claimOf = ({ score, net, extra, mark }: Checked) => ({ score, extra, mark, ...(net === undefined ? {} : { net }) });
 
 export const rejected = (task: string, reason: string): Ended => {
   logger.info(`session ${task} rejected: ${reason}`);
@@ -70,6 +73,7 @@ export async function endSigned(checker: CheckerFiles, uid: string, player: Auth
   const claimed = claimedPass(claim, take, race);
   const impossible = claimed && answerRejection({ checked: claimed }, take, signed.level, !mission);
   if (impossible) return rejected(task, impossible);
+  const conditions = mission ? undefined : ticketConditions(ticket);
   let judged = claimed === undefined;
   if (claimed !== undefined) {
     const top = topRef ? (await topRef.get()).get("entries") : undefined;
@@ -80,14 +84,11 @@ export async function endSigned(checker: CheckerFiles, uid: string, player: Auth
   }
   let checked = claimed, reason: string | undefined, flagged = false;
   if (judged) {
-    const verdict = await judge(checker, task, take, ticket.seed, signed.level,
-      mission ? undefined : ticketConditions(ticket));
+    const verdict = await judge(checker, task, take, ticket.seed, signed.level, conditions);
     if ("unavailable" in verdict) return { status: "unavailable" };
     checked = "checked" in verdict ? verdict.checked : undefined;
-    const lied = claimed && checked && (checked.score !== claimed.score || checked.net !== claimed.net ||
-      checked.extra !== claimed.extra || checked.mark !== claimed.mark);
-    reason = "reason" in verdict ? verdict.reason : race && checked?.net === undefined ? "net" : lied ? "claim" : undefined;
-    flagged = claimed !== undefined && reason !== undefined && !["checker", "net"].includes(reason);
+    reason = "reason" in verdict ? verdict.reason : claimRefusal(claimed, verdict.checked, race);
+    flagged = claimed !== undefined && reason !== undefined && isFalse(reason);
   }
 
   const outcome = await admin.firestore().runTransaction(async (transaction) => {
@@ -105,7 +106,21 @@ export async function endSigned(checker: CheckerFiles, uid: string, player: Auth
     const entry = signedEntry(badge.data(), run, checker, top?.get("entries"), player, player.faction ?? 0);
     const laps = judged ? entry.top : undefined;
     if (topRef && laps !== undefined) transaction.set(topRef, { entries: laps, updatedAt: at });
-    const write = { ...entry.write, calls };
+    const old = uncheckedOf(badge.data()), runRef = keptRunRef(player.playerId, task);
+    let unchecked = old;
+    if (judged && entry.points > 0 && old[task] !== undefined) {
+      unchecked = withoutTask(old, task);
+      transaction.delete(runRef);
+    } else if (!judged && entry.points > 0) {
+      unchecked = withUnchecked(old, task, entry.points, at);
+      const best = badge.get(race ? "races" : "tasks")?.[task] ?? null;
+      const kept = {
+        playerId: player.playerId, task, recording: Buffer.from(take.bytes), seed: ticket.seed,
+        conditions: conditions ?? null, claim: claimOf(checked), at, build: checker.build, tries: 0,
+      };
+      transaction.set(runRef, old[task] === undefined ? { ...kept, before: best } : kept, { merge: true });
+    }
+    const write = { ...entry.write, calls, ...(unchecked === old ? {} : { unchecked }) };
     transaction.set(badgeRef, write, { mergeFields: writePaths(write) });
     return { points: entry.points, top: laps };
   });

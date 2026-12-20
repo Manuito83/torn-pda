@@ -108,7 +108,7 @@ test("a good load is kept and a failed one retried", () => {
     checker: "c", data: "d", format: 1, header: { magic: "QXZ", version: 5 }, levels: { 2: ["a"] },
     grants: { basic: { level: 2, tasks: ["a"], needs: [] as string[] } }, requires: {}, hours: {}, boards: {},
     scored: { missions: [] as string[], contracts: [] as string[], jobs: [] as string[], board: [] as string[] },
-    aces: {}, passMarks: {},
+    aces: {}, passMarks: {}, build: "a/b",
   };
   const answers: Array<CheckerFiles | string> = ["no", files];
   let calls = 0;

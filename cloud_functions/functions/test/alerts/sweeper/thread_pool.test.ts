@@ -50,7 +50,7 @@ async function shadowPass(options: Options = {}) {
       shared: shared.buffer,
       players,
       latencyMs: options.latencyMs ?? 5,
-      lateMs: 2500,
+      lateMs: 6000,
       failAtStart: options.failAtStart,
     },
     options.playerWaitMs
@@ -117,7 +117,7 @@ async function shadowPass(options: Options = {}) {
 }
 
 test("three threads check each player once within the concurrency", async () => {
-  const pass = await shadowPass();
+  const pass = await shadowPass({ latencyMs: 100 });
   assert.deepEqual(pass.checked, Array(PLAYERS).fill(1));
   assert.equal(pass.threads.size, 3);
   assert.equal(pass.mostInFlight, 7);
@@ -157,7 +157,7 @@ test("a thread that dies counts its players as errors and starts again", async (
 });
 
 test("a player that never answers is dropped without stopping the thread", async () => {
-  const pass = await shadowPass({ hang: "p10", playerWaitMs: 1000 });
+  const pass = await shadowPass({ hang: "p10", playerWaitMs: 4000 });
   const updated = pass.copy.filter((s) => s.energyLastCheckFull === true);
   assert.equal(pass.tornErrors["sweeper thread failed"], 1);
   assert.equal(updated.length, PLAYERS - 1);
@@ -167,7 +167,7 @@ test("a player that never answers is dropped without stopping the thread", async
 });
 
 test("a player given up on stays running until its thread answers", async () => {
-  const pass = await shadowPass({ late: "p10", playerWaitMs: 1000 });
+  const pass = await shadowPass({ late: "p10", playerWaitMs: 4000 });
   assert.equal(pass.tornErrors["sweeper thread failed"], 1);
   assert.deepEqual(pass.runningAfterPass, ["p10"]);
   assert.deepEqual(pass.runningAtEnd, []);

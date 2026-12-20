@@ -17,6 +17,7 @@ const HEAP_MB = 256;
 export interface CheckerFiles {
   checker: string;
   data: string;
+  build: string;
   format: number;
   header: Header;
   levels: Levels;
@@ -76,7 +77,8 @@ export function loadChecker(dir: string): CheckerFiles | string {
     if (sha256(checker) !== manifest.checkerSha256) return "checker does not match the manifest";
     if (sha256(data) !== manifest.dataSha256) return "data does not match the manifest";
     return {
-      checker, data, format: manifest.format, header: { magic, version }, levels, grants, requires, hours, boards,
+      checker, data, build: `${manifest.checkerSha256}/${manifest.dataSha256}`,
+      format: manifest.format, header: { magic, version }, levels, grants, requires, hours, boards,
       scored, aces, passMarks,
     };
   } catch (e) {
