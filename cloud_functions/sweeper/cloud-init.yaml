@@ -21,7 +21,7 @@ write_files:
       ExecStartPre=-/usr/bin/docker rm -f sweeper
       ExecStartPre=-/usr/bin/docker pull ${IMAGE}
       ExecStartPre=-/usr/bin/docker image prune -f
-      ExecStart=/usr/bin/docker run --rm --name=sweeper --network=host --stop-timeout=45 ${IMAGE}
+      ExecStart=/usr/bin/docker run --rm --name=sweeper --network=host --stop-timeout=45 --log-opt max-size=100m --log-opt max-file=3 ${IMAGE}
       ExecStop=/usr/bin/docker stop -t 45 sweeper
       Restart=always
       RestartSec=10
