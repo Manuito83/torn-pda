@@ -116,19 +116,3 @@ export async function getUsersForums(apiKey: string): Promise<ForumsApiResponse>
 
   return await response.json();
 }
-
-
-export async function checkUserIdKey(apiKey: string, userId: number) {
-  const response = await fetch(tornUrl(`https://api.torn.com/user/?selections=profile&key=${apiKey}&comment=PDA-Alerts`));
-  const data = await response.json() as any;
-
-  if (data.error) {
-    return false;
-  }
-
-  if (data.player_id !== userId) {
-    return false;
-  }
-
-  return true;
-}

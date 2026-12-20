@@ -1,6 +1,5 @@
-import * as admin from "firebase-admin";
+import { bucket } from "../shared/bucket";
 
-const BUCKET = "torn-pda-manuito.appspot.com";
 const ROOT = "feedback_attachments";
 const HEAD_BYTES = 16;
 
@@ -10,7 +9,6 @@ export interface StoredObject {
   head: Buffer;
 }
 
-const bucket = () => admin.storage().bucket(BUCKET);
 const fileOf = (feedbackId: string, attachmentId: string) => bucket().file(`${ROOT}/${feedbackId}/${attachmentId}`);
 
 // One upload, fixed type and size

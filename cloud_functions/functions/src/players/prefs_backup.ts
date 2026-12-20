@@ -1,47 +1,29 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions/v2";
-import { checkUserIdKey } from "../shared/torn_api";
+import { getUserSelections, INVALID_KEY_ERRORS } from "../shared/torn_api";
 import { TORN_EXTRA_SECRETS } from "../shared/keys";
 import { takeRateLimitSlot, returnRateLimitSlot } from "../shared/rate_limit";
+import { SCRIPTS, backupRef, deletePrefs, isScriptList, knownPrefs, loadPrefs, savePrefs, settingNames, tooBigMessage, withoutScriptKeys } from "./prefs_store";
 import admin from "firebase-admin";
 
 const FAILED_SHARE_ATTEMPTS_PER_CALLER = 5;
 const FAILED_SHARE_ATTEMPTS_PER_ID = 20;
 const SHARE_ATTEMPTS_WINDOW_MS = 60 * 60 * 1000;
 
-/*
- * USERSCRIPTS BACKUP MIGRATION
- * ============================
- * 
- * PROBLEM: 
- * - Original userscripts backup stores all scripts in single field: /prefs/pda_userScriptsList/prefKey
- * - This can exceed Firestore's 1MB limit per field, causing backup failures
- * 
- * SOLUTION:
- * - Migrate to subcollection: /userscripts/{scriptId}/scriptJson
- * - Each script becomes individual document, no size limits
- * 
- * MIGRATION STRATEGY:
- * 
- * 1. LEGACY STRUCTURE (original):
- *    /player_backup/{userId}/prefs/pda_userScriptsList/
- *      └── prefKey: "[{script1}, {script2}, ...]" (single huge JSON string)
- * 
- * 2. NEW STRUCTURE (target):
- *    /player_backup/{userId}/userscripts/
- *      │   └── scriptJson: "{stringified individual script object}"
- *      ├── script_1_SecondScript/
- *      │   └── scriptJson: "{stringified individual script object}"
- *      └── ...
- * 
- * 3. AUTOMATIC MIGRATION:
- *    - saveUserPrefs: When receiving pda_userScriptsList → save to new subcollection
- *    - getUserPrefs: Read from new subcollection first, fallback to legacy
- *    - Gradual migration as users backup/restore
- * 
- * 4. MANUAL MIGRATION (future):
- *    - migrateLegacyUserscripts() function available via functions:shell
- */
+const KEY_ATTEMPTS_PER_CALLER = 30;
+const KEY_ATTEMPTS_WINDOW_MS = 60 * 60 * 1000;
+const TORN_TIMEOUT_MS = 10 * 1000;
+const TORN_KEY = /^[A-Za-z0-9]{16}$/;
+
+const options = { region: 'us-east4', memory: "512MiB", timeoutSeconds: 120, maxInstances: 5 } as const;
+// Big backups take several hundred MB each
+const bigOptions = { ...options, memory: "1GiB", cpu: 1, concurrency: 1, maxInstances: 10 } as const;
+
+const SHARED_PREFS = new Map([
+    ['shortcuts', ['pda_activeShortcutsList', 'pda_shortcutMenu', 'pda_shortcutTile']],
+    ['userscripts', [SCRIPTS]],
+    ['targets', ['pda_targetsList']],
+]);
 
 class UserPrefsSaveInput {
     key: string;
@@ -66,9 +48,9 @@ class UserPrefsGetInput {
 class UserPrefsOutput {
     success: boolean;
     message: string;
-    prefs: { [k: string]: string; };
+    prefs: { [k: string]: unknown; };
     configuration: { [k: string]: string; };
-    constructor(success: boolean, message: string, prefs: { [k: string]: string; }, configuration: { [k: string]: string; }) {
+    constructor(success: boolean, message: string, prefs: { [k: string]: unknown; }, configuration: { [k: string]: string; }) {
         this.success = success;
         this.message = message;
         this.prefs = prefs;
@@ -107,12 +89,7 @@ class ImportGetInput {
     }
 }
 
-export const saveUserPrefs = onCall({
-    region: 'us-east4',
-    memory: "512MiB",
-    timeoutSeconds: 540,
-    secrets: TORN_EXTRA_SECRETS,
-}, async (request) => {
+export const saveUserPrefs = onCall({ ...bigOptions, secrets: TORN_EXTRA_SECRETS }, async (request) => {
     try {
 
         if (!request.auth) {
@@ -128,103 +105,28 @@ export const saveUserPrefs = onCall({
         }
 
         // User authentication 
-        const failReason = await validateUserAuthAndReturnError(inputJson.key, inputJson.id);
+        const failReason = await validateUserAuthAndReturnError(request.auth.uid, inputJson.key, inputJson.id);
         if (failReason !== null) {
             return JSON.stringify(new UserPrefsOutput(false, failReason, null, null));
         }
 
-        // Add data to database
-        const db = admin.firestore();
-        const promises: Promise<any>[] = [];
-
-        // Check if player backup document exists
-        const playerBackupRef = db.collection('player_backup').doc(String(inputDetails.id));
-        const playerBackupDoc = await playerBackupRef.get();
-
-        if (!playerBackupDoc.exists) {
-            // If the document doesn't exist, create it
-            promises.push(playerBackupRef.set({ last_saved: Date.now() }));
-        } else {
-            promises.push(playerBackupRef.update({ last_saved: Date.now() }));
+        const prefs = knownPrefs(inputJson.prefs);
+        if (SCRIPTS in prefs && !isScriptList(prefs[SCRIPTS])) {
+            return JSON.stringify(new UserPrefsOutput(false, 'Invalid input', null, null));
+        }
+        const tooBig = tooBigMessage(prefs);
+        if (tooBig !== undefined) {
+            return JSON.stringify(new UserPrefsOutput(false, tooBig, null, null));
         }
 
-        // Get preferences collection reference
-        const prefsRef = playerBackupRef.collection('prefs');
-
-        // Iterate through input preferences and add / update them
-        for (const prefKey in inputDetails.prefs) {
-            const prefValue = (inputDetails.prefs as any)[prefKey];
-
-            // Special handling for userscripts - save to subcollection instead
-            if (prefKey === 'pda_userScriptsList') {
-                try {
-                    // Parse the userscripts JSON
-                    const userscripts = JSON.parse(prefValue);
-                    const scriptNames = userscripts.map((script: any) => script.name);
-
-                    // Reference to userscripts subcollection directly under player document
-                    const userscriptsRef = playerBackupRef.collection('userscripts');
-
-                    // Delete all existing userscripts first
-                    const existingScripts = await userscriptsRef.get();
-                    const deleteBatch = db.batch();
-                    existingScripts.docs.forEach(doc => deleteBatch.delete(doc.ref));
-                    await deleteBatch.commit();
-
-                    // Add each script as individual document (as JSON string)
-                    for (let i = 0; i < userscripts.length; i++) {
-                        const script = userscripts[i];
-                        const scriptId = `script_${i}_${script.name.replace(/[^a-zA-Z0-9]/g, '_')}`;
-                        await userscriptsRef.doc(scriptId).set({
-                            scriptJson: JSON.stringify(script)
-                        });
-                    }
-
-                    // Delete legacy pda_userScriptsList if it exists
-                    const legacyDoc = await prefsRef.doc(prefKey).get();
-                    if (legacyDoc.exists) {
-                        await prefsRef.doc(prefKey).delete();
-                    }
-
-                    logger.info(`Userscripts migration: ${userscripts.length} scripts [${scriptNames.join(', ')}] → subcollection (user: ${inputDetails.id})`);
-                } catch (parseError) {
-                    logger.warn(`Userscripts migration failed, using legacy (user: ${inputDetails.id}): ${parseError}`);
-                    // Fallback to legacy storage if parsing fails
-                    const prefDoc = await prefsRef.doc(prefKey).get();
-                    if (!prefDoc.exists) {
-                        promises.push(prefsRef.doc(prefKey).set({ prefKey: prefValue }));
-                    } else {
-                        promises.push(prefsRef.doc(prefKey).update({ prefKey: prefValue }));
-                    }
-                }
-            } else {
-                // Normal handling for other preferences
-                const prefDoc = await prefsRef.doc(prefKey).get();
-
-                if (!prefDoc.exists) {
-                    // If the preference doesn't exist, create a new document
-                    promises.push(prefsRef.doc(prefKey).set({ prefKey: prefValue }));
-                } else {
-                    // If the preference exists, update the document
-                    promises.push(prefsRef.doc(prefKey).update({ prefKey: prefValue }));
-                }
-            }
-        }
-
-        // Return UserPrefsOutput object
-        await Promise.all(promises);
+        await savePrefs(backupRef(inputDetails.id), prefs);
         return JSON.stringify(new UserPrefsOutput(true, 'Successfully stored user preferences', null, null));
     } catch (e) {
-        return JSON.stringify(new UserPrefsOutput(false, `Error: ${e}`, null, null));
+        return JSON.stringify(new UserPrefsOutput(false, `Error: ${e.message}`, null, null));
     }
 });
 
-export const getUserPrefs = onCall({
-    region: 'us-east4',
-    memory: "512MiB",
-    timeoutSeconds: 540,
-    secrets: TORN_EXTRA_SECRETS,
-}, async (request) => {
+export const getUserPrefs = onCall({ ...bigOptions, secrets: TORN_EXTRA_SECRETS }, async (request) => {
     try {
 
         if (!request.auth) {
@@ -239,23 +141,19 @@ export const getUserPrefs = onCall({
         if (inputDetails.key === undefined || inputDetails.id === undefined) {
             return JSON.stringify(new UserPrefsOutput(false, 'Invalid input', null, null));
         }            // Authenticate the user
-        const failReason = await validateUserAuthAndReturnError(inputJson.key, inputJson.id);
+        const failReason = await validateUserAuthAndReturnError(request.auth.uid, inputJson.key, inputJson.id);
         if (failReason !== null) {
             return JSON.stringify(new UserPrefsOutput(false, failReason, null, null));
         }
 
-        // Initialize Firestore
-        const db = admin.firestore();
-        const dbPrefs: { [k: string]: string; } = {};
         let dbConfiguration: { [k: string]: string; } = {};
 
         // Reference to the player backup document
-        const playerBackupRef = db.collection('player_backup').doc(String(inputDetails.id));
-        const playerBackupDoc = await playerBackupRef.get();
+        const playerBackupDoc = await backupRef(inputDetails.id).get();
 
         // If the document doesn't exist, return with success (it's not an error per se)
         if (!playerBackupDoc.exists) {
-            return JSON.stringify(new UserPrefsOutput(true, 'No user preferences found', dbPrefs, dbConfiguration));
+            return JSON.stringify(new UserPrefsOutput(true, 'No user preferences found', {}, dbConfiguration));
         }
 
         // Fetch the data from the parent document and store it in dbConfiguration
@@ -263,65 +161,23 @@ export const getUserPrefs = onCall({
         // Remove the prefs field from dbConfiguration as it will be handled separately
         delete dbConfiguration.prefs;
 
-        // Reference to the prefs subcollection
-        const userPrefsRef = playerBackupDoc.ref.collection('prefs');
-        const userPrefsSnapshot = await userPrefsRef.get();
-
-        // Loop through the documents in the prefs subcollection and store them in dbPrefs
-        for (const doc of userPrefsSnapshot.docs) {
-            dbPrefs[doc.id] = doc.data().prefKey;
-        }
-
-        // Special handling for migration: try new structure first, then fallback to legacy
-        try {
-            const userscriptsRef = playerBackupDoc.ref.collection('userscripts');
-            const userscriptsSnapshot = await userscriptsRef.get();
-
-            if (!userscriptsSnapshot.empty) {
-                // New structure exists - reconstruct userscripts array
-                const userscripts: any[] = [];
-                userscriptsSnapshot.docs.forEach(doc => {
-                    const scriptJson = doc.data().scriptJson;
-                    if (scriptJson) {
-                        const scriptData = JSON.parse(scriptJson);
-                        userscripts.push(scriptData);
-                    }
-                });
-
-                // Store as JSON string in dbPrefs (same format as legacy)
-                dbPrefs['pda_userScriptsList'] = JSON.stringify(userscripts);
-
-                // Remove legacy entry if it exists (cleanup)
-                delete dbPrefs['pda_userScriptsList'];
-                dbPrefs['pda_userScriptsList'] = JSON.stringify(userscripts);
-
-                logger.info(`Retrieved ${userscripts.length} userscripts from new structure for user ${inputDetails.id}`);
-            } else if (dbPrefs['pda_userScriptsList']) {
-                // No new structure, but legacy exists - use legacy
-                logger.info(`Using legacy userscripts structure for user ${inputDetails.id}`);
-            }
-        } catch (userscriptsError) {
-            logger.warn(`Error retrieving userscripts for user ${inputDetails.id}: ${userscriptsError}`);
-            // If there's an error with new structure, legacy will be used automatically
-        }
+        const { prefs: dbPrefs, lost } = await loadPrefs(playerBackupDoc.ref);
+        // The app offers Delete only with some setting
+        lost.forEach((key) => dbPrefs[key] = null);
+        const message = lost.length === 0 ? 'Successfully retrieved user preferences' : `Your ${settingNames(lost)} could not be read`;
 
         // Update the last_retrieved field in the parent document
         await playerBackupDoc.ref.update({ last_retrieved: Date.now() });
 
         // Return UserPrefsOutput object
-        return JSON.stringify(new UserPrefsOutput(true, 'Successfully retrieved user preferences', dbPrefs, dbConfiguration));
+        return JSON.stringify(new UserPrefsOutput(true, message, dbPrefs, dbConfiguration));
 
     } catch (e) {
-        return JSON.stringify(new UserPrefsOutput(false, `Error: ${e}`, null, null));
+        return JSON.stringify(new UserPrefsOutput(false, `Error: ${e.message}`, null, null));
     }
 });
 
-export const deleteUserPrefs = onCall({
-    region: 'us-east4',
-    memory: "512MiB",
-    timeoutSeconds: 540,
-    secrets: TORN_EXTRA_SECRETS,
-}, async (request) => {
+export const deleteUserPrefs = onCall({ ...options, secrets: TORN_EXTRA_SECRETS }, async (request) => {
     try {
 
         if (!request.auth) {
@@ -337,17 +193,13 @@ export const deleteUserPrefs = onCall({
         }
 
         // User authentication
-        const failReason = await validateUserAuthAndReturnError(inputJson.key, inputJson.id);
+        const failReason = await validateUserAuthAndReturnError(request.auth.uid, inputJson.key, inputJson.id);
         if (failReason !== null) {
             return JSON.stringify(new UserPrefsOutput(false, failReason, null, null));
         }
 
-        // Get data from database
-        const db = admin.firestore();
-        const promises: Promise<any>[] = [];
-
         // Check if player backup document exists
-        const playerBackupRef = db.collection('player_backup').doc(String(inputDetails.id));
+        const playerBackupRef = backupRef(inputDetails.id);
         const playerBackupDoc = await playerBackupRef.get();
 
         // If the document doesn't exist, return an error
@@ -355,42 +207,15 @@ export const deleteUserPrefs = onCall({
             return JSON.stringify(new UserPrefsOutput(false, 'User preferences not found', null, null));
         }
 
-        // Delete the document (fields) and subcollections (prefs and userscripts)
-        promises.push((async () => {
-            await playerBackupRef.delete();
-
-            // Delete the "prefs" subcollection
-            const prefsCollectionRef = playerBackupRef.collection('prefs');
-            const prefsSnapshot = await prefsCollectionRef.get();
-            const prefsBatch = db.batch();
-
-            prefsSnapshot.docs.forEach(doc => prefsBatch.delete(doc.ref));
-            await prefsBatch.commit();
-
-            // Delete the "userscripts" subcollection
-            const userscriptsCollectionRef = playerBackupRef.collection('userscripts');
-            const userscriptsSnapshot = await userscriptsCollectionRef.get();
-            const userscriptsBatch = db.batch();
-
-            userscriptsSnapshot.docs.forEach(doc => userscriptsBatch.delete(doc.ref));
-            await userscriptsBatch.commit();
-        })());
-
-        // Return UserPrefsOutput object
-        await Promise.all(promises);
+        await deletePrefs(playerBackupRef);
         return JSON.stringify(new UserPrefsOutput(true, 'Successfully removed user preferences', null, null));
 
     } catch (e) {
-        return JSON.stringify(new UserPrefsOutput(false, `Error: ${e}`, null, null));
+        return JSON.stringify(new UserPrefsOutput(false, `Error: ${e.message}`, null, null));
     }
 });
 
-export const setOwnSharePrefs = onCall({
-    region: 'us-east4',
-    memory: "512MiB",
-    timeoutSeconds: 540,
-    secrets: TORN_EXTRA_SECRETS,
-}, async (request) => {
+export const setOwnSharePrefs = onCall({ ...options, secrets: TORN_EXTRA_SECRETS }, async (request) => {
     try {
 
         if (!request.auth) {
@@ -421,18 +246,15 @@ export const setOwnSharePrefs = onCall({
         }
 
         // Authenticate the user
-        const failReason = await validateUserAuthAndReturnError(inputJson.key, inputJson.id);
+        const failReason = await validateUserAuthAndReturnError(request.auth.uid, inputJson.key, inputJson.id);
         if (failReason !== null) {
             return JSON.stringify(
                 new UserPrefsOutput(false, failReason, null, null)
             );
         }
 
-        // Initialize Firestore
-        const db = admin.firestore();
-
         // Reference to the player document
-        const playerRef = db.collection('player_backup').doc(String(inputDetails.id));
+        const playerRef = backupRef(inputDetails.id);
 
         // Fetch the existing player data
         const playerDoc = await playerRef.get();
@@ -460,16 +282,12 @@ export const setOwnSharePrefs = onCall({
     } catch (e) {
         logger.error(`Failed to parse input data: ${e}`);
         return JSON.stringify(
-            new UserPrefsOutput(false, `Error: ${e}`, null, null)
+            new UserPrefsOutput(false, `Error: ${e.message}`, null, null)
         );
     }
 });
 
-export const getImportShare = onCall({
-    region: 'us-east4',
-    memory: "512MiB",
-    timeoutSeconds: 540
-}, async (request) => {
+export const getImportShare = onCall(bigOptions, async (request) => {
     try {
 
         if (!request.auth) {
@@ -499,15 +317,12 @@ export const getImportShare = onCall({
             shareWindow === undefined ? undefined : returnRateLimitSlot(shareAttemptsId, shareWindow, SHARE_ATTEMPTS_WINDOW_MS),
         ]);
 
-        // Initialize Firestore
-        const db = admin.firestore();
-
         // Reference to the player backup document
         let mainImportBackupDoc: admin.firestore.DocumentSnapshot | undefined;
         try {
             shareWindow = await takeRateLimitSlot(shareAttemptsId, FAILED_SHARE_ATTEMPTS_PER_ID, SHARE_ATTEMPTS_WINDOW_MS);
             if (shareWindow !== undefined) {
-                mainImportBackupDoc = await db.collection('player_backup').doc(String(inputJson.shareId)).get();
+                mainImportBackupDoc = await backupRef(inputJson.shareId).get();
             }
         } catch (e) {
             await giveSlotsBack();
@@ -532,223 +347,52 @@ export const getImportShare = onCall({
         }
         await giveSlotsBack();
 
-        // Reference to the prefs subcollection
-        const userPrefsRef = mainImportBackupDoc.ref.collection('prefs');
-        const userPrefsSnapshot = await userPrefsRef.get();
-
-        const dbPrefs: { [k: string]: string; } = {};
-
-        const preferencesMapping = {
-            shortcuts: ['pda_activeShortcutsList', 'pda_shortcutMenu', 'pda_shortcutTile'],
-            userscripts: ['pda_userScriptsList'],
-            targets: ['pda_targetsList'],
-        };
-
         const ownSharePrefs: string[] = Array.isArray(importConfiguration.ownSharePrefs)
             ? importConfiguration.ownSharePrefs
             : [];
-
-        for (const [preferenceCategory, categoryKeys] of Object.entries(preferencesMapping)) {
-            if (!ownSharePrefs.includes(preferenceCategory)) {
-                continue;
-            }
-
-            if (preferenceCategory === 'userscripts') {
-                // Share import mirrors getUserPrefs: prefer new subcollection storage, fallback to legacy field
-                const userscriptsKey = categoryKeys[0];
-                let userscriptsPayload: string | null = null;
-
-                try {
-                    const userscriptsRef = mainImportBackupDoc.ref.collection('userscripts');
-                    const userscriptsSnapshot = await userscriptsRef.get();
-
-                    if (!userscriptsSnapshot.empty) {
-                        // New structure exists – rebuild the serialized array used by the client
-                        const reconstructedScripts: any[] = [];
-                        for (const scriptDoc of userscriptsSnapshot.docs) {
-                            const scriptJson = scriptDoc.data().scriptJson;
-                            if (!scriptJson) {
-                                continue;
-                            }
-                            try {
-                                reconstructedScripts.push(JSON.parse(scriptJson));
-                            } catch (parseError) {
-                                logger.warn(`Failed to parse shared userscript for user ${inputJson.shareId}: ${parseError}`);
-                            }
-                        }
-
-                        if (reconstructedScripts.length > 0) {
-                            // Keep output identical to legacy format: JSON string keyed by pda_userScriptsList
-                            userscriptsPayload = JSON.stringify(reconstructedScripts);
-                        }
-                    }
-                } catch (userscriptsError) {
-                    logger.warn(`Error retrieving shared userscripts for user ${inputJson.shareId}: ${userscriptsError}`);
-                }
-
-                if (!userscriptsPayload) {
-                    // No new structure available (or failed to parse): try legacy document stored under prefs
-                    const legacyUserscriptsDoc = await userPrefsRef.doc(userscriptsKey).get();
-                    if (legacyUserscriptsDoc.exists) {
-                        userscriptsPayload = legacyUserscriptsDoc.data().prefKey;
-                    }
-                }
-
-                if (userscriptsPayload) {
-                    dbPrefs[userscriptsKey] = userscriptsPayload;
-                }
-
-                continue;
-            }
-
-            for (const preference of userPrefsSnapshot.docs) {
-                if (categoryKeys.includes(preference.id)) {
-                    dbPrefs[preference.id] = preference.data().prefKey;
-                }
-            }
+        const { prefs: dbPrefs, lost } = await loadPrefs(mainImportBackupDoc.ref, ownSharePrefs.flatMap((category) => SHARED_PREFS.get(category) ?? []));
+        if (SCRIPTS in dbPrefs) {
+            dbPrefs[SCRIPTS] = withoutScriptKeys(dbPrefs[SCRIPTS]);
+        }
+        const message = lost.length === 0 ? 'Successfully retrieved user preferences' : `The shared ${settingNames(lost)} could not be read`;
+        if (lost.length > 0 && Object.keys(dbPrefs).length === 0) {
+            return JSON.stringify(new UserPrefsOutput(false, message, null, null));
         }
 
         // Return UserPrefsOutput object
-        return JSON.stringify(new UserPrefsOutput(true, 'Successfully retrieved user preferences', dbPrefs, null));
+        return JSON.stringify(new UserPrefsOutput(true, message, dbPrefs, null));
 
     } catch (e) {
-        return JSON.stringify(new UserPrefsOutput(false, `Error: ${e}`, null, null));
+        return JSON.stringify(new UserPrefsOutput(false, `Error: ${e.message}`, null, null));
     }
 });
 
-async function validateUserAuthAndReturnError(key: string, id: number): Promise<string> {
-    // Check for proper key / id match with Torn
-    const userCheck = await checkUserIdKey(key, id);
-    if (!userCheck) {
+async function validateUserAuthAndReturnError(uid: string, key: unknown, id: unknown): Promise<string> {
+    if (typeof key !== 'string' || !TORN_KEY.test(key) || !Number.isSafeInteger(id) || (id as number) <= 0) {
         return `User id & key mismatch`;
+    }
+
+    // Only wrong keys keep their slot
+    const attemptsId = `backup_${uid}`;
+    const window = await takeRateLimitSlot(attemptsId, KEY_ATTEMPTS_PER_CALLER, KEY_ATTEMPTS_WINDOW_MS);
+    if (window === undefined) {
+        return 'Too many attempts, please try again later';
+    }
+    let profile: any;
+    try {
+        profile = await getUserSelections(key, 'profile', 'PDA-Alerts', TORN_TIMEOUT_MS);
+    } catch (e) {
+        profile = { error: { error: `${e}` } };
+    }
+    const mismatch = profile.error ? INVALID_KEY_ERRORS.includes(profile.error.code) : profile.player_id !== id;
+    if (mismatch) {
+        return `User id & key mismatch`;
+    }
+    await returnRateLimitSlot(attemptsId, window, KEY_ATTEMPTS_WINDOW_MS);
+    if (profile.error) {
+        logger.warn(`Backup key not checked: ${JSON.stringify(profile.error)}`);
+        return 'Torn could not check your key, please try again later';
     }
 
     return null;
 }
-
-// Migration for Torn PDA v3.9.3
-// Call: prefsBackup.migrateLegacyUserscripts({"dryRun": true})
-// Uncomment in index.ts before use
-export const migrateLegacyUserscripts = onCall({
-    region: 'us-east4',
-    memory: "1GiB",
-    timeoutSeconds: 540
-}, async (request) => {
-    try {
-        const inputJson = JSON.parse(request.data);
-        const dryRun = inputJson.dryRun || false;
-
-        logger.info(`Starting legacy userscripts migration (dry-run: ${dryRun})`);
-
-        const db = admin.firestore();
-        let processedUsers = 0;
-        let migratedUsers = 0;
-        let errorUsers = 0;
-        let skippedUsers = 0;
-        const migrationResults: any[] = [];
-
-        // Get all player backup documents
-        const allPlayersSnapshot = await db.collection('player_backup').get();
-        logger.info(`Found ${allPlayersSnapshot.docs.length} total users to check`);
-
-        for (const playerDoc of allPlayersSnapshot.docs) {
-            const userId = playerDoc.id;
-            processedUsers++;
-
-            try {
-                // Check if user has legacy userscripts
-                const legacyUserscriptsDoc = await playerDoc.ref
-                    .collection('prefs')
-                    .doc('pda_userScriptsList')
-                    .get();
-
-                if (!legacyUserscriptsDoc.exists) {
-                    skippedUsers++;
-                    continue;
-                }
-
-                // Check if already migrated (has userscripts subcollection)
-                const userscriptsSubcollection = await playerDoc.ref.collection('userscripts').get();
-                if (!userscriptsSubcollection.empty) {
-                    logger.info(`User ${userId} already migrated, skipping`);
-                    skippedUsers++;
-                    continue;
-                }
-
-                // Parse legacy userscripts
-                const legacyData = legacyUserscriptsDoc.data().prefKey;
-                const userscripts = JSON.parse(legacyData);
-                const scriptNames = userscripts.map((script: any) => script.name);
-
-                const result = {
-                    userId,
-                    scriptCount: userscripts.length,
-                    scriptNames,
-                    migrated: false,
-                    error: null as string | null
-                };
-
-                if (!dryRun) {
-                    // Perform actual migration
-                    const userscriptsRef = playerDoc.ref.collection('userscripts');
-
-                    // Add each script as individual document (as JSON string)
-                    for (let i = 0; i < userscripts.length; i++) {
-                        const script = userscripts[i];
-                        const scriptId = `script_${i}_${script.name.replace(/[^a-zA-Z0-9]/g, '_')}`;
-                        await userscriptsRef.doc(scriptId).set({
-                            scriptJson: JSON.stringify(script)
-                        });
-                    }
-
-                    // Delete legacy document
-                    await legacyUserscriptsDoc.ref.delete();
-
-                    result.migrated = true;
-                    migratedUsers++;
-
-                    logger.info(`Migrated user ${userId}: ${userscripts.length} scripts [${scriptNames.join(', ')}]`);
-                } else {
-                    logger.info(`[DRY-RUN] Would migrate user ${userId}: ${userscripts.length} scripts [${scriptNames.join(', ')}]`);
-                }
-
-                migrationResults.push(result);
-
-            } catch (error) {
-                errorUsers++;
-                logger.error(`Error processing user ${userId}: ${error}`);
-                migrationResults.push({
-                    userId,
-                    migrated: false,
-                    error: error.toString()
-                });
-            }
-        }
-
-        const summary = {
-            totalUsers: allPlayersSnapshot.docs.length,
-            processedUsers,
-            migratedUsers,
-            skippedUsers,
-            errorUsers,
-            dryRun,
-            results: migrationResults
-        };
-
-        logger.info(`Migration ${dryRun ? '[DRY-RUN] ' : ''}completed: ${migratedUsers} migrated, ${skippedUsers} skipped, ${errorUsers} errors`);
-
-        return JSON.stringify({
-            success: true,
-            message: `Migration ${dryRun ? '[DRY-RUN] ' : ''}completed successfully`,
-            summary
-        });
-
-    } catch (e) {
-        logger.error(`Migration failed: ${e}`);
-        return JSON.stringify({
-            success: false,
-            message: `Migration failed: ${e}`,
-            summary: null
-        });
-    }
-});

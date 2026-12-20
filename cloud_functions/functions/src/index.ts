@@ -28,7 +28,6 @@ import {
   deleteUserPrefs,
   setOwnSharePrefs,
   getImportShare,
-  // migrateLegacyUserscripts,
 } from "./players/prefs_backup";
 import { sendTroubleshootingAutoNotification } from "./alerts/troubleshooting";
 import { sendForumsSubscription } from "./forums/forums";
@@ -127,7 +126,6 @@ export const prefsBackup = {
   deleteUserPrefs: deleteUserPrefs,
   setOwnSharePrefs: setOwnSharePrefs,
   getImportShare: getImportShare,
-  //migrateLegacyUserscripts: migrateLegacyUserscripts
 };
 
 export const troubleshooting = {
