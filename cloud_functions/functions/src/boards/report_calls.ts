@@ -1,7 +1,7 @@
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
-import { requireAuthor, requireModerator } from "../feedback/author";
+import { PLAYER_RECHECK, requireAuthor, requireModerator } from "../feedback/author";
 import { takeRateLimitSlot } from "../shared/rate_limit";
 import { aDayInMilliseconds } from "../shared/helpers";
 import { TORN_EXTRA_SECRETS } from "../shared/keys";
@@ -34,7 +34,7 @@ export const reportEntry = onCall(options, async (request) => {
   const { race, format, playerId } = lapArgs(request.data);
   const reason = request.data?.reason;
   if (!REASONS.includes(reason)) throw new HttpsError("invalid-argument", "reason unknown");
-  const reporter = await requireAuthor(request.auth.uid);
+  const reporter = await requireAuthor(request.auth.uid, PLAYER_RECHECK);
   if ((await takeRateLimitSlot(`board_report_${reporter.playerId}`, REPORTS_PER_DAY, aDayInMilliseconds)) === undefined) {
     throw new HttpsError("resource-exhausted", "Too many requests");
   }

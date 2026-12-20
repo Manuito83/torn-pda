@@ -1,7 +1,6 @@
 import { HttpsError } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
-import { MAX_IDS_PER_CALL, STATUSES, byNumber, configRef, feedbackIdOf, feedbackRef, forPlayer, isPublic, privateRef, visibleTo, withSlots, Slot } from "./feedback";
-import { anHourInMilliseconds } from "../shared/helpers";
+import { MAX_IDS_PER_CALL, STATUSES, byNumber, configRef, feedbackIdOf, feedbackRef, forReader, isPublic, privateRef, visibleTo } from "./feedback";
 import { Author, actsAsModerator } from "./author";
 import { withAuthorPhotos } from "./users";
 import { docId, invalid, notFound } from "./input";
@@ -89,10 +88,8 @@ export async function listPrivateBugs(data: any) {
   return { items: await withAuthorPhotos(items), cursor: nextCursor };
 }
 
-// App reads, inside the slot
-const readSlot = (author: Author) => [[`feedback_read_${author.playerId}`, 300, anHourInMilliseconds]] as Slot[];
-export const get = forPlayer((author, data) => withSlots(readSlot(author), () => getFeedback(author, data)));
-export const comments = forPlayer((author, data) => withSlots(readSlot(author), () => listComments(author, data)));
+export const get = forReader("feedback_read", getFeedback);
+export const comments = forReader("feedback_read", listComments);
 
 export async function readConfig() {
   return { tags: (await configRef().get()).get("tags") ?? [] };

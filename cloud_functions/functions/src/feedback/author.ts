@@ -3,12 +3,23 @@ import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
 import { isApiKey } from "../shared/torn_api";
 import { returnRateLimitSlot, takeRateLimitSlot } from "../shared/rate_limit";
-import { CHECKS_PER_HOUR, MAX_RECHECK_MS, verifyPlayer } from "../players/verified_players";
-import { anHourInMilliseconds } from "../shared/helpers";
+import { CHECKS_PER_HOUR, recentlyVerified, verifyPlayer } from "../players/verified_players";
+import { aDayInMilliseconds, anHourInMilliseconds } from "../shared/helpers";
 import { modSessionUntil } from "./mod_session";
 import { cleanText, deny, invalid } from "./input";
 
 const VERIFIES_PER_HOUR = 600;
+const RECHECKS_PER_HOUR = 1200;
+const TORN_TIMEOUT_MS = 4000;
+
+interface Recheck {
+  afterMs: number;
+  // Oldest accepted while Torn is silent
+  graceMs?: number;
+}
+
+export const PLAYER_RECHECK: Recheck = { afterMs: anHourInMilliseconds * 6, graceMs: aDayInMilliseconds };
+export const RECENT_KEY: Recheck = { afterMs: anHourInMilliseconds };
 
 export interface Author {
   playerId: number;
@@ -16,69 +27,95 @@ export interface Author {
   // Moderator without PIN or app session
   asPlayer?: boolean;
   modUntil?: number;
+  // Last key check, or web pass issue
+  keyAt?: number;
+  unanswered?: Unanswered;
   // Named by the bot
   bot?: boolean;
   // Verified faction, 0 if none
   faction?: number;
 }
 
-type Reason = "no_player" | "no_key" | "not_verified" | "verify_busy";
+type Unanswered = "torn_unavailable" | "rate_limited";
+type Reason = "no_player" | "no_key" | "not_verified" | Unanswered;
+
+const playerRef = (uid: string) => admin.firestore().collection("players").doc(uid);
 
 export const modsRef = () => admin.firestore().collection("feedback_mods");
 
 // Server written fields only, never players.name
 function verifiedAuthor(player: any, now: number): Author | undefined {
   const { verifiedPlayerId, verifiedName, verifiedAt, verifiedFaction } = player;
-  if (typeof verifiedAt !== "number" || now - verifiedAt >= MAX_RECHECK_MS) return undefined;
+  if (!recentlyVerified(player, now)) return undefined;
   if (!Number.isSafeInteger(verifiedPlayerId) || verifiedPlayerId <= 0) return undefined;
   if (typeof verifiedName !== "string" || verifiedName === "") return undefined;
   const faction = Number.isSafeInteger(verifiedFaction) && verifiedFaction > 0 ? verifiedFaction : 0;
-  return { playerId: verifiedPlayerId, name: verifiedName, faction };
+  return { playerId: verifiedPlayerId, name: verifiedName, faction, keyAt: verifiedAt };
 }
 
 // Per uid first, then the global cap
-async function takeVerifySlot(uid: string): Promise<"taken" | "limited" | "busy"> {
+async function takeVerifySlot(uid: string, known: boolean): Promise<Unanswered | undefined> {
   const id = `verify_${uid}`;
   const windowStart = await takeRateLimitSlot(id, CHECKS_PER_HOUR, anHourInMilliseconds);
-  if (windowStart === undefined) return "limited";
-  if (await takeRateLimitSlot("feedback_verify_total", VERIFIES_PER_HOUR, anHourInMilliseconds) !== undefined) return "taken";
+  if (windowStart === undefined) return "rate_limited";
+  const [total, limit] = known ? ["feedback_recheck_total", RECHECKS_PER_HOUR] as const
+    : ["feedback_verify_total", VERIFIES_PER_HOUR] as const;
+  if (await takeRateLimitSlot(total, limit, anHourInMilliseconds) !== undefined) return undefined;
   logger.warn(`Feedback: verify cap reached, ${uid} not verified`);
   await returnRateLimitSlot(id, windowStart, anHourInMilliseconds).catch((e) => logger.warn(`Feedback: slot ${id} not returned: ${e}`));
-  return "busy";
+  return "torn_unavailable";
 }
 
-// Asks Torn now, undefined if unconfirmed
-async function verifyAuthorNow(uid: string, apiKey: string): Promise<Author | undefined | "busy"> {
-  const slot = await takeVerifySlot(uid);
-  if (slot !== "taken") return slot === "busy" ? slot : undefined;
-  const outcome = await verifyPlayer(uid, apiKey, 1);
+async function verifyAuthorNow(uid: string, apiKey: string, known: boolean): Promise<Author | "not_verified" | Unanswered> {
+  const refused = await takeVerifySlot(uid, known);
+  if (refused !== undefined) return refused;
+  const outcome = await verifyPlayer(uid, apiKey, 1, false, TORN_TIMEOUT_MS);
   logger.info(`Feedback: verify ${uid} ${outcome}`);
-  if (outcome !== "verified" && outcome !== "unchanged") return undefined;
-  const fresh = (await admin.firestore().collection("players").doc(uid).get()).data();
-  return fresh === undefined ? undefined : verifiedAuthor(fresh, Date.now());
+  if (outcome === "unavailable") return "torn_unavailable";
+  if (outcome !== "verified" && outcome !== "unchanged") return "not_verified";
+  const fresh = await playerRef(uid).get();
+  const now = Date.now();
+  const author = fresh.get("apiKey") === apiKey ? verifiedAuthor(fresh.data(), now) : undefined;
+  if (author === undefined) return "not_verified";
+  if (outcome === "unchanged") {
+    await fresh.ref.update({ verifiedAt: now }, { lastUpdateTime: fresh.updateTime })
+      .catch((e) => logger.warn(`Feedback: check time of ${uid} not saved: ${e}`));
+  }
+  return { ...author, keyAt: now };
+}
+
+async function checkedAuthor(uid: string, verifyNow: boolean, recheck?: Recheck): Promise<Author | Reason> {
+  const player = (await playerRef(uid).get()).data();
+  if (player === undefined) return "no_player";
+  const isFresh = (author: Author) => recheck === undefined || Date.now() - author.keyAt < recheck.afterMs;
+  const known = verifiedAuthor(player, Date.now());
+  if (known !== undefined && isFresh(known)) return known;
+  if (!isApiKey(player.apiKey)) return "no_key";
+  if (!verifyNow) return "not_verified";
+  const checked = await verifyAuthorNow(uid, player.apiKey, known !== undefined);
+  if (typeof checked === "object" || checked === "not_verified") return checked;
+  // A parallel call may have settled it
+  const latest = verifiedAuthor((await playerRef(uid).get()).data() ?? {}, Date.now());
+  if (latest === undefined) return known === undefined ? checked : "not_verified";
+  if (isFresh(latest)) return latest;
+  if (Date.now() - latest.keyAt >= (recheck?.graceMs ?? 0)) return checked;
+  return { ...latest, unanswered: checked };
 }
 
 // Moderators act as players without a session
-export async function findAuthor(uid: string, verifyNow = true, recheckAfterMs?: number): Promise<Author | Reason> {
-  const player = (await admin.firestore().collection("players").doc(uid).get()).data();
-  if (player === undefined) return "no_player";
-  const now = Date.now();
-  let author = verifiedAuthor(player, now);
-  if (recheckAfterMs !== undefined && now - player.verifiedAt >= recheckAfterMs) author = undefined;
-  if (author === undefined && verifyNow && isApiKey(player.apiKey)) {
-    const checked = await verifyAuthorNow(uid, player.apiKey);
-    if (checked === "busy") return "verify_busy";
-    author = checked;
-  }
-  if (author === undefined) return isApiKey(player.apiKey) ? "not_verified" : "no_key";
+export async function findAuthor(uid: string, verifyNow = true, recheck?: Recheck): Promise<Author | Reason> {
+  const author = await checkedAuthor(uid, verifyNow, recheck);
+  if (typeof author === "string") return author;
   const modUntil = await modSessionUntil(uid, author.playerId);
   return modUntil === undefined ? { ...author, asPlayer: true } : { ...author, modUntil };
 }
 
+export const authorError = (reason: Reason) => new HttpsError("failed-precondition", reason, { reason });
+
 // Older verifications are asked again
-export async function requireAuthor(uid: string, recheckAfterMs?: number): Promise<Author> {
-  const author = await findAuthor(uid, true, recheckAfterMs);
-  if (typeof author === "string") throw new HttpsError("failed-precondition", author, { reason: author });
+export async function requireAuthor(uid: string, recheck?: Recheck): Promise<Author> {
+  const author = await findAuthor(uid, true, recheck);
+  if (typeof author === "string") throw authorError(author);
   return author;
 }
 

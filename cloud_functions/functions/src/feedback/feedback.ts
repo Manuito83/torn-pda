@@ -5,13 +5,14 @@ import { returnRateLimitSlot, takeRateLimitSlot } from "../shared/rate_limit";
 import { aDayInMilliseconds, anHourInMilliseconds } from "../shared/helpers";
 import { allSubsRef, subscribersOf, subscription } from "./notifications";
 import { touchUser } from "./users";
-import { Author, actsAsModerator, asModerator, findAuthor, isModerator, requireAuthor } from "./author";
+import { Author, PLAYER_RECHECK, actsAsModerator, asModerator, authorError, findAuthor, isModerator, requireAuthor } from "./author";
 import { cleanText, docId, invalid, notFound } from "./input";
 import { pinRef } from "./pin_hash";
 import { TORN_EXTRA_SECRETS } from "../shared/keys";
 
 export const OPTIONS = { region: "us-east4", timeoutSeconds: 60, secrets: TORN_EXTRA_SECRETS };
 export const MAX_IDS_PER_CALL = 50;
+const READS_PER_HOUR = 300;
 const VISIBLE_CHAR = /[\p{L}\p{N}]/u;
 const DISCORD_URL = /^https:\/\/(ptb\.|canary\.)?discord(app)?\.com\/channels\/\d{1,20}\/\d{1,20}(\/\d{1,20})?$/;
 const TYPES = ["suggestion", "bug"];
@@ -77,13 +78,33 @@ export async function withSlots<T>(slots: Slot[], write: () => Promise<T>): Prom
 
 // Callables resolve the player from the session
 export function forPlayer(handler: (author: Author, data: any, uid: string) => Promise<unknown>,
-  options: CallableOptions = OPTIONS) {
+  options: CallableOptions = OPTIONS, recheck = PLAYER_RECHECK) {
   return onCall(options, async (request) => {
     const uid = signedIn(request);
-    const author = await requireAuthor(uid);
+    const author = await requireAuthor(uid, recheck);
     const touched = touchUser(author.playerId, "app", { uid });
     try {
       return await handler(author, request.data ?? {}, uid);
+    } finally {
+      await touched;
+    }
+  });
+}
+
+// Without a verified player, public items only
+export function forReader(slot: string, read: (viewer: Author | undefined, data: any) => Promise<unknown>) {
+  return onCall(OPTIONS, async (request) => {
+    const uid = signedIn(request);
+    const found = await findAuthor(uid, true, PLAYER_RECHECK);
+    const viewer = typeof found === "string" ? undefined : found;
+    const touched = viewer === undefined ? undefined : touchUser(viewer.playerId, "app", { uid });
+    try {
+      return await withSlots([[`${slot}_${viewer?.playerId ?? `uid_${uid}`}`, READS_PER_HOUR, anHourInMilliseconds]],
+        () => read(viewer, request.data ?? {}));
+    } catch (e) {
+      // Could be the caller's own report
+      if (typeof found === "string" && e instanceof HttpsError && e.code === "not-found") throw authorError(found);
+      throw e;
     } finally {
       await touched;
     }

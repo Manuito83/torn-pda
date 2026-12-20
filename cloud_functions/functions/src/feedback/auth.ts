@@ -4,8 +4,8 @@ import * as admin from "firebase-admin";
 import { timingSafeEqual } from "crypto";
 import { INVALID_KEY_ERRORS, getUserBasic } from "../shared/torn_api";
 import { anHourInMilliseconds } from "../shared/helpers";
-import { OPTIONS, forPlayer, signedIn } from "./feedback";
-import { Author, isModerator, requireAuthor } from "./author";
+import { OPTIONS, Slot, forPlayer, signedIn, withSlots } from "./feedback";
+import { Author, PLAYER_RECHECK, RECENT_KEY, authorError, isModerator, requireAuthor } from "./author";
 import { deny, invalid } from "./input";
 import { openModSession } from "./mod_session";
 import { FIRST_PIN_VERSION, PIN_SECRET_NAMES, PIN_VERSION, hashPinWith, keyedWith, pinRecord, pinRef } from "./pin_hash";
@@ -13,7 +13,7 @@ import { FIRST_PIN_VERSION, PIN_SECRET_NAMES, PIN_VERSION, hashPinWith, keyedWit
 export const tokenSecret = defineSecret("FEEDBACK_TOKEN_SECRET");
 export const pinSecrets = PIN_SECRET_NAMES.map((name) => defineSecret(name));
 const PASS_MS = 12 * anHourInMilliseconds;
-const MOD_RECHECK_MS = anHourInMilliseconds;
+const PIN_CHANGES_PER_HOUR = 10;
 const LOCK_MS = 15 * 60 * 1000;
 const MAX_FAILURES = 5;
 const TORN_TIMEOUT_MS = 8000;
@@ -138,18 +138,28 @@ export async function login(apiKey: string, pin: unknown) {
   return passFor(player, await requirePin(player, pin));
 }
 
+const pinSlots = (player: Author): Slot[] => [[`feedback_pin_${player.playerId}`, PIN_CHANGES_PER_HOUR, anHourInMilliseconds]];
+
 // A moderator's first PIN needs the script
 async function savePin(player: Author, data: any) {
   const newPin = typeof data.newPin === "string" && PIN.test(data.newPin) ? data.newPin : invalid("newPin");
   const hadPin = await requirePin(player, data.currentPin);
-  if (!hadPin && await isModerator(player.playerId)) deny("mod_first_pin_admin", player);
-  return cutPasses(player.playerId, { ...await newPinRecord(newPin), setAt: admin.firestore.Timestamp.now() });
+  if (!hadPin) {
+    if (await isModerator(player.playerId)) deny("mod_first_pin_admin", player);
+    if (Date.now() - (player.keyAt ?? 0) >= RECENT_KEY.afterMs) {
+      if (player.unanswered !== undefined) throw authorError(player.unanswered);
+      badPass("token_expired");
+    }
+  }
+  return withSlots(pinSlots(player), async () =>
+    cutPasses(player.playerId, { ...await newPinRecord(newPin), setAt: admin.firestore.Timestamp.now() }));
 }
 
+// Undefined if there was no PIN
 async function dropPin(player: Author, data: any) {
   if (await isModerator(player.playerId)) deny("mod_pin_remove_admin", player);
-  await requirePin(player, data.currentPin);
-  return cutPasses(player.playerId);
+  if (!await requirePin(player, data.currentPin)) return undefined;
+  return withSlots(pinSlots(player), () => cutPasses(player.playerId));
 }
 
 export async function setPin(player: Author, data: any) {
@@ -157,7 +167,9 @@ export async function setPin(player: Author, data: any) {
 }
 
 export async function removePin(player: Author, data: any) {
-  return passFor(player, false, await dropPin(player, data));
+  const cutAt = await dropPin(player, data);
+  if (cutAt === undefined) throw new HttpsError("failed-precondition", "No PIN", { reason: "no_pin" });
+  return passFor(player, false, cutAt);
 }
 
 export async function resetPin(data: any) {
@@ -170,7 +182,7 @@ export async function resetPin(data: any) {
 export const setPinFromApp = forPlayer(async (player, data) => {
   await savePin(player, data);
   return { hasPin: true };
-}, PIN_OPTIONS);
+}, PIN_OPTIONS, { ...PLAYER_RECHECK, ...RECENT_KEY });
 
 export const removePinFromApp = forPlayer(async (player, data) => {
   await dropPin(player, data);
@@ -181,7 +193,7 @@ export const removePinFromApp = forPlayer(async (player, data) => {
 export const modUnlock = onCall(PIN_OPTIONS, async (request) => {
   const uid = signedIn(request);
   const quick = await requireAuthor(uid);
-  const player = await isModerator(quick.playerId) ? await requireAuthor(uid, MOD_RECHECK_MS) : quick;
+  const player = await isModerator(quick.playerId) ? await requireAuthor(uid, RECENT_KEY) : quick;
   if (!await isModerator(player.playerId)) deny("not_moderator");
   if (!await requirePin(player, request.data?.pin)) deny("mod_first_pin_admin");
   return { unlockedUntil: await openModSession(uid, player.playerId) };

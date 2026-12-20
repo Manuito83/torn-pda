@@ -15,7 +15,7 @@ import { touchUser } from "./users";
 import { keyed, login, pinSecrets, readPass, removePin, resetPin, setPin, tokenSecret, tornKey } from "./auth";
 import { Slot, castVote, createFeedback, stateOf, withSlots } from "./feedback";
 import { Author, asModerator, givenPlayer, isOwner, moderatorName, requireOwner } from "./author";
-import { deny, invalid } from "./input";
+import { deny, invalid, networkOf } from "./input";
 import { TORN_EXTRA_SECRETS } from "../shared/keys";
 
 const KEYS = [["web", defineSecret("FEEDBACK_API_KEY_WEB")], ["bot", defineSecret("FEEDBACK_API_KEY_BOT")]] as const;
@@ -24,8 +24,9 @@ const READS_PER_CLIENT: Record<Client, number> = { web: 30000, bot: 6000 };
 const READ_SHARDS = 50;
 const LOGINS_PER_CLIENT = 600;
 const LOGINS_PER_IP = 30;
+const LOGINS_PER_NETWORK = 90;
 const LOGINS_TOTAL_WEB = 3000;
-const REJECTIONS_PER_CLIENT = 600;
+const REJECTIONS_PER_CALLER = 60;
 const LOG_TTL_MS = 90 * aDayInMilliseconds;
 const MODERATION = ["moderate", "createBug", "resetPin"];
 const BOT_MODERATION = ["setStatus", "setTags"];
@@ -114,7 +115,7 @@ async function callerOf(client: Client, action: unknown, actor: unknown, token: 
   if (actor !== undefined) invalid("actor");
   if (token === undefined || action === "login") return { client };
   const pass = await readPass(token, client);
-  return { client, actor: { playerId: pass.p, name: pass.n, ...(pass.pin ? {} : { asPlayer: true }) } };
+  return { client, actor: { playerId: pass.p, name: pass.n, keyAt: pass.iat, ...(pass.pin ? {} : { asPlayer: true }) } };
 }
 
 function botAllows(action: unknown, data: any) {
@@ -147,8 +148,13 @@ function readSlots({ client }: Caller): Slot[] {
 }
 
 function loginSlots({ client, ip }: Caller): [string, number][] {
-  return ip === undefined ? [[`feedback_api_login_${client}`, LOGINS_PER_CLIENT]]
-    : [[`feedback_api_login_ip_${ipKey(ip)}`, LOGINS_PER_IP], ["feedback_api_login_web_total", LOGINS_TOTAL_WEB]];
+  if (ip === undefined) return [[`feedback_api_login_${client}`, LOGINS_PER_CLIENT]];
+  const network = networkOf(ip);
+  return [
+    [`feedback_api_login_ip_${ipKey(ip)}`, LOGINS_PER_IP],
+    ...(network === undefined ? [] : [[`feedback_api_login_net_${ipKey(network)}`, LOGINS_PER_NETWORK] as [string, number]]),
+    ["feedback_api_login_web_total", LOGINS_TOTAL_WEB],
+  ];
 }
 
 function logLine(client: Client, actor: Author | undefined, action: unknown, data: any, fields: Record<string, unknown>) {
@@ -168,8 +174,9 @@ function logLine(client: Client, actor: Author | undefined, action: unknown, dat
 }
 
 // False once the hourly limit is spent
-async function logRejection(client: Client, actor: Author | undefined, body: any, reason: string) {
-  const slot = await takeRateLimitSlot(`feedback_api_rejected_${client}`, REJECTIONS_PER_CLIENT, anHourInMilliseconds)
+async function logRejection({ client, ip }: Caller, actor: Author | undefined, body: any, reason: string) {
+  const who = actor?.playerId ?? (ip === undefined ? "unknown" : ipKey(ip));
+  const slot = await takeRateLimitSlot(`feedback_api_rejected_${client}_${who}`, REJECTIONS_PER_CALLER, anHourInMilliseconds)
     .catch((e) => {
       logger.warn(`Feedback API: rejection slot failed: ${e}`);
       return 0;
@@ -210,9 +217,10 @@ async function run(caller: Caller, action: unknown, data: any) {
     return result;
   }
   const write = WRITES.get(action as string) ?? invalid("action");
-  const actor = MODERATION.includes(action as string) ? await mustModerate(caller) : caller.actor ?? forbidden();
+  const moderates = MODERATION.includes(action as string);
+  const actor = moderates ? await mustModerate(caller) : caller.actor ?? forbidden();
   const slots: Slot[] = action === "moderate" && data.moderation === "getSource" ? readSlots(caller)
-    : [[`feedback_api_${caller.client}`, WRITES_PER_CLIENT, anHourInMilliseconds]];
+    : [[`feedback_api_${moderates ? "mod_" : ""}${caller.client}`, WRITES_PER_CLIENT, anHourInMilliseconds]];
   const result: any = await withSlots(slots, () => write(actor, data));
   await logLine(caller.client, actor, action, { ...data, feedbackId: result?.feedbackId ?? data.feedbackId, number: result?.number ?? data.number }, { result: "ok" });
   if (caller.client === "bot") await touchUser(actor.playerId, "bot");
@@ -244,7 +252,7 @@ export const api = onRequest({ region: "us-east4", timeoutSeconds: 60, maxInstan
     }
     const { reason, player } = (e.details ?? {}) as { reason?: string; player?: Author };
     if (reason !== undefined && LOGGED_REASONS.includes(reason) &&
-      !await logRejection(client, player ?? caller.actor, body, reason)) {
+      !await logRejection(caller, player ?? caller.actor, body, reason)) {
       response.status(429).json({ ok: false, error: "rate_limited", reason: "rate_limited" });
       return;
     }

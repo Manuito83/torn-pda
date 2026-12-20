@@ -1,7 +1,7 @@
 import { HttpsError } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
 import { aDayInMilliseconds, anHourInMilliseconds } from "../shared/helpers";
-import { MAX_IDS_PER_CALL, Slot, feedbackIdOf, feedbackRef, forPlayer, visibleTo, withSlots } from "./feedback";
+import { MAX_IDS_PER_CALL, Slot, feedbackIdOf, feedbackRef, forPlayer, forReader, visibleTo, withSlots } from "./feedback";
 import { Author, actsAsModerator } from "./author";
 import { cleanText, docId, invalid, notFound } from "./input";
 import { plain } from "./reads";
@@ -180,5 +180,4 @@ export const attachmentRequest = forPlayer(requestAttachment);
 export const attachmentConfirm = forPlayer((author, data) =>
   withSlots([[`feedback_confirm_${author.playerId}`, 30, anHourInMilliseconds]], () => confirmAttachment(author, data)));
 export const attachmentDelete = forPlayer(deleteAttachment);
-export const attachmentUrls = forPlayer((author, data) =>
-  withSlots([[`feedback_links_${author.playerId}`, 300, anHourInMilliseconds]], () => attachmentLinks(author, data)));
+export const attachmentUrls = forReader("feedback_links", attachmentLinks);
