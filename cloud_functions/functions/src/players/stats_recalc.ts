@@ -23,6 +23,7 @@ const booleanStats = [
   "stockMarketNotification",
   "factionAssistMessage",
   "retalsNotification",
+  "factionHeadlinesNotification",
   "forumsSubscriptionsNotification",
   "workStatsNotification",
 ];

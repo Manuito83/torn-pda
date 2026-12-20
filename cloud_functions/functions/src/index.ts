@@ -17,6 +17,7 @@ import { deactivateStale, deleteStale } from "./players/stale_users";
 import { sendTravelNotifications } from "./alerts/landing";
 import { sendRefillNotifications } from "./alerts/refills";
 import { evaluateRetals } from "./faction/retals";
+import { evaluateHeadlines } from "./faction/headlines_job";
 import { checkStocks, fillRestocks, oneTimeClean, deleteOldStocks, cleanupObsoleteRestocks } from "./stocks/foreign_stocks";
 import { restockNotify } from "./stocks/instant_restock_call";
 import { sendLootRangersNotification } from "./loot/rangers";
@@ -91,6 +92,10 @@ export const refills = {
 
 export const retals = {
   evaluateRetals: evaluateRetals
+};
+
+export const factionHeadlines = {
+  evaluateHeadlines: evaluateHeadlines
 };
 
 export * from "./players/players";

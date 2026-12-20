@@ -3,6 +3,7 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
 import { RECIPIENT_FACTION_FIELD, verifyAfterWrite } from "./verified_players";
 import { TORN_EXTRA_SECRETS } from "../shared/keys";
+import { HEADLINES_FACTIONS_PATH, HEADLINES_FIELD } from "../faction/headlines";
 
 export const onPlayerAdded = onDocumentCreated(
   {
@@ -142,6 +143,10 @@ export const onPlayerDeleted = onDocumentDeleted(
 
     if (beforeStat.retalsNotification) {
       promises.push(manageStats("retalsNotification", -1));
+    }
+
+    if (beforeStat[HEADLINES_FIELD]) {
+      promises.push(manageStats(HEADLINES_FIELD, -1));
     }
 
     if (beforeStat.forumsSubscriptionsNotification) {
@@ -306,6 +311,9 @@ export const onPlayerUpdated = onDocumentUpdated({
       )
     );
 
+  if (!!beforeStat[HEADLINES_FIELD] !== !!afterStat[HEADLINES_FIELD])
+    promises.push(manageStats(HEADLINES_FIELD, afterStat[HEADLINES_FIELD] ? 1 : -1));
+
   if (beforeStat.forumsSubscriptionsNotification !== afterStat.forumsSubscriptionsNotification)
     promises.push(
       manageStats("forumsSubscriptionsNotification", afterStat.forumsSubscriptionsNotification ? 1 : -1
@@ -413,6 +421,15 @@ export const onPlayerUpdated = onDocumentUpdated({
     });
   }
 
+  const headlinesFaction = afterStat[RECIPIENT_FACTION_FIELD];
+  if (afterStat[HEADLINES_FIELD] === true && afterStat.active !== false &&
+    Number.isSafeInteger(headlinesFaction) && headlinesFaction > 0 &&
+    (beforeStat[HEADLINES_FIELD] !== true || beforeStat.active === false ||
+      beforeStat[RECIPIENT_FACTION_FIELD] !== headlinesFaction)) {
+    // Also lets the job retry keys now
+    promises.push(admin.database().ref(`${HEADLINES_FACTIONS_PATH}/${headlinesFaction}/retryAt`).set(0));
+  }
+
   await Promise.all(promises);
 });
 
@@ -483,6 +500,7 @@ const RECOVERY_FIELDS: readonly string[] = [
   "retalsNotification",
   "retalsNotificationHost",
   "retalsNotificationDonor",
+  HEADLINES_FIELD,
   "forumsSubscriptionsNotification",
   "lootAlerts",
   "lootRangersNotification",

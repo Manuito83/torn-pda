@@ -7,11 +7,10 @@ import { isDiscreetNow } from "../shared/helpers";
 import { RECIPIENT_FACTION_FIELD } from "../players/verified_players";
 import { getFactionSelections, INVALID_KEY_ERRORS, isApiKey } from "../shared/torn_api";
 import { TORN_EXTRA_SECRETS } from "../shared/keys";
-import { createHash } from "crypto";
+import { keepRejectedOf, keyHash, recentRejections, sameRejected } from "../shared/rejected_keys";
 
 const maxKeysPerCycle = 5;
 const tornTimeoutMs = 60 * 1000;
-const rejectedRetryMs = 60 * 60 * 1000;
 
 export const evaluateRetals = onSchedule(
     {
@@ -137,8 +136,7 @@ async function checkFaction(id: any, factionsList: any, db: any, refFactions: an
             }
 
             // Update the faction apiKey and rejected hosts
-            const hostHashes = new Set(hosts.map((host) => keyHash(host.apiKey)));
-            const rejectedHosts = Object.fromEntries(Object.entries(rejected).filter(([hash]) => hostHashes.has(hash)));
+            const rejectedHosts = keepRejectedOf(rejected, hosts.map((host) => host.apiKey));
             if (apiKey !== savedApi) {
                 promisesFaction.push(db.ref(`retals/factions/${ownFactionId}/api`).set(apiKey));
             }
@@ -401,22 +399,6 @@ async function checkFaction(id: any, factionsList: any, db: any, refFactions: an
 
 async function getFactionAttacks(factionId: number, apiKey: string) {
     return getFactionSelections(factionId, "basic,attacks", apiKey, "PDA-App", tornTimeoutMs);
-}
-
-// Stored instead of the key
-function keyHash(apiKey: string) {
-    return createHash("sha256").update(apiKey).digest("hex").slice(0, 16);
-}
-
-function recentRejections(saved: any, now: number): Record<string, number> {
-    if (typeof saved !== "object" || saved === null) return {};
-    return Object.fromEntries(Object.entries(saved)
-        .filter(([, at]) => typeof at === "number" && now - at < rejectedRetryMs)) as Record<string, number>;
-}
-
-function sameRejected(current: Record<string, number>, saved: any) {
-    const sorted = (rejected: any) => JSON.stringify(Object.entries(rejected ?? {}).sort());
-    return sorted(current) === sorted(typeof saved === "object" ? saved : {});
 }
 
 function warnNoHost(subscribers: any[]) {

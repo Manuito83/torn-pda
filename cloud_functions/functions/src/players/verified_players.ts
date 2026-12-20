@@ -6,7 +6,7 @@ import { returnRateLimitSlot, takeRateLimitSlot } from "../shared/rate_limit";
 import { aDayInMilliseconds, anHourInMilliseconds } from "../shared/helpers";
 import { TORN_EXTRA_SECRETS } from "../shared/keys";
 
-// Assist and retals members by verifiedFaction
+// Assist, retals and headlines members by verifiedFaction
 const VERIFIED_RECIPIENTS = true;
 export const RECIPIENT_FACTION_FIELD = VERIFIED_RECIPIENTS ? "verifiedFaction" : "faction";
 
@@ -80,7 +80,8 @@ export function verifiedUpdate(uid: string, player: any, profile: any, now: numb
 }
 
 function wantsVerification(player: any) {
-  return player.factionAssistMessage === true || player.retalsNotification === true;
+  return player.factionAssistMessage === true || player.retalsNotification === true ||
+    player.factionHeadlinesNotification === true;
 }
 
 // "key" also clears when Torn is down
