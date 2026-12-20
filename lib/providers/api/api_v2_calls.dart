@@ -10,6 +10,7 @@ import 'package:torn_pda/models/api_v2/torn_v2.enums.swagger.dart' as enums;
 import 'package:torn_pda/models/api_v2/torn_v2.swagger.dart';
 import 'package:torn_pda/models/chat/chat_faction_headlines.dart';
 import 'package:torn_pda/models/inventory/inventory_v2_model.dart';
+import 'package:torn_pda/models/json_values.dart';
 import 'package:torn_pda/models/player_list_page.dart';
 import 'package:torn_pda/models/profile/other_profile_model/other_profile_pda.dart';
 import 'package:torn_pda/models/profile/own_profile_misc.dart';
@@ -67,6 +68,7 @@ class ApiCallsV2 {
   static Future<dynamic> getUserProfileMiscAndMarket_v2({
     bool includeOrganizedCrime = false,
     bool includeVirus = false,
+    BadFieldCallback? onBadField,
   }) async {
     final apiCaller = Get.find<ApiCallerController>();
     final apiResponse = await apiCaller.enqueueApiCall<dynamic>(
@@ -86,6 +88,7 @@ class ApiCallsV2 {
       apiResponse as Map<String, dynamic>,
       includeOrganizedCrime: includeOrganizedCrime,
       includeVirus: includeVirus,
+      onBadField: onBadField,
     );
   }
 
@@ -93,9 +96,10 @@ class ApiCallsV2 {
     Map<String, dynamic> apiResponse, {
     bool includeOrganizedCrime = false,
     bool includeVirus = false,
+    BadFieldCallback? onBadField,
   }) {
     try {
-      final ownProfileMisc = OwnProfileMisc.fromJson(apiResponse);
+      final ownProfileMisc = OwnProfileMisc.fromJson(apiResponse, onBadField: onBadField);
 
       UserItemMarketResponse? market;
       try {
@@ -129,8 +133,12 @@ class ApiCallsV2 {
       if (includeVirus && apiResponse.containsKey("virus")) {
         final node = apiResponse["virus"];
         if (!_isSelectionError(node)) {
-          virusResolved = true;
-          if (node != null) virus = UserVirus.fromJson(_deepCastJson(node) as Map<String, dynamic>);
+          try {
+            if (node != null) virus = UserVirus.fromJson(_deepCastJson(node) as Map<String, dynamic>);
+            virusResolved = true;
+          } catch (_) {
+            onBadField?.call("virus", jsonTypeName(node));
+          }
         }
       }
 

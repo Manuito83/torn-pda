@@ -103,10 +103,14 @@ class TravelClocksController extends ChangeNotifier {
   }
 
   void useProfile(OwnProfileExtended? profile) {
-    final status = profile?.status;
-    final away =
-        status?.state == 'Abroad' || isInForeignHospital(state: status?.state, description: status?.description);
-    _follow(away ? CountryHelper.fromName(profile?.travel?.destination) : null);
+    final state = profile?.status?.state;
+    final description = profile?.status?.description;
+    final destination = profile?.travel?.destination;
+    // Missing data does not mean back home
+    if (state == null || (state == 'Hospital' && description == null)) return;
+    final away = state == 'Abroad' || isInForeignHospital(state: state, description: description);
+    if (away && destination == null) return;
+    _follow(away ? CountryHelper.fromName(destination) : null);
     _profile = profile;
     _changed();
   }

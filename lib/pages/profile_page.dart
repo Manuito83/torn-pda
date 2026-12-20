@@ -387,12 +387,14 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
   void _onUserFetched(OwnProfileExtended user) {
     // If max values have decreased or were never initialized
-    if (_customEnergyTrigger! > user.energy!.maximum! || _customEnergyTrigger == 0) {
-      _customEnergyTrigger = user.energy!.maximum;
+    final maxEnergy = user.energy?.maximum;
+    if (maxEnergy != null && (_customEnergyTrigger! > maxEnergy || _customEnergyTrigger == 0)) {
+      _customEnergyTrigger = maxEnergy;
       Prefs().setEnergyNotificationValue(_customEnergyTrigger!);
     }
-    if (_customNerveTrigger! > user.nerve!.maximum! || _customNerveTrigger == 0) {
-      _customNerveTrigger = user.nerve!.maximum;
+    final maxNerve = user.nerve?.maximum;
+    if (maxNerve != null && (_customNerveTrigger! > maxNerve || _customNerveTrigger == 0)) {
+      _customNerveTrigger = maxNerve;
       Prefs().setNerveNotificationValue(_customNerveTrigger!);
     }
 
@@ -455,7 +457,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                         child: Column(
                           children: <Widget>[
                             if (_showTicker) _urgentStrip(),
-                            _headerIcons(),
+                            _guarded('Header', _headerIcons),
                             Column(children: _returnSections()),
                             const SizedBox(height: 70),
                           ],
@@ -599,7 +601,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
             children: [
               if (_user?.name != null && _user!.name!.isNotEmpty)
                 Semantics(
-                  label: "[${_user!.name}] - Level ${_user!.level}",
+                  label: "[${_user!.name}] - Level ${_user!.level ?? '?'}",
                   onTapHint: "Show online status",
                   onLongPressHint: "Copy ID to clipboard",
                   child: GestureDetector(
@@ -609,9 +611,9 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                       Color textColor = Colors.white;
                       IconData statusIcon;
 
-                      final DateTime lastActionTime = DateTime.fromMillisecondsSinceEpoch(
-                        _user!.lastAction!.timestamp! * 1000,
-                      );
+                      final lastActionTimestamp = _user!.lastAction?.timestamp;
+                      if (lastActionTimestamp == null) return;
+                      final DateTime lastActionTime = DateTime.fromMillisecondsSinceEpoch(lastActionTimestamp * 1000);
 
                       final timeFormatter = TimeFormatter(
                         inputTime: lastActionTime,
@@ -745,9 +747,9 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                                   padding: const EdgeInsets.only(right: 5),
                                   child: Text(_user!.name!, style: const TextStyle(color: Colors.white)),
                                 ),
-                                if (_user!.lastAction!.status == "Offline")
+                                if (_user!.lastAction?.status == "Offline")
                                   const Icon(Icons.remove_circle, size: 14, color: Colors.grey)
-                                else
+                                else if (_user!.lastAction?.status != null)
                                   _user!.lastAction!.status == "Idle"
                                       ? const Icon(Icons.adjust, size: 14, color: Colors.orange)
                                       : Icon(Icons.circle, size: 14, color: Colors.green[400]),
@@ -774,7 +776,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
-                                      "[${_user!.playerId}] - Level ${_user!.level}",
+                                      "[${_user!.playerId ?? '?'}] - Level ${_user!.level ?? '?'}",
                                       style: const TextStyle(fontSize: 10, color: Colors.white),
                                     ),
                                     const Padding(
@@ -883,7 +885,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                 builder: (context) => ProfileOptionsPage(
                   callBackTimings: _callBackFromNotificationOptions,
                   user: _user,
-                  apiValid: _apiGoodData,
+                  apiValid: _apiGoodData && _user?.energy?.maximum != null && _user?.nerve?.maximum != null,
                   statsData: _statsChartModel,
                 ),
               ),
@@ -966,12 +968,36 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
           if (_showHeaderIcons)
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-              child: StatusIconsWrap(user: _user, openBrowser: _launchBrowser, settingsProvider: _settingsProvider),
+              child: _user!.icons == null
+                  ? _unavailable('Icons')
+                  : StatusIconsWrap(user: _user, openBrowser: _launchBrowser, settingsProvider: _settingsProvider),
             ),
         ],
       ),
     );
   }
+
+  Widget _unavailable(String what) =>
+      Text('$what unavailable', style: const TextStyle(fontSize: 12, color: Colors.orange));
+
+  Widget _unavailableCard(String name) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(15),
+      child: Row(children: [_unavailable(name)]),
+    ),
+  );
+
+  Widget _guarded(String name, Widget Function() build) {
+    try {
+      return build();
+    } catch (e, trace) {
+      _profileApi.reportBrokenSection(name, e, trace);
+      return Padding(padding: const EdgeInsets.fromLTRB(20, 5, 20, 5), child: _unavailableCard(name));
+    }
+  }
+
+  Widget _paddedSection(String name, Widget Function() build) =>
+      _guarded(name, () => Padding(padding: const EdgeInsets.fromLTRB(20, 5, 20, 5), child: build()));
 
   Widget _shortcutsCarrousel() {
     void openShortcutsEditor() {
@@ -1249,15 +1275,19 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   }
 
   Card _playerStatus() {
+    // Revive buttons fetch it again if null
+    final reviveUser = _user!.hasSharedFields ? _user : null;
+
     Widget descriptionWidget() {
-      if (_user!.status!.state == 'Okay') {
+      if (_user!.status?.state == 'Okay') {
         return const SizedBox.shrink();
       } else {
-        String? descriptionText = _user!.status!.description!;
+        String? descriptionText = _user!.status?.description ?? '';
+        final details = _user!.status?.details ?? '';
 
         // Is there a detailed description? Add it.
-        if (_user!.status!.details != '') {
-          descriptionText += '- ${_user!.status!.details}';
+        if (details != '') {
+          descriptionText += '- $details';
         }
 
         // Causing player ID (jailed of hospitalized the user)
@@ -1266,14 +1296,14 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         String? causingId = '';
         if (matches.isNotEmpty) {
           final RegExp expId = RegExp("(?!XID=)([0-9])+");
-          final id = expId.allMatches(_user!.status!.details!).map((m) => m[0]);
-          causingId = id.first;
+          final id = expId.allMatches(details).map((m) => m[0]);
+          causingId = id.firstOrNull ?? '';
         }
 
         // If there is a player causing it, add a span to click and go to the
         // profile, otherwise return just the description text
         Widget detailsWidget;
-        if (_user!.status!.details != '') {
+        if (details != '') {
           if (causingId != '') {
             detailsWidget = GestureDetector(
               child: RichText(
@@ -1337,14 +1367,14 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     bool repatriated = false;
 
     Color? stateColor;
-    if (_user!.status!.color == 'red') {
+    if (_user!.status?.color == 'red') {
       stateColor = _themeProvider!.getTextColor(Colors.red);
-      if (_user!.travel!.timeLeft! > 0) {
+      if ((_user!.travel?.timeLeft ?? 0) > 0) {
         repatriated = true;
       }
-    } else if (_user!.status!.color == 'green') {
+    } else if (_user!.status?.color == 'green') {
       stateColor = Colors.green;
-    } else if (_user!.status!.color == 'blue') {
+    } else if (_user!.status?.color == 'blue') {
       stateColor = Colors.blue;
     }
 
@@ -1379,10 +1409,12 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                 decoration: BoxDecoration(
                   boxShadow: [
                     BoxShadow(
-                      color: _user!.status!.color! == 'green'
+                      color: _user!.status?.color == 'green'
                           ? Colors.green
-                          : _user!.status!.color! == "red"
+                          : _user!.status?.color == "red"
                           ? Colors.red
+                          : _user!.status?.color == null
+                          ? Colors.transparent
                           : Colors.blue,
                       blurRadius: 4.0,
                       spreadRadius: 0.5,
@@ -1425,8 +1457,8 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                                 },
                                 child: RankedWarMini(
                                   rankedWar: _factionRankedWar,
-                                  playerFactionName: _user!.faction!.factionName,
-                                  playerFactionTag: _user!.faction!.factionTag,
+                                  playerFactionName: _user!.faction?.factionName,
+                                  playerFactionTag: _user!.faction?.factionTag ?? '',
                                 ),
                               ),
                               if (warInFuture)
@@ -1454,13 +1486,13 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                                 Row(
                                   children: [
                                     const SizedBox(width: 60, child: Text('Status: ')),
-                                    Text(_user!.status!.state!),
+                                    Text(_user!.status?.state ?? 'Unavailable'),
                                     stateBall(),
                                   ],
                                 ),
-                                if (_user!.status!.color == 'red' && _user!.status!.state == "Hospital")
+                                if (_user!.status?.color == 'red' && _user!.status?.state == "Hospital")
                                   _notificationIcon(ProfileNotification.hospital),
-                                if (_user!.status!.color == 'red' && _user!.status!.state == "Jail")
+                                if (_user!.status?.color == 'red' && _user!.status?.state == "Jail")
                                   _notificationIcon(ProfileNotification.jail),
                               ],
                             ),
@@ -1477,13 +1509,13 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                                     Row(
                                       children: [
                                         const SizedBox(width: 60, child: Text('Status: ')),
-                                        Text(_user!.status!.state!),
+                                        Text(_user!.status?.state ?? 'Unavailable'),
                                         stateBall(),
                                       ],
                                     ),
-                                    if (_user!.status!.color == 'red' && _user!.status!.state == "Hospital")
+                                    if (_user!.status?.color == 'red' && _user!.status?.state == "Hospital")
                                       _notificationIcon(ProfileNotification.hospital),
-                                    if (_user!.status!.color == 'red' && _user!.status!.state == "Jail")
+                                    if (_user!.status?.color == 'red' && _user!.status?.state == "Jail")
                                       _notificationIcon(ProfileNotification.jail),
                                   ],
                                 ),
@@ -1513,22 +1545,22 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                           MarketStatusCard(marketModel: _marketItemsV2!, launchBrowser: _launchBrowser),
                         if (!_dedicatedTravelCard) _travelWidget(),
                         descriptionWidget(),
-                        if (_user!.status!.state == 'Hospital' && _w.nukeReviveActive)
+                        if (_user!.status?.state == 'Hospital' && _w.nukeReviveActive)
                           Padding(
                             padding: const EdgeInsets.only(left: 13, top: 10),
                             child: NukeReviveButton(
                               themeProvider: _themeProvider,
-                              user: _user,
+                              user: reviveUser,
                               webViewProvider: _webViewProvider,
                               settingsProvider: _settingsProvider,
                             ),
                           ),
-                        if (_user!.status!.state == 'Hospital' && _w.uhcReviveActive)
+                        if (_user!.status?.state == 'Hospital' && _w.uhcReviveActive)
                           Padding(
                             padding: const EdgeInsets.only(left: 13, top: 10),
                             child: UhcReviveButton(
                               themeProvider: _themeProvider,
-                              user: _user,
+                              user: reviveUser,
                               webViewProvider: _webViewProvider,
                               settingsProvider: _settingsProvider,
                             ),
@@ -1545,52 +1577,52 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                             ),
                           ),
                         */
-                        if (_user!.status!.state == 'Hospital' && _w.wtfReviveActive)
+                        if (_user!.status?.state == 'Hospital' && _w.wtfReviveActive)
                           Padding(
                             padding: const EdgeInsets.only(left: 13, top: 10),
                             child: WtfReviveButton(
                               themeProvider: _themeProvider,
-                              user: _user,
+                              user: reviveUser,
                               webViewProvider: _webViewProvider,
                               settingsProvider: _settingsProvider,
                             ),
                           ),
-                        if (_user!.status!.state == 'Hospital' && _w.midnightXReviveActive)
+                        if (_user!.status?.state == 'Hospital' && _w.midnightXReviveActive)
                           Padding(
                             padding: const EdgeInsets.only(left: 13, top: 10),
                             child: MidnightXReviveButton(
                               themeProvider: _themeProvider,
-                              user: _user,
+                              user: reviveUser,
                               webViewProvider: _webViewProvider,
                               settingsProvider: _settingsProvider,
                             ),
                           ),
-                        if (_user!.status!.state == 'Hospital' && _w.wolverinesReviveActive)
+                        if (_user!.status?.state == 'Hospital' && _w.wolverinesReviveActive)
                           Padding(
                             padding: const EdgeInsets.only(left: 13, top: 10),
                             child: WolverinesReviveButton(
                               themeProvider: _themeProvider,
-                              user: _user,
+                              user: reviveUser,
                               webViewProvider: _webViewProvider,
                               settingsProvider: _settingsProvider,
                             ),
                           ),
-                        if (_user!.status!.state == 'Hospital' && _w.combatReadyReviveActive)
+                        if (_user!.status?.state == 'Hospital' && _w.combatReadyReviveActive)
                           Padding(
                             padding: const EdgeInsets.only(left: 13, top: 10),
                             child: CombatReadyReviveButton(
                               themeProvider: _themeProvider,
-                              user: _user,
+                              user: reviveUser,
                               webViewProvider: _webViewProvider,
                               settingsProvider: _settingsProvider,
                             ),
                           ),
-                        if (_user!.status!.state == 'Hospital' && _w.asclepiusReviveActive)
+                        if (_user!.status?.state == 'Hospital' && _w.asclepiusReviveActive)
                           Padding(
                             padding: const EdgeInsets.only(left: 13, top: 10),
                             child: AsclepiusReviveButton(
                               themeProvider: _themeProvider,
-                              user: _user,
+                              user: reviveUser,
                               webViewProvider: _webViewProvider,
                               settingsProvider: _settingsProvider,
                             ),
@@ -1620,7 +1652,11 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   }
 
   Widget _travelWidget({bool repatriated = false}) {
-    if (_user!.status!.state == 'Traveling' || repatriated) {
+    if (_user!.status?.state == 'Traveling' || repatriated) {
+      if (_user!.travel?.departed == null || _user!.travel?.timestamp == null || _user!.travel?.timeLeft == null) {
+        return Row(children: [_unavailable('Travel data')]);
+      }
+
       final startTime = _user!.travel!.departed!;
       final endTime = _user!.travel!.timestamp!;
       final totalTravelTimeSeconds = endTime - startTime;
@@ -1714,16 +1750,17 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
               children: [
                 Row(
                   children: <Widget>[
-                    Flexible(child: Text('Arriving in ${_user!.travel!.destination} at $formattedTime')),
+                    Flexible(child: Text('Arriving in ${_user!.travel!.destination ?? '?'} at $formattedTime')),
                   ],
                 ),
-                TravelReturnWidget(
-                  destination: _user!.travel!.destination,
-                  settingsProvider: _settingsProvider,
-                  dateTimeArrival: dateTimeArrival,
-                  departed: _user!.travel!.departed,
-                  timestamp: _user!.travel!.timestamp,
-                ),
+                if (_user!.travel!.destination != null)
+                  TravelReturnWidget(
+                    destination: _user!.travel!.destination,
+                    settingsProvider: _settingsProvider,
+                    dateTimeArrival: dateTimeArrival,
+                    departed: _user!.travel!.departed,
+                    timestamp: _user!.travel!.timestamp,
+                  ),
               ],
             ),
           ],
@@ -1737,9 +1774,9 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   Card _travelCard() {
     Widget header;
     bool repatriated = false;
-    if (_user!.status!.state == "Traveling") {
+    if (_user!.status?.state == "Traveling") {
       header = _travelWidget();
-    } else if (_user!.status!.state == "Hospital" && _user!.travel!.timeLeft! > 0) {
+    } else if (_user!.status?.state == "Hospital" && (_user!.travel?.timeLeft ?? 0) > 0) {
       header = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1751,7 +1788,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         ],
       );
       repatriated = true;
-    } else if (_user!.status!.state == "Abroad") {
+    } else if (_user!.status?.state == "Abroad") {
       header = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1773,7 +1810,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                         children: [
                           Text("VISIT", style: TextStyle(fontSize: 8, color: _themeProvider!.mainText)),
                           Text(
-                            _user!.travel!.destination!.toUpperCase(),
+                            _user!.travel?.destination?.toUpperCase() ?? '?',
                             style: TextStyle(fontSize: 8, color: _themeProvider!.mainText),
                           ),
                         ],
@@ -1799,13 +1836,16 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                 BasketReadyIcon(controller: _basketReady, profile: _user, launchBrowser: _launchBrowser),
             ],
           ),
-          TravelReturnWidget(
-            destination: _user!.travel!.destination,
-            settingsProvider: _settingsProvider,
-            dateTimeArrival: DateTime.now(),
-            departed: _user!.travel!.departed,
-            timestamp: _user!.travel!.timestamp,
-          ),
+          if (_user!.travel?.destination == null)
+            _unavailable('Travel data')
+          else
+            TravelReturnWidget(
+              destination: _user!.travel!.destination,
+              settingsProvider: _settingsProvider,
+              dateTimeArrival: DateTime.now(),
+              departed: _user!.travel!.departed,
+              timestamp: _user!.travel!.timestamp,
+            ),
         ],
       );
     } else {
@@ -1996,8 +2036,8 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     }
 
     Widget buttonsRow;
-    if (_user!.status!.state == "Traveling" || repatriated) {
-      if (_user!.travel!.timeLeft! > 180) {
+    if (_user!.status?.state == "Traveling" || repatriated) {
+      if ((_user!.travel?.timeLeft ?? 181) > 180) {
         buttonsRow = Padding(
           padding: const EdgeInsets.only(top: 14),
           child: Row(
@@ -2120,13 +2160,11 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                                       center: FittedBox(
                                         fit: BoxFit.fitWidth,
                                         child: Text(
-                                          '${_user!.energy!.current}/${_user!.energy!.maximum}',
+                                          _barText(_user!.energy?.current, _user!.energy?.maximum),
                                           style: const TextStyle(color: Colors.black),
                                         ),
                                       ),
-                                      percent: _user!.energy!.current! / _user!.energy!.maximum! > 1.0
-                                          ? 1.0
-                                          : _user!.energy!.current! / _user!.energy!.maximum!,
+                                      percent: _barPercent(_user!.energy?.current, _user!.energy?.maximum),
                                     ),
                                   ),
                                 ),
@@ -2186,13 +2224,11 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                               center: FittedBox(
                                 fit: BoxFit.fitWidth,
                                 child: Text(
-                                  '${_user!.nerve!.current}/${_user!.nerve!.maximum}',
+                                  _barText(_user!.nerve?.current, _user!.nerve?.maximum),
                                   style: const TextStyle(color: Colors.black),
                                 ),
                               ),
-                              percent: _user!.nerve!.current! / _user!.nerve!.maximum! > 1.0
-                                  ? 1.0
-                                  : _user!.nerve!.current! / _user!.nerve!.maximum!,
+                              percent: _barPercent(_user!.nerve?.current, _user!.nerve?.maximum),
                             ),
                           ),
                         ],
@@ -2230,13 +2266,11 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                           center: FittedBox(
                             fit: BoxFit.fitWidth,
                             child: Text(
-                              '${_user!.happy!.current}/${_user!.happy!.maximum}',
+                              _barText(_user!.happy?.current, _user!.happy?.maximum),
                               style: const TextStyle(color: Colors.black),
                             ),
                           ),
-                          percent: _user!.happy!.current! / _user!.happy!.maximum! > 1.0
-                              ? 1.0
-                              : _user!.happy!.current! / _user!.happy!.maximum!,
+                          percent: _barPercent(_user!.happy?.current, _user!.happy?.maximum),
                         ),
                       ),
                     ],
@@ -2293,16 +2327,14 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                               center: FittedBox(
                                 fit: BoxFit.fitWidth,
                                 child: Text(
-                                  '${_user!.life!.current}/${_user!.life!.maximum}',
+                                  _barText(_user!.life?.current, _user!.life?.maximum),
                                   style: const TextStyle(color: Colors.black),
                                 ),
                               ),
-                              percent: _user!.life!.current! / _user!.life!.maximum! > 1.0
-                                  ? 1.0
-                                  : _user!.life!.current! / _user!.life!.maximum!,
+                              percent: _barPercent(_user!.life?.current, _user!.life?.maximum),
                             ),
                           ),
-                          if (_user!.status!.state == "Hospital")
+                          if (_user!.status?.state == "Hospital")
                             const Icon(Icons.local_hospital, size: 20, color: Colors.red)
                           else
                             const SizedBox.shrink(),
@@ -2321,10 +2353,18 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     );
   }
 
+  String _barText(int? current, int? maximum) =>
+      current == null && maximum == null ? 'Unavailable' : '${current ?? '?'}/${maximum ?? '?'}';
+
+  double _barPercent(int? current, int? maximum) {
+    if (current == null || maximum == null || maximum <= 0) return 0;
+    return (current / maximum).clamp(0.0, 1.0);
+  }
+
   Widget _barTime(String type) {
     switch (type) {
       case "energy":
-        if (_user!.energy!.fulltime == 0 || _user!.energy!.current! > _user!.energy!.maximum!) {
+        if ((_user!.energy?.fulltime ?? 0) == 0 || (_user!.energy!.current ?? 0) > (_user!.energy!.maximum ?? 0)) {
           return const SizedBox.shrink();
         } else {
           final time = _serverTime.add(Duration(seconds: _user!.energy!.fulltime!));
@@ -2339,7 +2379,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
           );
         }
       case "nerve":
-        if (_user!.nerve!.fulltime == 0 || _user!.nerve!.current! > _user!.nerve!.maximum!) {
+        if ((_user!.nerve?.fulltime ?? 0) == 0 || (_user!.nerve!.current ?? 0) > (_user!.nerve!.maximum ?? 0)) {
           return const SizedBox.shrink();
         } else {
           final time = _serverTime.add(Duration(seconds: _user!.nerve!.fulltime!));
@@ -2354,7 +2394,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
           );
         }
       case "happy":
-        if (_user!.happy!.fulltime == 0 || _user!.happy!.current! > _user!.happy!.maximum!) {
+        if ((_user!.happy?.fulltime ?? 0) == 0 || (_user!.happy!.current ?? 0) > (_user!.happy!.maximum ?? 0)) {
           return const SizedBox.shrink();
         } else {
           final time = _serverTime.add(Duration(seconds: _user!.happy!.fulltime!));
@@ -2369,7 +2409,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
           );
         }
       case "life":
-        if (_user!.life!.fulltime == 0 || _user!.life!.current! > _user!.life!.maximum!) {
+        if ((_user!.life?.fulltime ?? 0) == 0 || (_user!.life!.current ?? 0) > (_user!.life!.maximum ?? 0)) {
           return const SizedBox.shrink();
         } else {
           final time = _serverTime.add(Duration(seconds: _user!.life!.fulltime!));
@@ -2433,6 +2473,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     switch (profileNotification) {
       case ProfileNotification.travel:
         semanticsLabel += "for travel";
+        if (_user!.travel?.timestamp == null) return const SizedBox.shrink();
         _travelArrivalTime = DateTime.fromMillisecondsSinceEpoch(_user!.travel!.timestamp! * 1000);
         final timeDifference = _travelArrivalTime.difference(DateTime.now());
         secondsToGo = timeDifference.inSeconds;
@@ -2484,6 +2525,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
       case ProfileNotification.energy:
         semanticsLabel += "for energy";
+        if (_user!.energy?.isComplete != true) return const SizedBox.shrink();
         if (_user!.energy!.current! < _user!.energy!.maximum!) {
           if (_customEnergyTrigger! < _user!.energy!.maximum!) {
             final energyToGo = _customEnergyTrigger! - _user!.energy!.current!;
@@ -2543,6 +2585,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
       case ProfileNotification.nerve:
         semanticsLabel += "for nerve";
+        if (_user!.nerve?.isComplete != true) return const SizedBox.shrink();
         if (_user!.nerve!.current! < _user!.nerve!.maximum!) {
           if (_customNerveTrigger! < _user!.nerve!.maximum!) {
             final nerveToGo = _customNerveTrigger! - _user!.nerve!.current!;
@@ -2602,6 +2645,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
       case ProfileNotification.life:
         semanticsLabel += "for life";
+        if (_user!.life?.fulltime == null) return const SizedBox.shrink();
         secondsToGo = _user!.life!.fulltime;
         notificationsPending = _lifeNotificationsPending;
         _lifeNotificationTime = DateTime.now().add(Duration(seconds: _user!.life!.fulltime!));
@@ -2620,6 +2664,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
       case ProfileNotification.drugs:
         semanticsLabel += "for drugs";
+        if (_user!.cooldowns?.drug == null) return const SizedBox.shrink();
         secondsToGo = _user!.cooldowns!.drug;
         notificationsPending = _drugsNotificationsPending;
         _drugsNotificationTime = DateTime.now().add(Duration(seconds: _user!.cooldowns!.drug!));
@@ -2638,6 +2683,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
       case ProfileNotification.medical:
         semanticsLabel += "for medical";
+        if (_user!.cooldowns?.medical == null) return const SizedBox.shrink();
         secondsToGo = _user!.cooldowns!.medical;
         notificationsPending = _medicalNotificationsPending;
         _medicalNotificationTime = DateTime.now().add(Duration(seconds: _user!.cooldowns!.medical!));
@@ -2656,6 +2702,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
       case ProfileNotification.booster:
         semanticsLabel += "for booster";
+        if (_user!.cooldowns?.booster == null) return const SizedBox.shrink();
         secondsToGo = _user!.cooldowns!.booster;
         notificationsPending = _boosterNotificationsPending;
         _boosterNotificationTime = DateTime.now().add(Duration(seconds: _user!.cooldowns!.booster!));
@@ -2674,9 +2721,11 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
       case ProfileNotification.education:
         semanticsLabel += "for education";
-        if (_miscModel != null && _miscModel!.education.current != null) {
-          secondsToGo = _miscModel!.education.current!.until - (DateTime.now().millisecondsSinceEpoch ~/ 1000);
-          _educationNotificationTime = DateTime.fromMillisecondsSinceEpoch(_miscModel!.education.current!.until * 1000);
+        if (_miscModel?.education?.current != null) {
+          secondsToGo = _miscModel!.education!.current!.until - (DateTime.now().millisecondsSinceEpoch ~/ 1000);
+          _educationNotificationTime = DateTime.fromMillisecondsSinceEpoch(
+            _miscModel!.education!.current!.until * 1000,
+          );
         } else {
           secondsToGo = 0;
           _educationNotificationTime = DateTime.now();
@@ -2720,6 +2769,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
       case ProfileNotification.hospital:
         semanticsLabel += "for hospital";
+        if (_user!.status?.until == null) return const SizedBox.shrink();
         _hospitalReleaseTime = DateTime.fromMillisecondsSinceEpoch(_user!.status!.until! * 1000);
         secondsToGo = _hospitalReleaseTime.difference(DateTime.now()).inSeconds;
         notificationsPending = _hospitalNotificationsPending;
@@ -2755,6 +2805,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
       case ProfileNotification.jail:
         semanticsLabel += "for jail";
+        if (_user!.status?.until == null) return const SizedBox.shrink();
         _jailReleaseTime = DateTime.fromMillisecondsSinceEpoch(_user!.status!.until! * 1000);
         secondsToGo = _jailReleaseTime.difference(DateTime.now()).inSeconds;
         notificationsPending = _jailNotificationsPending;
@@ -2826,7 +2877,9 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       case ProfileNotification.raceStart:
         semanticsLabel += "for race start";
         if (_user?.icons?.icon17 != null) {
-          _raceStartTime = _parseRaceTime(_user!.icons!.icon17!.toString())!;
+          final raceStart = _parseRaceTime(_user!.icons!.icon17!.toString());
+          if (raceStart == null) return const SizedBox.shrink();
+          _raceStartTime = raceStart;
           secondsToGo = _raceStartTime.difference(DateTime.now()).inSeconds;
         }
         notificationsPending = _raceStartNotificationsPending;
@@ -2955,9 +3008,9 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
   Card _coolDowns() {
     bool showEducation = false;
-    if (_settingsProvider!.educationBarEnabled && _miscModel != null && _miscModel!.education.current != null) {
+    if (_settingsProvider!.educationBarEnabled && _miscModel?.education?.current != null) {
       final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      if (_miscModel!.education.current!.until > now) {
+      if (_miscModel!.education!.current!.until > now) {
         showEducation = true;
       }
     }
@@ -2970,17 +3023,20 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       }
     }
 
+    final cooldowns = _user!.cooldowns;
+    final cooldownsMissing = [cooldowns?.drug, cooldowns?.medical, cooldowns?.booster].contains(null);
+
     Widget cooldownItems;
-    if (_user!.cooldowns!.drug! > 0 ||
-        _user!.cooldowns!.booster! > 0 ||
-        _user!.cooldowns!.medical! > 0 ||
+    if ((cooldowns?.drug ?? 0) > 0 ||
+        (cooldowns?.booster ?? 0) > 0 ||
+        (cooldowns?.medical ?? 0) > 0 ||
         showEducation ||
         showVirus) {
       cooldownItems = Padding(
         padding: const EdgeInsets.only(left: 8),
         child: Column(
           children: <Widget>[
-            if (_user!.cooldowns!.drug! > 0)
+            if ((cooldowns?.drug ?? 0) > 0)
               Column(
                 children: <Widget>[
                   Row(
@@ -2998,7 +3054,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
               )
             else
               const SizedBox.shrink(),
-            if (_user!.cooldowns!.medical! > 0)
+            if ((cooldowns?.medical ?? 0) > 0)
               Column(
                 children: <Widget>[
                   Row(
@@ -3016,7 +3072,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
               )
             else
               const SizedBox.shrink(),
-            if (_user!.cooldowns!.booster! > 0)
+            if ((cooldowns?.booster ?? 0) > 0)
               Column(
                 children: <Widget>[
                   Row(
@@ -3075,6 +3131,8 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
           ],
         ),
       );
+    } else if (cooldownsMissing) {
+      cooldownItems = const SizedBox.shrink();
     } else {
       cooldownItems = const Row(
         children: <Widget>[Padding(padding: EdgeInsets.only(left: 10), child: Text("Nothing to report, well done!"))],
@@ -3092,6 +3150,8 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
               child: Text('COOLDOWNS', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             ),
             cooldownItems,
+            if (cooldownsMissing)
+              Padding(padding: const EdgeInsets.only(left: 8), child: _unavailable('Some cooldowns')),
             const SizedBox(height: 10),
           ],
         ),
@@ -3205,7 +3265,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   }
 
   Widget _educationCounter() {
-    final DateTime timeEnd = DateTime.fromMillisecondsSinceEpoch(_miscModel!.education.current!.until * 1000);
+    final DateTime timeEnd = DateTime.fromMillisecondsSinceEpoch(_miscModel!.education!.current!.until * 1000);
     final formattedTime = TimeFormatter(
       inputTime: timeEnd,
       timeFormatSetting: _settingsProvider!.currentTimeFormat,
@@ -3282,10 +3342,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
     final timeline = <Widget>[];
 
-    int? unreadCount = 0;
-    if (_user!.notifications != null) {
-      unreadCount = _user!.notifications!.events;
-    }
+    final unreadCount = _user!.notifications?.events;
 
     int loopCount = 1;
     int? maxCount;
@@ -3303,7 +3360,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       if (e.event == null) continue;
 
       // Determine font weight based on unread status
-      final FontWeight fontWeight = unreadCount! >= loopCount ? FontWeight.bold : FontWeight.normal;
+      final FontWeight fontWeight = (unreadCount ?? 0) >= loopCount ? FontWeight.bold : FontWeight.normal;
 
       // Adapt text
       e.event = processEventMessage(e.event!);
@@ -3395,15 +3452,17 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         ),
         collapsed: Padding(
           padding: const EdgeInsets.fromLTRB(25, 5, 20, 20),
-          child: Text(
-            unreadString,
-            style: TextStyle(
-              color: unreadCount == 0
-                  ? _themeProvider!.getTextColor(Colors.green)
-                  : _themeProvider!.getTextColor(Colors.red),
-              fontWeight: unreadCount == 0 ? FontWeight.normal : FontWeight.bold,
-            ),
-          ),
+          child: unreadCount == null
+              ? _unavailable('Unread count')
+              : Text(
+                  unreadString,
+                  style: TextStyle(
+                    color: unreadCount == 0
+                        ? _themeProvider!.getTextColor(Colors.green)
+                        : _themeProvider!.getTextColor(Colors.red),
+                    fontWeight: unreadCount == 0 ? FontWeight.normal : FontWeight.bold,
+                  ),
+                ),
         ),
         expanded: Padding(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
@@ -3416,39 +3475,23 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   Card _messagesTimeline() {
     int? maxToShow = _messagesShowNumber;
 
-    // Some users might an empty messages map. This is why we have the events parameters as dynamic
-    // in OwnProfile Model. We need to check if it contains several elements, in which case we
-    // create a map in a new variable. Otherwise, we return an empty Card.
-    var messages = <String, TornMessage>{};
-    if (_user!.messages.length > 0) {
-      _user!.messages.forEach((key, rawJson) {
-        try {
-          messages[key] = TornMessage.fromJson(rawJson);
-        } catch (e) {
-          messages[key] = TornMessage(
-            timestamp: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-            id: 0,
-            type: '',
-            title: 'Error parsing message',
-            seen: 1,
-            read: 1,
-          );
-        }
-      });
-    } else {
-      return const Card(
+    final messages = _user!.messages;
+    if (messages == null || messages.isEmpty) {
+      return Card(
         child: Row(
           children: [
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(
+                const Padding(
                   padding: EdgeInsets.all(15.0),
                   child: Text('MESSAGES', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 ),
                 Padding(
-                  padding: EdgeInsets.fromLTRB(25, 5, 20, 20),
-                  child: Text("You have no unread messages", style: TextStyle(color: Colors.green)),
+                  padding: const EdgeInsets.fromLTRB(25, 5, 20, 20),
+                  child: messages == null
+                      ? _unavailable('Messages')
+                      : const Text("You have no unread messages", style: TextStyle(color: Colors.green)),
                 ),
               ],
             ),
@@ -3462,7 +3505,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     // Get total of unread messages
     int unreadTotalCount = 0;
     messages.forEach((key, value) {
-      if (value.read == 0) {
+      if (value.read == false) {
         unreadTotalCount++;
       }
     });
@@ -3482,18 +3525,12 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     for (var i = 0; i < maxToShow; i++) {
       final msg = messages.values.elementAt(i);
 
-      if (msg.read == 0) {
+      if (msg.read == false) {
         unreadRecentCount++;
       }
 
-      // This is important, as title is dynamic (for some reason, Torn API return
-      // and int if the title is only a number...
-      if (msg.title is int) {
-        msg.title = msg.title.toString();
-      }
-
-      final String title = msg.title;
-      final Widget insideIcon = _messagesInsideIconCases(msg.type);
+      final String title = msg.title ?? '';
+      final Widget insideIcon = _messagesInsideIconCases(msg.type ?? '');
 
       IndicatorStyle iconBubble;
       iconBubble = IndicatorStyle(
@@ -3537,7 +3574,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                   ),
                 ),
                 const SizedBox(width: 10),
-                if (msg.read == 0)
+                if (msg.read == false)
                   GestureDetector(
                     child: Icon(Icons.markunread, color: Colors.green[600]),
                     onLongPress: () {
@@ -3586,7 +3623,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
             padding: const EdgeInsets.only(right: 5.0),
             child: Text(
               _occurrenceTimeFormatted(messageTime),
-              style: TextStyle(fontSize: 11, fontWeight: msg.seen == 0 ? FontWeight.bold : FontWeight.normal),
+              style: TextStyle(fontSize: 11, fontWeight: msg.seen == false ? FontWeight.bold : FontWeight.normal),
             ),
           ),
         ),
@@ -3802,14 +3839,16 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     final double totalEffective = _miscModel!.effectiveTotal;
 
     int? totalEffectiveModifier;
-    if (_miscModel!.battleStats?.total != null) {
-      totalEffectiveModifier =
-          ((totalEffective - _miscModel!.battleStats!.total!) * 100 / _miscModel!.battleStats!.total!).round();
+    final stats = _miscModel!.battleStats;
+    final allStatsKnown =
+        stats?.strength != null && stats?.defense != null && stats?.speed != null && stats?.dexterity != null;
+    if (allStatsKnown && (stats?.total ?? 0) > 0) {
+      totalEffectiveModifier = ((totalEffective - stats!.total!) * 100 / stats.total!).round();
     }
 
     String formatStatsPercent(int? stat, int? total) {
-      if (total == null || total <= 0) return ' (error)';
-      final pct = decimalFormat.format(stat! * 100 / total);
+      if (stat == null || total == null || total <= 0) return ' (error)';
+      final pct = decimalFormat.format(stat * 100 / total);
       return ' ($pct%)';
     }
 
@@ -4017,8 +4056,8 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            SelectionArea(child: Text('Rank: ${_user!.rank}')),
-                            SelectionArea(child: Text('Age: ${_user!.age}')),
+                            SelectionArea(child: Text('Rank: ${_user!.rank ?? '(error)'}')),
+                            SelectionArea(child: Text('Age: ${_user!.age ?? '(error)'}')),
                           ],
                         ),
                       ),
@@ -4720,29 +4759,29 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
     // ADDICTION
     Widget addictionWidget = const SizedBox.shrink();
-    if (_user!.icons.icon57 != null ||
-        _user!.icons.icon58 != null ||
-        _user!.icons.icon59 != null ||
-        _user!.icons.icon60 != null ||
-        _user!.icons.icon61 != null) {
+    if (_user!.icons?.icon57 != null ||
+        _user!.icons?.icon58 != null ||
+        _user!.icons?.icon59 != null ||
+        _user!.icons?.icon60 != null ||
+        _user!.icons?.icon61 != null) {
       showMisc = true;
       addictionActive = true;
       String? addictionString;
       Color? brainColor;
-      if (_user!.icons.icon57 != null) {
-        addictionString = _user!.icons.icon57;
+      if (_user!.icons?.icon57 != null) {
+        addictionString = _user!.icons?.icon57;
         brainColor = Colors.grey;
-      } else if (_user!.icons.icon58 != null) {
-        addictionString = _user!.icons.icon58;
+      } else if (_user!.icons?.icon58 != null) {
+        addictionString = _user!.icons?.icon58;
         brainColor = Colors.brown[300];
-      } else if (_user!.icons.icon59 != null) {
-        addictionString = _user!.icons.icon59;
+      } else if (_user!.icons?.icon59 != null) {
+        addictionString = _user!.icons?.icon59;
         brainColor = Colors.deepOrange[700];
-      } else if (_user!.icons.icon60 != null) {
-        addictionString = _user!.icons.icon60;
+      } else if (_user!.icons?.icon60 != null) {
+        addictionString = _user!.icons?.icon60;
         brainColor = Colors.amber[900];
-      } else if (_user!.icons.icon61 != null) {
-        addictionString = _user!.icons.icon61;
+      } else if (_user!.icons?.icon61 != null) {
+        addictionString = _user!.icons?.icon61;
         brainColor = Colors.red[600];
       }
 
@@ -4760,21 +4799,21 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
     // RACING
     Widget racingWidget = const SizedBox.shrink();
-    if (_user!.icons.icon17 != null || _user!.icons.icon18 != null) {
+    if (_user!.icons?.icon17 != null || _user!.icons?.icon18 != null) {
       showMisc = true;
       racingActive = true;
       String? racingString;
       Color? gaugeColor;
       DateTime? raceStartTime;
 
-      if (_user!.icons.icon17 != null) {
-        raceStartTime = _parseRaceTime(_user!.icons.icon17);
-        racingString = _user!.icons.icon17.replaceAll("Racing - ", "");
+      if (_user!.icons?.icon17 != null) {
+        raceStartTime = _parseRaceTime(_user!.icons?.icon17);
+        racingString = _user!.icons?.icon17.replaceAll("Racing - ", "");
         racingString = racingString!.replaceAll("0 days, 0 hours,", "");
         racingString = racingString.replaceAll("0 days,", "");
         gaugeColor = Colors.green[700];
-      } else if (_user!.icons.icon18 != null) {
-        racingString = _user!.icons.icon18.replaceAll("Racing - ", '');
+      } else if (_user!.icons?.icon18 != null) {
+        racingString = _user!.icons?.icon18.replaceAll("Racing - ", '');
         gaugeColor = Colors.red[700];
       }
 
@@ -4930,8 +4969,8 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
     // BANK
     Widget bankWidget = const SizedBox.shrink();
-    if (_miscModel?.money?.cityBank?.until != null) {
-      final bankUntil = _miscModel!.money!.cityBank!.until;
+    final bankUntil = _miscModel?.money?.cityBank?.until;
+    if (bankUntil != null) {
       if (bankUntil > 0) {
         showMisc = true;
         bankActive = true;
@@ -4997,7 +5036,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     Widget educationWidget = const SizedBox.shrink();
 
     if (_tornEducationModel is TornEducationModel) {
-      final currentEducation = _miscModel?.education.current;
+      final currentEducation = _miscModel?.education?.current;
 
       if (currentEducation != null) {
         final timeExpiry = DateTime.fromMillisecondsSinceEpoch(currentEducation.until * 1000);
@@ -5041,7 +5080,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                       text: "Your course: ",
                       style: DefaultTextStyle.of(context).style,
                       children: <TextSpan>[
-                        TextSpan(text: "$courseName"),
+                        TextSpan(text: courseName ?? '(error)'),
                         const TextSpan(text: ", will end in "),
                         TextSpan(
                           text: expiryString,
@@ -5058,8 +5097,8 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       }
 
       if (!educationActive) {
-        final completedCourses = _miscModel?.education.complete ?? [];
-        if (completedCourses.length < _tornEducationModel!.education.length - 1) {
+        final completedCourses = _miscModel?.education?.complete;
+        if (completedCourses != null && completedCourses.length < _tornEducationModel!.education.length - 1) {
           showMisc = true;
           educationActive = true;
           educationWidget = Row(
@@ -5140,15 +5179,15 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
     // DONATOR
     Widget donatorWidget = const SizedBox.shrink();
-    if (_user!.icons.icon3 != null || _user!.icons.icon4 != null) {
+    if (_user!.icons?.icon3 != null || _user!.icons?.icon4 != null) {
       showMisc = true;
       donatorActive = true;
       String? donatorString;
 
-      if (_user!.icons.icon3 != null) {
-        donatorString = _user!.icons.icon3;
-      } else if (_user!.icons.icon4 != null) {
-        donatorString = _user!.icons.icon4.replaceAll("Subscriber - Donator status:", "Donator:");
+      if (_user!.icons?.icon3 != null) {
+        donatorString = _user!.icons?.icon3;
+      } else if (_user!.icons?.icon4 != null) {
+        donatorString = _user!.icons?.icon4.replaceAll("Subscriber - Donator status:", "Donator:");
         donatorString = donatorString!.replaceAll("Donator status:", "Donator:");
       }
 
@@ -5218,26 +5257,26 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     final moneyFormat = NumberFormat("#,##0", "en_US");
 
     // Total when folded
-    int? total;
-    for (final v in _user!.networth!.entries) {
-      if (v.key == 'total') {
-        total = v.value!.round();
-      }
-    }
+    final networth = _user!.networth;
+    if (networth == null) return _unavailableCard('Networth');
+    final total = networth['total']?.round();
+    final totalString = total == null ? '(error)' : '\$${moneyFormat.format(total)}';
 
     // List for all sources in column
     final moneySources = <Widget>[];
     final moneyQuantities = <Widget>[];
 
-    final timestamp = DateTime.fromMillisecondsSinceEpoch(_user!.networth!['timestamp']!.round() * 1000);
-    final formattedTimestamp = TimeFormatter(
-      inputTime: timestamp,
-      timeFormatSetting: _settingsProvider!.currentTimeFormat,
-      timeZoneSetting: _settingsProvider!.currentTimeZone,
-    ).formatHourWithDaysElapsed(includeYesterday: true);
+    final timestamp = networth['timestamp']?.round();
+    final formattedTimestamp = timestamp == null
+        ? '(error)'
+        : TimeFormatter(
+            inputTime: DateTime.fromMillisecondsSinceEpoch(timestamp * 1000),
+            timeFormatSetting: _settingsProvider!.currentTimeFormat,
+            timeZoneSetting: _settingsProvider!.currentTimeZone,
+          ).formatHourWithDaysElapsed(includeYesterday: true);
 
     // Loop all other sources
-    for (final v in _user!.networth!.entries) {
+    for (final v in networth.entries) {
       String source;
       if (v.key == 'total' || v.key == 'parsetime' || v.key == 'timestamp') {
         continue;
@@ -5259,11 +5298,14 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         source = "${v.key[0].toUpperCase()}${v.key.substring(1)}";
       }
 
+      final value = v.value;
+      final amount = value == null ? '(error)' : moneyFormat.format(value.round());
+
       Widget pointsPrice = const SizedBox.shrink();
-      if (v.key == "points" && _miscModel != null && (_miscModel?.money?.points ?? 0) > 0) {
+      if (v.key == "points" && value != null && _miscModel != null && (_miscModel?.money?.points ?? 0) > 0) {
         final points = _miscModel!.money!.points;
         if (points != null && points > 0) {
-          String price = formatBigNumbers(((v.value!.round()) / points).round());
+          String price = formatBigNumbers(((value.round()) / points).round());
 
           pointsPrice = Text(" @ \$$price", style: const TextStyle(fontSize: 11, fontStyle: FontStyle.italic));
         }
@@ -5275,7 +5317,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
           child: Row(
             children: [
               Semantics(
-                label: "$source, ${moneyFormat.format(v.value!.round())}",
+                label: "$source, $amount",
                 child: Text(source, semanticsLabel: ""),
               ),
               pointsPrice,
@@ -5286,9 +5328,11 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
       moneyQuantities.add(
         Text(
-          '\$${moneyFormat.format(v.value!.round())}',
+          value == null ? amount : '\$$amount',
           style: TextStyle(
-            color: v.value! < 0 ? _themeProvider!.getTextColor(Colors.red) : _themeProvider!.getTextColor(Colors.green),
+            color: value == null || value < 0
+                ? _themeProvider!.getTextColor(Colors.red)
+                : _themeProvider!.getTextColor(Colors.green),
           ),
         ),
       );
@@ -5317,9 +5361,9 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '\$${moneyFormat.format(total)}',
+                  totalString,
                   style: TextStyle(
-                    color: total! < 0
+                    color: total == null || total < 0
                         ? _themeProvider!.getTextColor(Colors.red)
                         : _themeProvider!.getTextColor(Colors.green),
                     fontWeight: FontWeight.bold,
@@ -5351,12 +5395,12 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
           collapsed: Padding(
             padding: const EdgeInsets.fromLTRB(25, 5, 20, 20),
             child: Text(
-              '\$${moneyFormat.format(total)} (updated $formattedTimestamp)',
+              '$totalString (updated $formattedTimestamp)',
               softWrap: true,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: total <= 0
+                color: total == null || total <= 0
                     ? _themeProvider!.getTextColor(Colors.red)
                     : _themeProvider!.getTextColor(Colors.green),
                 fontWeight: FontWeight.bold,
@@ -5960,6 +6004,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
       // ENERGY
       if (notification.payload!.contains('energy')) {
+        if (_user!.energy?.isComplete != true) continue;
         final customTriggerRoundedUp = _customEnergyTrigger! + 4;
         if (_user!.energy!.current! >= _user!.energy!.maximum! ||
             (!_customEnergyMaxOverride && _user!.energy!.current! > customTriggerRoundedUp)) {
@@ -6018,6 +6063,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         }
         // NERVE
       } else if (notification.payload!.contains('nerve')) {
+        if (_user!.nerve?.isComplete != true) continue;
         if (_user!.nerve!.current! >= _user!.nerve!.maximum! ||
             (!_customNerveMaxOverride && _user!.nerve!.current! > _customNerveTrigger!)) {
           _cancelNotifications(ProfileNotification.nerve);
@@ -6075,6 +6121,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         }
         // LIFE
       } else if (notification.payload!.contains('life')) {
+        if (_user!.life?.fulltime == null) continue;
         final newCalculation =
             DateTime.now().add(Duration(seconds: _user!.life!.fulltime!)).millisecondsSinceEpoch / 1000;
         final compareTimeStamps = (newCalculation - oldTimeStamp).abs().floor();
@@ -6088,6 +6135,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         }
         // DRUGS
       } else if (notification.payload!.contains('drugs')) {
+        if (_user!.cooldowns?.drug == null) continue;
         final newCalculation =
             DateTime.now().add(Duration(seconds: _user!.cooldowns!.drug!)).millisecondsSinceEpoch / 1000;
         final compareTimeStamps = (newCalculation - oldTimeStamp).abs().floor();
@@ -6101,6 +6149,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         }
         // MEDICAL
       } else if (notification.payload!.contains('medical')) {
+        if (_user!.cooldowns?.medical == null) continue;
         final newCalculation =
             DateTime.now().add(Duration(seconds: _user!.cooldowns!.medical!)).millisecondsSinceEpoch / 1000;
         final compareTimeStamps = (newCalculation - oldTimeStamp).abs().floor();
@@ -6114,6 +6163,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         }
         // BOOSTER
       } else if (notification.payload!.contains('booster')) {
+        if (_user!.cooldowns?.booster == null) continue;
         final newCalculation =
             DateTime.now().add(Duration(seconds: _user!.cooldowns!.booster!)).millisecondsSinceEpoch / 1000;
         final compareTimeStamps = (newCalculation - oldTimeStamp).abs().floor();
@@ -6129,7 +6179,8 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       } else if (notification.id == 107 || notification.id == 108) {
         final isHospital = notification.id == 107;
         final type = isHospital ? ProfileNotification.hospital : ProfileNotification.jail;
-        final until = _user!.status!.until ?? 0;
+        final until = _user!.status?.until;
+        if (until == null || _user!.status?.state == null) continue;
         final newTimeStamp = until - (isHospital ? _hospitalNotificationAhead : _jailNotificationAhead);
         final now = (DateTime.now().millisecondsSinceEpoch / 1000).floor();
         if (_user!.status!.state != (isHospital ? 'Hospital' : 'Jail') || newTimeStamp <= now + 1) {
@@ -6206,6 +6257,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
   void _shareMisc({String? shareType}) {
     final decimalFormat = NumberFormat("#,##0", "en_US");
+    String format(num? value) => value == null ? '(error)' : decimalFormat.format(value);
     var playerString = "${_user!.name} [${_user!.playerId}]";
 
     String getBattle() {
@@ -6247,11 +6299,11 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
     String getWork() {
       var workString = "\n\nWORK STATS";
-      workString += '\nManual labor: ${decimalFormat.format(_miscModel!.workStats?.manualLabor)}';
-      workString += '\nIntelligence: ${decimalFormat.format(_miscModel!.workStats?.intelligence)}';
-      workString += '\nEndurance: ${decimalFormat.format(_miscModel!.workStats?.endurance)}';
+      workString += '\nManual labor: ${format(_miscModel!.workStats?.manualLabor)}';
+      workString += '\nIntelligence: ${format(_miscModel!.workStats?.intelligence)}';
+      workString += '\nEndurance: ${format(_miscModel!.workStats?.endurance)}';
       workString += '\n-------';
-      workString += '\nTotal: ${decimalFormat.format(_miscModel!.workStats?.total)}';
+      workString += '\nTotal: ${format(_miscModel!.workStats?.total)}';
       return workString;
     }
 
@@ -6374,7 +6426,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       //print(skills);
       default:
         var all = playerString;
-        all += "\n\nCash: ${decimalFormat.format(_user!.networth!["wallet"])}";
+        all += "\n\nCash: ${format(_user!.networth?["wallet"])}";
         all += "\nPoints: ${_miscModel!.money?.points ?? '(error)'}";
         all += "\n$_sharedJobPoints";
         all += getBattle();
@@ -7498,7 +7550,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       if (userJob.job?.toLowerCase() == 'none') {
         unemployed = true;
       } else {
-        switch (userJob.job!.toLowerCase()) {
+        switch (userJob.job?.toLowerCase()) {
           case 'army':
             currentPoints = personalJobPoints.army ?? 0;
             break;
@@ -7602,7 +7654,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
   Widget _flagImage() {
     String flagFile;
-    switch (_user!.travel!.destination) {
+    switch (_user!.travel?.destination) {
       case "Torn":
         flagFile = 'images/flags/travel/torn.png';
       case "Argentina":
@@ -7635,29 +7687,30 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   }
 
   String _flagBallAsset() {
-    switch (_user!.travel!.destination) {
+    final description = _user!.status?.description ?? '';
+    switch (_user!.travel?.destination) {
       case "Torn":
-        if (_user!.status!.description!.contains("to Torn from Argentina")) {
+        if (description.contains("to Torn from Argentina")) {
           return 'images/flags/ball/ball_argentina.png';
-        } else if (_user!.status!.description!.contains("to Torn from Canada")) {
+        } else if (description.contains("to Torn from Canada")) {
           return 'images/flags/ball/ball_canada.png';
-        } else if (_user!.status!.description!.contains("to Torn from Cayman Islands")) {
+        } else if (description.contains("to Torn from Cayman Islands")) {
           return 'images/flags/ball/ball_cayman.png';
-        } else if (_user!.status!.description!.contains("to Torn from China")) {
+        } else if (description.contains("to Torn from China")) {
           return 'images/flags/ball/ball_china.png';
-        } else if (_user!.status!.description!.contains("to Torn from Hawaii")) {
+        } else if (description.contains("to Torn from Hawaii")) {
           return 'images/flags/ball/ball_hawaii.png';
-        } else if (_user!.status!.description!.contains("to Torn from Japan")) {
+        } else if (description.contains("to Torn from Japan")) {
           return 'images/flags/ball/ball_japan.png';
-        } else if (_user!.status!.description!.contains("to Torn from Mexico")) {
+        } else if (description.contains("to Torn from Mexico")) {
           return 'images/flags/ball/ball_mexico.png';
-        } else if (_user!.status!.description!.contains("to Torn from South Africa")) {
+        } else if (description.contains("to Torn from South Africa")) {
           return 'images/flags/ball/ball_south-africa.png';
-        } else if (_user!.status!.description!.contains("to Torn from Switzerland")) {
+        } else if (description.contains("to Torn from Switzerland")) {
           return 'images/flags/ball/ball_switzerland.png';
-        } else if (_user!.status!.description!.contains("to Torn from UAE")) {
+        } else if (description.contains("to Torn from UAE")) {
           return 'images/flags/ball/ball_uae.png';
-        } else if (_user!.status!.description!.contains("to Torn from United Kingdom")) {
+        } else if (description.contains("to Torn from United Kingdom")) {
           return 'images/flags/ball/ball_uk.png';
         } else {
           return '';
@@ -7743,27 +7796,27 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
     for (final section in _userSectionOrder!) {
       if (section == "Shortcuts" && _settingsProvider!.shortcutsEnabledProfile) {
-        sectionSort.add(Padding(padding: const EdgeInsets.fromLTRB(20, 5, 20, 5), child: _shortcutsCarrousel()));
+        sectionSort.add(_paddedSection(section, _shortcutsCarrousel));
       } else if (section == "Status") {
-        sectionSort.add(Padding(padding: const EdgeInsets.fromLTRB(20, 5, 20, 5), child: _playerStatus()));
+        sectionSort.add(_paddedSection(section, _playerStatus));
       } else if (section == "Travel" && _dedicatedTravelCard) {
-        sectionSort.add(Padding(padding: const EdgeInsets.fromLTRB(20, 5, 20, 5), child: _travelCard()));
+        sectionSort.add(_paddedSection(section, _travelCard));
       } else if (section == "Bars") {
-        sectionSort.add(Padding(padding: const EdgeInsets.fromLTRB(20, 5, 20, 5), child: _basicBars()));
+        sectionSort.add(_paddedSection(section, _basicBars));
       } else if (section == "Cooldowns") {
-        sectionSort.add(Padding(padding: const EdgeInsets.fromLTRB(20, 5, 20, 5), child: _coolDowns()));
+        sectionSort.add(_paddedSection(section, _coolDowns));
       } else if (section == "Faction ticker" && _showTicker) {
         sectionSort.add(_tickerCard());
       } else if (section == "Events") {
-        sectionSort.add(Padding(padding: const EdgeInsets.fromLTRB(20, 5, 20, 5), child: _eventsTimeline()));
+        sectionSort.add(_paddedSection(section, _eventsTimeline));
       } else if (section == "Messages") {
-        sectionSort.add(Padding(padding: const EdgeInsets.fromLTRB(20, 5, 20, 5), child: _messagesTimeline()));
+        sectionSort.add(_paddedSection(section, _messagesTimeline));
       } else if (section == "Basic Info" && _miscApiFetchedOnce) {
-        sectionSort.add(Padding(padding: const EdgeInsets.fromLTRB(20, 5, 20, 5), child: _playerStats()));
+        sectionSort.add(_paddedSection(section, _playerStats));
       } else if (section == "Misc") {
-        sectionSort.add(_miscellaneous());
+        sectionSort.add(_guarded(section, _miscellaneous));
       } else if (section == "Networth") {
-        sectionSort.add(Padding(padding: const EdgeInsets.fromLTRB(20, 5, 20, 5), child: _netWorth()));
+        sectionSort.add(_paddedSection(section, _netWorth));
       }
     }
     return sectionSort;

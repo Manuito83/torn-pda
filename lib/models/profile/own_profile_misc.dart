@@ -5,6 +5,7 @@
 import 'dart:convert';
 import 'dart:developer';
 
+import 'package:torn_pda/models/json_values.dart';
 import 'package:torn_pda/models/profile/user_v2_selections/education_v2_model.dart';
 import 'package:torn_pda/models/profile/user_v2_selections/property_v2_model.dart';
 
@@ -13,26 +14,18 @@ OwnProfileMisc ownProfileMiscFromJson(String rawJson) =>
 
 String ownProfileMiscToJson(OwnProfileMisc data) => json.encode(data.toJson());
 
-// Torn sends bazaar prices as double every now and then
-int? _asInt(dynamic value) {
-  if (value == null) return null;
-  if (value is int) return value;
-  if (value is num) return value.round();
-  return num.tryParse(value.toString())?.round();
-}
-
 int? bazaarUidsAverage(dynamic uids) {
   final prices = [
     if (uids is List)
       for (final u in uids)
-        if (u is Map) ?_asInt(u["price"]),
+        if (u is Map) ?asInt(u["price"]),
   ];
   return prices.isEmpty ? null : prices.reduce((a, b) => a + b) ~/ prices.length;
 }
 
 class OwnProfileMisc {
   // V2 API selections transitioned
-  final EducationV2 education;
+  final EducationV2? education;
   final List<PropertyV2> properties;
 
   // V2 API CURRENTLY IN transition from legacy in v3.8.4
@@ -85,37 +78,41 @@ class OwnProfileMisc {
     this.metadata,
   });
 
-  factory OwnProfileMisc.fromJson(Map<String, dynamic> json) {
+  factory OwnProfileMisc.fromJson(Map<String, dynamic> map, {BadFieldCallback? onBadField}) {
+    final json = JsonReader(map, onBadField: onBadField);
     return OwnProfileMisc(
-      education: EducationV2.fromJson(json["education"] ?? {}),
-      properties: json['properties'] != null && json['properties'] is List
-          ? List<PropertyV2>.from(json['properties'].map((x) => PropertyV2.fromJson(x)))
-          : [],
-      workStats: WorkStats.fromJson(json),
-      battleStats: BattleStats.fromJson(json),
-      jobpoints: Jobpoints.fromJson(json),
-      money: Money.fromJson(json),
-      skills: Skills.fromJson(json),
-      playerId: json["player_id"],
-      cityBank: json["city_bank"] == null ? null : CityBank.fromJson(json["city_bank"]),
-      strengthInfo: json["strength_info"] == null ? [] : List<String>.from(json["strength_info"]),
-      defenseInfo: json["defense_info"] == null ? [] : List<String>.from(json["defense_info"]),
-      speedInfo: json["speed_info"] == null ? [] : List<String>.from(json["speed_info"]),
-      dexterityInfo: json["dexterity_info"] == null ? [] : List<String>.from(json["dexterity_info"]),
-      bazaar: json["bazaar"] == null
-          ? []
-          : List<Bazaar>.from(
-              (json["bazaar"] is Map ? json["bazaar"]["items"] ?? [] : json["bazaar"]).map((x) => Bazaar.fromJson(x)),
-            ),
-      itemmarket: json["itemmarket"] == null
-          ? []
-          : List<Itemmarket>.from(json["itemmarket"].map((x) => Itemmarket.fromJson(x))),
-      metadata: json["_metadata"] == null ? null : Metadata.fromJson(json["_metadata"]),
+      education: json["education"] == null
+          ? EducationV2(complete: [])
+          : json.block("education", EducationV2.fromJson),
+      properties: json.list("properties", PropertyV2.fromJson) ?? [],
+      // Legacy responses keep these at root
+      workStats: json["workstats"] == null ? WorkStats.fromJson(json) : json.block("workstats", WorkStats.fromJson),
+      battleStats: json["battlestats"] == null
+          ? BattleStats.legacy(json)
+          : json.block("battlestats", BattleStats.fromJson),
+      jobpoints: json.block("jobpoints", Jobpoints.fromJson),
+      money: json["money"] == null ? Money.legacy(json) : json.block("money", Money.fromJson),
+      skills: json["skills"] == null
+          ? Skills.legacy(json)
+          : Skills(skillList: json.list("skills", Skill.fromJson)),
+      playerId: json.integer("player_id"),
+      cityBank: json.block("city_bank", CityBank.fromJson),
+      strengthInfo: json.values("strength_info", asText) ?? [],
+      defenseInfo: json.values("defense_info", asText) ?? [],
+      speedInfo: json.values("speed_info", asText) ?? [],
+      dexterityInfo: json.values("dexterity_info", asText) ?? [],
+      bazaar:
+          (json["bazaar"] is Map
+              ? json.block("bazaar", (bazaar) => bazaar.list("items", Bazaar.fromJson))
+              : json.list("bazaar", Bazaar.fromJson)) ??
+          [],
+      itemmarket: json.list("itemmarket", Itemmarket.fromJson) ?? [],
+      metadata: json.block("_metadata", Metadata.fromJson),
     );
   }
 
   Map<String, dynamic> toJson() => {
-    "education": education.toJson(),
+    "education": education?.toJson(),
     "properties": List<dynamic>.from(properties.map((x) => x.toJson())),
     "workstats": workStats?.toJson(),
     "battlestats": battleStats?.toJson(),
@@ -145,22 +142,15 @@ class Bazaar {
 
   Bazaar({this.id, this.name, this.type, this.quantity, this.price, this.marketPrice, this.uid});
 
-  factory Bazaar.fromJson(Map<String, dynamic> json) {
-    try {
-      return Bazaar(
-        id: _asInt(json["id"] ?? json["ID"]),
-        name: json["name"],
-        type: json["type"],
-        quantity: _asInt(json["quantity"]),
-        price: _asInt(json["price"]) ?? bazaarUidsAverage(json["uids"]),
-        marketPrice: _asInt(json["market_price"]),
-        uid: _asInt(json["UID"]),
-      );
-    } catch (e) {
-      log('Error parsing Bazaar: $e');
-      return Bazaar();
-    }
-  }
+  factory Bazaar.fromJson(JsonReader json) => Bazaar(
+    id: json.integer("id") ?? json.integer("ID"),
+    name: json.text("name"),
+    type: json.text("type"),
+    quantity: json.integer("quantity"),
+    price: json.integer("price") ?? bazaarUidsAverage(json["uids"]),
+    marketPrice: json.integer("market_price"),
+    uid: json.integer("UID"),
+  );
 
   Map<String, dynamic> toJson() => {
     "ID": id,
@@ -179,14 +169,8 @@ class CityBank {
 
   CityBank({this.amount, this.timeLeft});
 
-  factory CityBank.fromJson(Map<String, dynamic> json) {
-    try {
-      return CityBank(amount: json["amount"], timeLeft: json["time_left"]);
-    } catch (e) {
-      log('Error parsing CityBank: $e');
-      return CityBank();
-    }
-  }
+  factory CityBank.fromJson(JsonReader json) =>
+      CityBank(amount: json.integer("amount"), timeLeft: json.integer("time_left"));
 
   Map<String, dynamic> toJson() => {"amount": amount, "time_left": timeLeft};
 }
@@ -202,22 +186,15 @@ class Itemmarket {
 
   Itemmarket({this.id, this.price, this.averagePrice, this.amount, this.isAnonymous, this.available, this.item});
 
-  factory Itemmarket.fromJson(Map<String, dynamic> json) {
-    try {
-      return Itemmarket(
-        id: json["id"],
-        price: json["price"],
-        averagePrice: json["average_price"],
-        amount: json["amount"],
-        isAnonymous: json["is_anonymous"],
-        available: json["available"],
-        item: json["item"] == null ? null : Item.fromJson(json["item"]),
-      );
-    } catch (e) {
-      log('Error parsing Itemmarket: $e');
-      return Itemmarket();
-    }
-  }
+  factory Itemmarket.fromJson(JsonReader json) => Itemmarket(
+    id: json.integer("id"),
+    price: json.integer("price"),
+    averagePrice: json.integer("average_price"),
+    amount: json.integer("amount"),
+    isAnonymous: json.flag("is_anonymous"),
+    available: json.integer("available"),
+    item: json.block("item", Item.fromJson),
+  );
 
   Map<String, dynamic> toJson() => {
     "id": id,
@@ -241,22 +218,15 @@ class Item {
 
   Item({this.id, this.name, this.type, this.uid, this.stats, this.rarity, required this.bonuses});
 
-  factory Item.fromJson(Map<String, dynamic> json) {
-    try {
-      return Item(
-        id: json["id"],
-        name: json["name"],
-        type: json["type"],
-        uid: json["uid"],
-        stats: json["stats"],
-        rarity: json["rarity"],
-        bonuses: (json["bonuses"] as List<dynamic>?) ?? [],
-      );
-    } catch (e) {
-      log('Error parsing Item: $e');
-      return Item(bonuses: []);
-    }
-  }
+  factory Item.fromJson(JsonReader json) => Item(
+    id: json.integer("id"),
+    name: json.text("name"),
+    type: json.text("type"),
+    uid: json["uid"],
+    stats: json["stats"],
+    rarity: json["rarity"],
+    bonuses: json.values("bonuses", (bonus) => bonus) ?? [],
+  );
 
   Map<String, dynamic> toJson() => {
     "id": id,
@@ -275,53 +245,23 @@ class Jobpoints {
 
   Jobpoints({this.jobs, this.companies});
 
-  factory Jobpoints.fromJson(Map<String, dynamic> json) {
-    try {
-      // TODO: Once legacy API is removed, only use this
-      /*
-    if (json.containsKey('jobpoints') && json['jobpoints'] != null) {
-      final jobpointsData = json['jobpoints'] as Map<String, dynamic>;
-      return Jobpoints(
-        jobs: jobpointsData['jobs'] != null ? Jobs.fromJson(jobpointsData['jobs']) : null,
-        companies: jobpointsData['companies'] != null && jobpointsData['companies'] is List
-            ? List<CompanyJobpoints>.from(jobpointsData['companies'].map((x) => CompanyJobpoints.fromJson(x)))
-            : null,
-      );
-    }
-    return Jobpoints();
-    */
+  factory Jobpoints.fromJson(JsonReader json) => Jobpoints(
+    jobs: json.block("jobs", Jobs.fromJson),
+    companies: json["companies"] is Map
+        ? _legacyCompanies(json)
+        : json.list("companies", CompanyJobpoints.fromJson),
+  );
 
-      // Handle both legacy and new API structures
-      if (json.containsKey('jobpoints') && json['jobpoints'] != null) {
-        final jobpointsData = json['jobpoints'] as Map<String, dynamic>;
-
-        // New API: companies as List
-        if (jobpointsData['companies'] != null && jobpointsData['companies'] is List) {
-          return Jobpoints(
-            jobs: jobpointsData['jobs'] != null ? Jobs.fromJson(jobpointsData['jobs']) : null,
-            companies: List<CompanyJobpoints>.from(jobpointsData['companies'].map((x) => CompanyJobpoints.fromJson(x))),
-          );
-        } else {
-          // Old API: companies as Map within jobpoints object
-          return Jobpoints(
-            jobs: jobpointsData['jobs'] != null ? Jobs.fromJson(jobpointsData['jobs']) : null,
-            companies: jobpointsData['companies'] != null && jobpointsData['companies'] is Map
-                ? (jobpointsData['companies'] as Map<String, dynamic>).entries.map((entry) {
-                    return CompanyJobpoints.legacy(
-                      int.parse(entry.key),
-                      entry.value['name'] ?? '',
-                      entry.value['jobpoints'] ?? 0,
-                    );
-                  }).toList()
-                : null,
-          );
-        }
-      }
-    } catch (e) {
-      log('Error parsing jobpoints: $e');
-    }
-
-    return Jobpoints();
+  // TODO: Remove when legacy API is discontinued
+  static List<CompanyJobpoints> _legacyCompanies(JsonReader json) {
+    final companies = <CompanyJobpoints>[];
+    json.entries("companies", (company) => company)?.forEach((key, company) {
+      final id = asInt(key);
+      final points = company.integer("jobpoints", missing: 0);
+      if (id == null || points == null) return;
+      companies.add(CompanyJobpoints.legacy(id, company.text("name") ?? '', points));
+    });
+    return companies;
   }
 
   Map<String, dynamic> toJson() => {
@@ -336,13 +276,10 @@ class CompanyJobpoints {
 
   CompanyJobpoints({required this.company, required this.points});
 
-  factory CompanyJobpoints.fromJson(Map<String, dynamic> json) {
-    try {
-      return CompanyJobpoints(company: CompanyInfo.fromJson(json['company']), points: json['points'] ?? 0);
-    } catch (e) {
-      log('Error parsing CompanyJobpoints: $e');
-      return CompanyJobpoints(company: CompanyInfo(id: 0, name: ''), points: 0);
-    }
+  static CompanyJobpoints? fromJson(JsonReader json) {
+    final company = json.block("company", CompanyInfo.fromJson);
+    final points = json.integer("points", missing: 0);
+    return company == null || points == null ? null : CompanyJobpoints(company: company, points: points);
   }
 
   // TODO: Remove when legacy API is discontinued
@@ -360,13 +297,9 @@ class CompanyInfo {
 
   CompanyInfo({required this.id, required this.name});
 
-  factory CompanyInfo.fromJson(Map<String, dynamic> json) {
-    try {
-      return CompanyInfo(id: json['id'], name: json['name']);
-    } catch (e) {
-      log('Error parsing CompanyInfo: $e');
-      return CompanyInfo(id: 0, name: '');
-    }
+  static CompanyInfo? fromJson(JsonReader json) {
+    final id = json.integer("id", required: true);
+    return id == null ? null : CompanyInfo(id: id, name: json.text("name") ?? '');
   }
 
   Map<String, dynamic> toJson() => {"id": id, "name": name};
@@ -401,21 +334,14 @@ class Jobs {
 
   Jobs({this.army, this.medical, this.casino, this.education, this.law, this.grocer});
 
-  factory Jobs.fromJson(Map<String, dynamic> json) {
-    try {
-      return Jobs(
-        army: json["army"],
-        medical: json["medical"],
-        casino: json["casino"],
-        education: json["education"],
-        law: json["law"],
-        grocer: json["grocer"],
-      );
-    } catch (e) {
-      log('Error parsing Jobs: $e');
-      return Jobs();
-    }
-  }
+  factory Jobs.fromJson(JsonReader json) => Jobs(
+    army: json.integer("army"),
+    medical: json.integer("medical"),
+    casino: json.integer("casino"),
+    education: json.integer("education"),
+    law: json.integer("law"),
+    grocer: json.integer("grocer"),
+  );
 
   Map<String, dynamic> toJson() => {
     "army": army,
@@ -432,14 +358,8 @@ class Metadata {
 
   Metadata({this.links});
 
-  factory Metadata.fromJson(Map<String, dynamic> json) {
-    try {
-      return Metadata(links: json["links"] == null ? null : Links.fromJson(json["links"]));
-    } catch (e) {
-      log('Error parsing Metadata: $e');
-      return Metadata();
-    }
-  }
+  factory Metadata.fromJson(JsonReader json) => Metadata(links: json.block("links", Links.fromJson));
+
   Map<String, dynamic> toJson() => {"links": links?.toJson()};
 }
 
@@ -449,14 +369,7 @@ class Links {
 
   Links({this.prev, this.next});
 
-  factory Links.fromJson(Map<String, dynamic> json) {
-    try {
-      return Links(prev: json["prev"], next: json["next"]);
-    } catch (e) {
-      log('Error parsing Links: $e');
-      return Links();
-    }
-  }
+  factory Links.fromJson(JsonReader json) => Links(prev: json["prev"], next: json["next"]);
 
   Map<String, dynamic> toJson() => {"prev": prev, "next": next};
 }
@@ -470,38 +383,11 @@ class WorkStats {
 
   WorkStats({this.manualLabor, this.intelligence, this.endurance});
 
-  factory WorkStats.fromJson(Map<String, dynamic> json) {
-    try {
-      // TODO: Once legacy API is removed, only use this
-      /*
-      if (json.containsKey('workstats') && json['workstats'] != null) {
-        final workstatsData = json['workstats'] as Map<String, dynamic>;
-        return WorkStats(
-          manualLabor: workstatsData['manual_labor'] ?? 0,
-          intelligence: workstatsData['intelligence'] ?? 0,
-          endurance: workstatsData['endurance'] ?? 0,
-        );
-      }
-      return WorkStats(manualLabor: 0, intelligence: 0, endurance: 0);
-      */
-
-      // Handle both legacy and new API structures
-      final workstatsData = (json.containsKey('workstats') && json['workstats'] != null)
-          ? json['workstats']
-                as Map<String, dynamic> // New API
-          : json; // Legacy API
-
-      return WorkStats(
-        manualLabor: workstatsData['manual_labor'] ?? 0,
-        intelligence: workstatsData['intelligence'] ?? 0,
-        endurance: workstatsData['endurance'] ?? 0,
-      );
-    } catch (e) {
-      log("Error parsing WorkStats: $e");
-    }
-
-    return WorkStats();
-  }
+  factory WorkStats.fromJson(JsonReader json) => WorkStats(
+    manualLabor: json.integer("manual_labor", missing: 0),
+    intelligence: json.integer("intelligence", missing: 0),
+    endurance: json.integer("endurance", missing: 0),
+  );
 
   Map<String, dynamic> toJson() => {"manual_labor": manualLabor, "intelligence": intelligence, "endurance": endurance};
 }
@@ -528,63 +414,30 @@ class BattleStats {
   int get speedModifierPercent => speed?.totalModifierPercent ?? 0;
   int get dexterityModifierPercent => dexterity?.totalModifierPercent ?? 0;
 
-  factory BattleStats.fromJson(Map<String, dynamic> json) {
-    try {
-      // TODO: Once legacy API is removed, only use this
-      /*
-      if (json.containsKey('battlestats') && json['battlestats'] != null) {
-        final battlestatsData = json['battlestats'] as Map<String, dynamic>;
-        return BattleStats(
-          strength: battlestatsData['strength'] != null ? BattleStat.fromJson(battlestatsData['strength']) : null,
-          defense: battlestatsData['defense'] != null ? BattleStat.fromJson(battlestatsData['defense']) : null,
-          speed: battlestatsData['speed'] != null ? BattleStat.fromJson(battlestatsData['speed']) : null,
-          dexterity: battlestatsData['dexterity'] != null ? BattleStat.fromJson(battlestatsData['dexterity']) : null,
-          total: battlestatsData['total'],
-        );
-      }
-      return BattleStats();
-      */
+  factory BattleStats.fromJson(JsonReader json) => BattleStats(
+    strength: json.block("strength", BattleStat.fromJson),
+    defense: json.block("defense", BattleStat.fromJson),
+    speed: json.block("speed", BattleStat.fromJson),
+    dexterity: json.block("dexterity", BattleStat.fromJson),
+    total: json.integer("total"),
+  );
 
-      // Handle both legacy and new API structures
-      if (json.containsKey('battlestats') && json['battlestats'] != null) {
-        // New API: battlestats is a separate object with rich structure
-        final battlestatsData = json['battlestats'] as Map<String, dynamic>;
-        return BattleStats(
-          strength: battlestatsData['strength'] != null ? BattleStat.fromJson(battlestatsData['strength']) : null,
-          defense: battlestatsData['defense'] != null ? BattleStat.fromJson(battlestatsData['defense']) : null,
-          speed: battlestatsData['speed'] != null ? BattleStat.fromJson(battlestatsData['speed']) : null,
-          dexterity: battlestatsData['dexterity'] != null ? BattleStat.fromJson(battlestatsData['dexterity']) : null,
-          total: battlestatsData['total'],
-        );
-      } else {
-        // Legacy API: battlestats are at the root with simple structure
-        // Create BattleStat objects from legacy data with strength_info, defense_info, etc.
-        final strengthInfo = json['strength_info'] != null ? List<String>.from(json['strength_info']) : <String>[];
-        final defenseInfo = json['defense_info'] != null ? List<String>.from(json['defense_info']) : <String>[];
-        final speedInfo = json['speed_info'] != null ? List<String>.from(json['speed_info']) : <String>[];
-        final dexterityInfo = json['dexterity_info'] != null ? List<String>.from(json['dexterity_info']) : <String>[];
-
-        return BattleStats(
-          strength: json['strength'] != null
-              ? BattleStat.legacy(json['strength'], json['strength_modifier'] ?? 0, strengthInfo)
-              : null,
-          defense: json['defense'] != null
-              ? BattleStat.legacy(json['defense'], json['defense_modifier'] ?? 0, defenseInfo)
-              : null,
-          speed: json['speed'] != null
-              ? BattleStat.legacy(json['speed'], json['speed_modifier'] ?? 0, speedInfo)
-              : null,
-          dexterity: json['dexterity'] != null
-              ? BattleStat.legacy(json['dexterity'], json['dexterity_modifier'] ?? 0, dexterityInfo)
-              : null,
-          total: json['total'],
-        );
-      }
-    } catch (e) {
-      log("Error parsing BattleStats: $e");
+  // TODO: Remove when legacy API is discontinued
+  factory BattleStats.legacy(JsonReader json) {
+    BattleStat? stat(String name) {
+      final value = json.integer(name);
+      if (value == null) return null;
+      final modifier = json.integer("${name}_modifier", missing: 0);
+      return BattleStat.legacy(value, modifier, json.values("${name}_info", asText) ?? []);
     }
 
-    return BattleStats();
+    return BattleStats(
+      strength: stat("strength"),
+      defense: stat("defense"),
+      speed: stat("speed"),
+      dexterity: stat("dexterity"),
+      total: json.integer("total"),
+    );
   }
 
   Map<String, dynamic> toJson() => {
@@ -598,10 +451,10 @@ class BattleStats {
 
 class BattleStat {
   final int value;
-  final int modifier;
+  final int? modifier;
   final List<BattleStatModifier>? modifiers;
 
-  BattleStat({required this.value, required this.modifier, this.modifiers});
+  BattleStat({required this.value, this.modifier, this.modifiers});
 
   double get effectiveValue {
     if (modifiers == null || modifiers!.isEmpty) {
@@ -653,23 +506,18 @@ class BattleStat {
     return modifiers != null && modifiers!.isNotEmpty && totalModifierPercent != 0;
   }
 
-  factory BattleStat.fromJson(Map<String, dynamic> json) {
-    try {
-      return BattleStat(
-        value: json['value'],
-        modifier: json['modifier'],
-        modifiers: json['modifiers'] != null
-            ? List<BattleStatModifier>.from(json['modifiers'].map((x) => BattleStatModifier.fromJson(x)))
-            : null,
-      );
-    } catch (e) {
-      log('Error parsing BattleStat: $e');
-      return BattleStat(value: 0, modifier: 0);
-    }
+  static BattleStat? fromJson(JsonReader json) {
+    final value = json.integer("value", required: true);
+    if (value == null) return null;
+    return BattleStat(
+      value: value,
+      modifier: json.integer("modifier"),
+      modifiers: json.list("modifiers", BattleStatModifier.fromJson),
+    );
   }
 
   // TODO: Remove when legacy API is discontinued
-  factory BattleStat.legacy(int value, int modifier, List<String> infoList) {
+  factory BattleStat.legacy(int value, int? modifier, List<String> infoList) {
     // Parse infoList to create modifiers
     final List<BattleStatModifier> parsedModifiers = [];
     final RegExp percentRegex = RegExp(r"(\+|\-)([0-9]+)(%)");
@@ -697,23 +545,16 @@ class BattleStat {
 
 class BattleStatModifier {
   final String effect;
-  final double value;
+  final double? value;
   final String type;
 
-  BattleStatModifier({required this.effect, required this.value, required this.type});
+  BattleStatModifier({required this.effect, this.value, required this.type});
 
-  factory BattleStatModifier.fromJson(Map<String, dynamic> json) {
-    try {
-      return BattleStatModifier(
-        effect: json['effect'] ?? '',
-        value: json['value'] != null ? json['value'].toDouble() : 0.0,
-        type: json['type'] ?? '',
-      );
-    } catch (e) {
-      log('Error parsing BattleStatModifier: $e');
-      return BattleStatModifier(effect: '', value: 0.0, type: '');
-    }
-  }
+  factory BattleStatModifier.fromJson(JsonReader json) => BattleStatModifier(
+    effect: json.text("effect") ?? '',
+    value: json.decimal("value", missing: 0),
+    type: json.text("type") ?? '',
+  );
 
   Map<String, dynamic> toJson() => {"effect": effect, "value": value, "type": type};
 }
@@ -739,62 +580,27 @@ class Money {
     this.dailyNetworth,
   });
 
-  factory Money.fromJson(Map<String, dynamic> json) {
-    try {
-      // TODO: Once legacy API is removed, only use this
-      /*
-      if (json.containsKey('money') && json['money'] != null) {
-        final moneyData = json['money'] as Map<String, dynamic>;
-        return Money(
-          points: moneyData['points'] ?? 0,
-          wallet: moneyData['wallet'] ?? 0,
-          company: moneyData['company'] ?? 0,
-          vault: moneyData['vault'] ?? 0,
-          caymanBank: moneyData['cayman_bank'] ?? 0,
-          cityBank: CityBankV2.fromJson(moneyData['city_bank'] ?? {}),
-          faction: moneyData['faction'] != null ? FactionMoney.fromJson(moneyData['faction']) : null,
-          dailyNetworth: moneyData['daily_networth'] ?? 0,
-        );
-      }
-      return Money(
-        points: 0, wallet: 0, company: 0, vault: 0, 
-        caymanBank: 0, cityBank: CityBankV2(), dailyNetworth: 0
-      );
-    */
+  factory Money.fromJson(JsonReader json) => Money(
+    points: json.integer("points", missing: 0),
+    wallet: json.integer("wallet", missing: 0),
+    company: json.integer("company", missing: 0),
+    vault: json.integer("vault", missing: 0),
+    caymanBank: json.integer("cayman_bank", missing: 0),
+    cityBank: json["city_bank"] == null ? CityBankV2() : json.block("city_bank", CityBankV2.fromJson),
+    faction: json.block("faction", FactionMoney.fromJson),
+    dailyNetworth: json.integer("daily_networth", missing: 0),
+  );
 
-      // Handle both legacy and new API structures
-      if (json.containsKey('money') && json['money'] != null) {
-        // New API: money is a unified object
-        final moneyData = json['money'] as Map<String, dynamic>;
-        return Money(
-          points: moneyData['points'] ?? 0,
-          wallet: moneyData['wallet'] ?? 0,
-          company: moneyData['company'] ?? 0,
-          vault: moneyData['vault'] ?? 0,
-          caymanBank: moneyData['cayman_bank'] ?? 0,
-          cityBank: CityBankV2.fromJson(moneyData['city_bank'] ?? {}),
-          faction: moneyData['faction'] != null ? FactionMoney.fromJson(moneyData['faction']) : null,
-          dailyNetworth: moneyData['daily_networth'] ?? 0,
-        );
-      } else {
-        // Legacy API: money fields scattered at root level
-        return Money(
-          points: json['points'] ?? 0,
-          wallet: json['money_onhand'] ?? 0,
-          company: json['company_funds'] ?? 0,
-          vault: json['vault_amount'] ?? 0,
-          caymanBank: json['cayman_bank'] ?? 0,
-          cityBank: json['city_bank'] != null ? CityBankV2.legacy(json['city_bank']) : CityBankV2(),
-          faction: null,
-          dailyNetworth: json['daily_networth'] ?? 0,
-        );
-      }
-    } catch (e) {
-      log("Error parsing Money: $e");
-    }
-
-    return Money();
-  }
+  // TODO: Remove when legacy API is discontinued
+  factory Money.legacy(JsonReader json) => Money(
+    points: json.integer("points", missing: 0),
+    wallet: json.integer("money_onhand", missing: 0),
+    company: json.integer("company_funds", missing: 0),
+    vault: json.integer("vault_amount", missing: 0),
+    caymanBank: json.integer("cayman_bank", missing: 0),
+    cityBank: json["city_bank"] == null ? CityBankV2() : json.block("city_bank", CityBankV2.legacy),
+    dailyNetworth: json.integer("daily_networth", missing: 0),
+  );
 
   Map<String, dynamic> toJson() => {
     "points": points,
@@ -809,41 +615,29 @@ class Money {
 }
 
 class CityBankV2 {
-  final int amount;
-  final int until;
+  final int? amount;
+  final int? until;
 
   CityBankV2({this.amount = 0, this.until = 0});
 
-  factory CityBankV2.fromJson(Map<String, dynamic> json) {
-    try {
-      return CityBankV2(amount: json['amount'] ?? 0, until: json['until'] ?? 0);
-    } catch (e) {
-      log('Error parsing CityBankV2: $e');
-      return CityBankV2();
-    }
-  }
+  factory CityBankV2.fromJson(JsonReader json) =>
+      CityBankV2(amount: json.integer("amount", missing: 0), until: json.integer("until", missing: 0));
 
   // TODO: Remove when legacy API is discontinued
-  factory CityBankV2.legacy(Map<String, dynamic> json) =>
-      CityBankV2(amount: json['amount'] ?? 0, until: json['time_left'] ?? 0);
+  factory CityBankV2.legacy(JsonReader json) =>
+      CityBankV2(amount: json.integer("amount", missing: 0), until: json.integer("time_left", missing: 0));
 
   Map<String, dynamic> toJson() => {"amount": amount, "until": until};
 }
 
 class FactionMoney {
-  final int money;
-  final int points;
+  final int? money;
+  final int? points;
 
-  FactionMoney({required this.money, required this.points});
+  FactionMoney({this.money, this.points});
 
-  factory FactionMoney.fromJson(Map<String, dynamic> json) {
-    try {
-      return FactionMoney(money: json['money'] ?? 0, points: json['points'] ?? 0);
-    } catch (e) {
-      log('Error parsing FactionMoney: $e');
-      return FactionMoney(money: 0, points: 0);
-    }
-  }
+  factory FactionMoney.fromJson(JsonReader json) =>
+      FactionMoney(money: json.integer("money", missing: 0), points: json.integer("points", missing: 0));
 
   Map<String, dynamic> toJson() => {"money": money, "points": points};
 }
@@ -853,60 +647,37 @@ class Skills {
 
   Skills({this.skillList});
 
-  factory Skills.fromJson(Map<String, dynamic> json) {
-    try {
-      // TODO: Once legacy API is removed, only use this
-      /*
-      if (json.containsKey('skills') && json['skills'] != null && json['skills'] is List) {
-        return Skills(
-          skillList: List<Skill>.from(json['skills'].map((x) => Skill.fromJson(x))),
-        );
-      }
-      return Skills(skillList: []);
-      */
+  // TODO: Remove when legacy API is discontinued
+  factory Skills.legacy(JsonReader json) {
+    final List<Skill> skills = [];
 
-      // Handle both legacy and new API structures
-      if (json.containsKey('skills') && json['skills'] != null && json['skills'] is List) {
-        // New API: skills is a List of Skill objects
-        return Skills(skillList: List<Skill>.from(json['skills'].map((x) => Skill.fromJson(x))));
-      } else {
-        // Legacy API: skills are individual fields at root level
-        final List<Skill> skills = [];
+    // Map all known skill fields from legacy to new structure
+    final Map<String, String> skillMap = {
+      'forgery': 'Forgery',
+      'search_for_cash': 'Search for Cash',
+      'bootlegging': 'Bootlegging',
+      'card_skimming': 'Card Skimming',
+      'reviving': 'Reviving',
+      'graffiti': 'Graffiti',
+      'hunting': 'Hunting',
+      'burglary': 'Burglary',
+      'shoplifting': 'Shoplifting',
+      'cracking': 'Cracking',
+      'scamming': 'Scamming',
+      'pickpocketing': 'Pickpocketing',
+      'racing': 'Racing',
+      'hustling': 'Hustling',
+      'disposal': 'Disposal',
+      'arson': 'Arson',
+    };
 
-        // Map all known skill fields from legacy to new structure
-        final Map<String, String> skillMap = {
-          'forgery': 'Forgery',
-          'search_for_cash': 'Search for Cash',
-          'bootlegging': 'Bootlegging',
-          'card_skimming': 'Card Skimming',
-          'reviving': 'Reviving',
-          'graffiti': 'Graffiti',
-          'hunting': 'Hunting',
-          'burglary': 'Burglary',
-          'shoplifting': 'Shoplifting',
-          'cracking': 'Cracking',
-          'scamming': 'Scamming',
-          'pickpocketing': 'Pickpocketing',
-          'racing': 'Racing',
-          'hustling': 'Hustling',
-          'disposal': 'Disposal',
-          'arson': 'Arson',
-        };
+    skillMap.forEach((slug, name) {
+      // Legacy levels always come as text
+      final level = asDouble(json[slug]) ?? json.decimal(slug);
+      if (level != null) skills.add(Skill(slug: slug, name: name, level: level));
+    });
 
-        skillMap.forEach((slug, name) {
-          if (json[slug] != null) {
-            final level = double.tryParse(json[slug].toString()) ?? 0.0;
-            skills.add(Skill(slug: slug, name: name, level: level));
-          }
-        });
-
-        return Skills(skillList: skills);
-      }
-    } catch (e) {
-      log("Error parsing Skills: $e");
-    }
-
-    return Skills();
+    return Skills(skillList: skills);
   }
 
   Map<String, dynamic> toJson() => {"skills": skillList == null ? [] : skillList!.map((x) => x.toJson()).toList()};
@@ -919,13 +690,9 @@ class Skill {
 
   Skill({required this.slug, required this.name, required this.level});
 
-  factory Skill.fromJson(Map<String, dynamic> json) {
-    try {
-      return Skill(slug: json['slug'] ?? '', name: json['name'] ?? '', level: (json['level'] ?? 0).toDouble());
-    } catch (e) {
-      log('Error parsing Skill: $e');
-      return Skill(slug: '', name: '', level: 0.0);
-    }
+  static Skill? fromJson(JsonReader json) {
+    final level = json.decimal("level", missing: 0);
+    return level == null ? null : Skill(slug: json.text("slug") ?? '', name: json.text("name") ?? '', level: level);
   }
 
   Map<String, dynamic> toJson() => {"slug": slug, "name": name, "level": level};

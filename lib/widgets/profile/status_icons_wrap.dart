@@ -101,7 +101,9 @@ class StatusIconsWrapState extends State<StatusIconsWrap> {
 
           // See https://www.torn.com/forums.php#/p=threads&f=19&t=16251998&b=0&a=0&start=0
           if (iconNumber == "icon12") {
-            if (widget.user!.life!.current! > widget.user!.life!.maximum! / 4) {
+            final current = widget.user!.life?.current;
+            final maximum = widget.user!.life?.maximum;
+            if (current != null && maximum != null && current > maximum / 4) {
               skip = true;
             }
           }

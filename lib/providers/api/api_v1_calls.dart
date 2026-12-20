@@ -18,6 +18,7 @@ import 'package:torn_pda/models/faction/faction_attacks_model.dart';
 import 'package:torn_pda/models/faction/faction_model.dart';
 import 'package:torn_pda/models/friends/friend_model.dart';
 import 'package:torn_pda/models/items_model.dart';
+import 'package:torn_pda/models/json_values.dart';
 import 'package:torn_pda/models/perks/user_perks_model.dart';
 import 'package:torn_pda/models/profile/basic_profile_model.dart';
 import 'package:torn_pda/models/profile/own_profile_basic.dart';
@@ -139,7 +140,9 @@ class ApiCallsV1 {
         });
     if (apiResult is! ApiError) {
       try {
-        return OwnProfileExtended.fromJson(apiResult as Map<String, dynamic>);
+        final profile = OwnProfileExtended.fromJson(apiResult as Map<String, dynamic>);
+        if (!profile.hasSharedFields) throw const FormatException("Own profile without shared fields");
+        return profile;
       } catch (e, trace) {
         if (!Platform.isWindows) FirebaseCrashlytics.instance.recordError(e, trace);
         return ApiError(errorId: 101, pdaErrorDetails: "$e\n$trace");
@@ -150,7 +153,7 @@ class ApiCallsV1 {
   }
 
   /// Like [getOwnProfileExtended] plus the events node, so Profile skips its events call
-  static Future<dynamic> getOwnProfileExtendedWithEvents({required int limit}) async {
+  static Future<dynamic> getOwnProfileExtendedWithEvents({required int limit, BadFieldCallback? onBadField}) async {
     dynamic apiResult;
     final apiCaller = Get.find<ApiCallerController>();
     await apiCaller.enqueueApiCall(apiSelection: ApiSelection_v1.ownExtendedWithEvents, limit: limit).then((value) {
@@ -159,30 +162,22 @@ class ApiCallsV1 {
     if (apiResult is ApiError) return apiResult;
 
     try {
-      return parseOwnProfileExtendedWithEvents(apiResult as Map<String, dynamic>);
+      return parseOwnProfileExtendedWithEvents(apiResult as Map<String, dynamic>, onBadField: onBadField);
     } catch (e, trace) {
       if (!Platform.isWindows) FirebaseCrashlytics.instance.recordError(e, trace);
       return ApiError(errorId: 101, pdaErrorDetails: "$e\n$trace");
     }
   }
 
-  static ProfileExtendedResult parseOwnProfileExtendedWithEvents(Map<String, dynamic> map) {
-    final dynamic eventsNode = map["events"];
-    final Map<String, dynamic> profileMap = Map<String, dynamic>.from(map)..remove("events");
-    final profile = OwnProfileExtended.fromJson(profileMap);
-
-    List<Event>? events;
-    if (eventsNode is Map) {
-      events = <Event>[];
-      for (final eventData in eventsNode.values) {
-        events.add(Event.fromJson(Map<String, dynamic>.from(eventData as Map)));
-      }
-    }
-
-    return ProfileExtendedResult(profile, events);
+  static ProfileExtendedResult parseOwnProfileExtendedWithEvents(
+    Map<String, dynamic> map, {
+    BadFieldCallback? onBadField,
+  }) {
+    final profile = OwnProfileExtended.fromJson(map, onBadField: onBadField);
+    return ProfileExtendedResult(profile, map["events"] is Map ? profile.events : null);
   }
 
-  static Future<dynamic> getEvents({required int limit, int? from}) async {
+  static Future<dynamic> getEvents({required int limit, int? from, BadFieldCallback? onBadField}) async {
     dynamic apiResult;
     final apiCaller = Get.find<ApiCallerController>();
     await apiCaller.enqueueApiCall(apiSelection: ApiSelection_v1.events, limit: limit, from: from).then((value) {
@@ -190,13 +185,7 @@ class ApiCallsV1 {
     });
     if (apiResult is! ApiError) {
       try {
-        List<Event> eventsList = <Event>[];
-        if (apiResult['events'].length > 0) {
-          for (final Map<String, dynamic> eventData in apiResult['events'].values) {
-            eventsList.add(Event.fromJson(eventData));
-          }
-        }
-        return eventsList;
+        return JsonReader(apiResult as Map, onBadField: onBadField).list("events", Event.fromJson)!;
       } catch (e, trace) {
         if (!Platform.isWindows) FirebaseCrashlytics.instance.recordError(e, trace);
         return ApiError(errorId: 101, pdaErrorDetails: "$e\n$trace");

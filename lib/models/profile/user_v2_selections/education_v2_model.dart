@@ -1,7 +1,7 @@
-import 'dart:developer';
+import 'package:torn_pda/models/json_values.dart';
 
 class EducationV2 {
-  final List<int> complete;
+  final List<int>? complete;
   final CurrentEducation? current;
 
   EducationV2({
@@ -9,37 +9,35 @@ class EducationV2 {
     this.current,
   });
 
-  factory EducationV2.fromJson(Map<String, dynamic> json) {
-    try {
-      return EducationV2(
-        complete: List<int>.from((json['complete'] ?? []).map((x) => x)),
-        current: json['current'] != null ? CurrentEducation.fromJson(json['current']) : null,
-      );
-    } catch (e) {
-      log('Error parsing EducationV2: $e');
-      return EducationV2(complete: <int>[], current: null);
-    }
+  static EducationV2? fromJson(JsonReader json) {
+    final current = json.block('current', CurrentEducation.fromJson);
+    // Without a course means not enrolled
+    if (current == null && json['current'] != null) return null;
+    return EducationV2(
+      complete: json['complete'] == null ? [] : json.values('complete', asInt),
+      current: current,
+    );
   }
 
   Map<String, dynamic> toJson() => {
-        "complete": List<dynamic>.from(complete.map((x) => x)),
+        "complete": complete,
         "current": current?.toJson(),
       };
 }
 
 class CurrentEducation {
-  final int id;
+  final int? id;
   final int until;
 
   CurrentEducation({
-    required this.id,
+    this.id,
     required this.until,
   });
 
-  factory CurrentEducation.fromJson(Map<String, dynamic> json) => CurrentEducation(
-        id: json['id'] ?? 0,
-        until: json['until'] ?? 0,
-      );
+  static CurrentEducation? fromJson(JsonReader json) {
+    final until = json.integer('until', missing: 0);
+    return until == null ? null : CurrentEducation(id: json.integer('id', missing: 0), until: until);
+  }
 
   Map<String, dynamic> toJson() => {
         "id": id,

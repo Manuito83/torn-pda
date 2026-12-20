@@ -6,6 +6,7 @@
 import 'dart:convert';
 
 import 'package:torn_pda/models/chaining/bars_model.dart';
+import 'package:torn_pda/models/json_values.dart';
 
 OwnProfileBasic ownProfileBasicFromJson(String str) => OwnProfileBasic.fromJson(json.decode(str));
 
@@ -473,19 +474,15 @@ class Status {
   String? color;
   int? until;
 
-  factory Status.fromJson(Map<String, dynamic> json) {
-    try {
-      return Status(
-        description: json["description"] is String ? json["description"] : null,
-        details: json["details"] is String ? json["details"] : null,
-        state: json["state"] is String ? json["state"] : null,
-        color: json["color"] is String ? json["color"] : null,
-        until: json["until"] is int ? json["until"] : null,
+  factory Status.fromJson(Map<String, dynamic> json) => Status.fromReader(JsonReader(json));
+
+  factory Status.fromReader(JsonReader json) => Status(
+        description: json.text("description"),
+        details: json.text("details"),
+        state: json.text("state"),
+        color: json.text("color"),
+        until: json.integer("until"),
       );
-    } catch (e) {
-      return Status();
-    }
-  }
 
   Map<String, dynamic> toJson() => {
         "description": description,

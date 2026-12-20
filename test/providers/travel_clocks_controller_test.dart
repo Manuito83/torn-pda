@@ -78,4 +78,42 @@ void main() {
     await clocks.loadOc(wanted: true);
     expect((ocs, clocks.ocFailed), (2, true));
   });
+
+  test('missing data keeps the stay and its alert', () {
+    final clocks = controller();
+    var changes = 0;
+    clocks.addListener(() => changes++);
+    void useProfile(Map<String, dynamic> json) => clocks.useProfile(OwnProfileExtended.fromJson(json));
+    const mexico = {'destination': 'Mexico'};
+
+    useProfile({'travel': mexico});
+    expect((cancels, changes), (0, 0));
+
+    useProfile({
+      'status': {'state': 'Abroad'},
+      'travel': mexico,
+    });
+    clocks.useProfile(null);
+    useProfile({'status': 'broken', 'travel': mexico});
+    useProfile({
+      'status': {'state': null, 'description': 'In Mexico'},
+      'travel': mexico,
+    });
+    useProfile({
+      'status': {'state': 'Hospital'},
+      'travel': mexico,
+    });
+    useProfile({
+      'status': {'state': 'Abroad'},
+      'travel': [],
+    });
+    expect((cancels, changes, clocks.abroad), (0, 1, true));
+
+    // No travel data needed in Torn
+    useProfile({
+      'status': {'state': 'Okay'},
+      'travel': [],
+    });
+    expect((cancels, clocks.abroad), (1, false));
+  });
 }

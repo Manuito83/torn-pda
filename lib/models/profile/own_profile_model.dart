@@ -5,12 +5,13 @@
 // Dart imports:
 import 'dart:convert';
 
+import 'package:torn_pda/models/json_values.dart';
 import 'package:torn_pda/models/profile/own_profile_basic.dart';
 
 OwnProfileExtended ownProfileExtendedFromJson(String str) => OwnProfileExtended.fromJson(json.decode(str));
 String ownProfileExtendedToJson(OwnProfileExtended data) => json.encode(data.toJson());
 
-Event eventFromJson(String str) => Event.fromJson(json.decode(str));
+Event? eventFromJson(String str) => Event.fromJson(JsonReader(json.decode(str)));
 String eventToJson(Event data) => json.encode(data.toJson());
 
 class OwnProfileExtended {
@@ -85,58 +86,72 @@ class OwnProfileExtended {
   Map<String, double?>? networth;
   Cooldowns? cooldowns;
   List<Event>? events;
-  dynamic messages;
+  Map<String, TornMessage>? messages;
   Notifications? notifications;
   Travel? travel;
   dynamic icons;
 
-  factory OwnProfileExtended.fromJson(Map<String, dynamic> json) {
+  // Other screens read these without checks
+  bool get hasSharedFields => ![
+        playerId,
+        moneyOnHand,
+        faction,
+        energy?.fulltime,
+        nerve?.fulltime,
+        cooldowns?.drug,
+        cooldowns?.medical,
+        cooldowns?.booster,
+        status?.color,
+        status?.state,
+        travel?.timestamp,
+        travel?.destination,
+      ].contains(null);
+
+  factory OwnProfileExtended.fromJson(Map<String, dynamic> map, {BadFieldCallback? onBadField}) {
+    final json = JsonReader(map, onBadField: onBadField);
     return OwnProfileExtended(
-      rank: json["rank"],
-      level: json["level"],
-      gender: json["gender"],
-      property: json["property"],
-      signup: json["signup"] == null ? null : DateTime.parse(json["signup"]),
-      awards: json["awards"],
-      friends: json["friends"],
-      enemies: json["enemies"],
-      forumPosts: json["forum_posts"],
-      karma: json["karma"],
-      age: json["age"],
-      role: json["role"],
-      donator: json["donator"],
-      playerId: json["player_id"],
-      name: json["name"],
-      propertyId: json["property_id"],
-      serverTime: json["server_time"],
-      moneyOnHand: json["money_onhand"] ?? 0,
-      life: json["life"] == null ? null : Life.fromJson(json["life"]),
-      status: json["status"] == null ? null : Status.fromJson(json["status"]),
-      job: json["job"] == null ? null : Job.fromJson(json["job"]),
-      faction: json["faction"] == null ? null : Faction.fromJson(json["faction"]),
-      married: json["married"] == null ? null : Married.fromJson(json["married"]),
-      states: json["states"] == null ? null : States.fromJson(json["states"]),
-      lastAction: json["last_action"] == null ? null : LastAction.fromJson(json["last_action"]),
-      happy: json["happy"] == null ? null : Happy.fromJson(json["happy"]),
-      energy: json["energy"] == null ? null : Energy.fromJson(json["energy"]),
-      nerve: json["nerve"] == null ? null : Nerve.fromJson(json["nerve"]),
-      chain: json["chain"] == null ? null : Chain.fromJson(json["chain"]),
-      networth: json["networth"] == null
-          ? null
-          : Map.from(json["networth"]).map((k, v) => MapEntry<String, double?>(k, v.toDouble())),
-      cooldowns: json["cooldowns"] == null ? null : Cooldowns.fromJson(json["cooldowns"]),
-      events: json["events"],
-      messages: json["messages"],
-      notifications: json["notifications"] == null ? null : Notifications.fromJson(json["notifications"]),
-      travel: json["travel"] == null ? null : Travel.fromJson(json["travel"]),
+      rank: json.text("rank"),
+      level: json.integer("level"),
+      gender: json.text("gender"),
+      property: json.text("property"),
+      signup: DateTime.tryParse(json.text("signup") ?? ""),
+      awards: json.integer("awards"),
+      friends: json.integer("friends"),
+      enemies: json.integer("enemies"),
+      forumPosts: json.integer("forum_posts"),
+      karma: json.integer("karma"),
+      age: json.integer("age"),
+      role: json.text("role"),
+      donator: json.integer("donator"),
+      playerId: json.integer("player_id"),
+      name: json.text("name"),
+      propertyId: json.integer("property_id"),
+      serverTime: json.integer("server_time"),
+      moneyOnHand: json.integer("money_onhand", missing: 0),
+      life: json.block("life", Life.fromJson),
+      status: json.block("status", Status.fromReader),
+      job: json.block("job", Job.fromJson),
+      faction: json.block("faction", Faction.fromJson),
+      married: json.block("married", Married.fromJson),
+      states: json.block("states", States.fromJson),
+      lastAction: json.block("last_action", LastAction.fromJson),
+      happy: json.block("happy", Happy.fromJson),
+      energy: json.block("energy", Energy.fromJson),
+      nerve: json.block("nerve", Nerve.fromJson),
+      chain: json.block("chain", Chain.fromJson),
+      networth: json.block("networth", (worth) => {for (final key in worth.keys) key: worth.decimal(key)}),
+      cooldowns: json.block("cooldowns", Cooldowns.fromJson),
+      events: json.list("events", Event.fromJson),
+      messages: json.entries("messages", TornMessage.fromJson),
+      notifications: json.block("notifications", Notifications.fromJson),
+      travel: json.block("travel", Travel.fromJson),
       // If it's List<dynamic>, it's empty [], so we initialise values to null (there is a null check
       // afterwards in Profile). Otherwise, it's a map that can be generated from the class.
       // For some reason this is the only place where this happens if user is idle for some days
       icons: json["icons"] is List<dynamic>
-          ? json["icons"] = TornIcons()
-          : json["icons"] == null
-              ? null
-              : TornIcons.fromJson(json["icons"]),
+          ? TornIcons()
+          : json.block(
+              "icons", (icons) => TornIcons.fromJson({for (final key in icons.keys) key: icons.text(key)})),
     );
   }
 
@@ -195,12 +210,12 @@ class Chain {
   double? modifier;
   int? cooldown;
 
-  factory Chain.fromJson(Map<String, dynamic> json) => Chain(
-        current: json["current"],
-        maximum: json["maximum"],
-        timeout: json["timeout"],
-        modifier: json["modifier"]?.toDouble(),
-        cooldown: json["cooldown"],
+  factory Chain.fromJson(JsonReader json) => Chain(
+        current: json.integer("current"),
+        maximum: json.integer("maximum"),
+        timeout: json.integer("timeout"),
+        modifier: json.decimal("modifier"),
+        cooldown: json.integer("cooldown"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -223,10 +238,10 @@ class Cooldowns {
   int? medical;
   int? booster;
 
-  factory Cooldowns.fromJson(Map<String, dynamic> json) => Cooldowns(
-        drug: json["drug"],
-        medical: json["medical"],
-        booster: json["booster"],
+  factory Cooldowns.fromJson(JsonReader json) => Cooldowns(
+        drug: json.integer("drug"),
+        medical: json.integer("medical"),
+        booster: json.integer("booster"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -253,13 +268,15 @@ class Energy {
   int? ticktime;
   int? fulltime;
 
-  factory Energy.fromJson(Map<String, dynamic> json) => Energy(
-        current: json["current"],
-        maximum: json["maximum"],
-        increment: json["increment"],
-        interval: json["interval"],
-        ticktime: json["ticktime"],
-        fulltime: json["fulltime"],
+  bool get isComplete => ![current, maximum, increment, interval, ticktime, fulltime].contains(null);
+
+  factory Energy.fromJson(JsonReader json) => Energy(
+        current: json.integer("current"),
+        maximum: json.integer("maximum"),
+        increment: json.integer("increment"),
+        interval: json.integer("interval"),
+        ticktime: json.integer("ticktime"),
+        fulltime: json.integer("fulltime"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -289,13 +306,15 @@ class Nerve {
   int? ticktime;
   int? fulltime;
 
-  factory Nerve.fromJson(Map<String, dynamic> json) => Nerve(
-        current: json["current"],
-        maximum: json["maximum"],
-        increment: json["increment"],
-        interval: json["interval"],
-        ticktime: json["ticktime"],
-        fulltime: json["fulltime"],
+  bool get isComplete => ![current, maximum, increment, interval, ticktime, fulltime].contains(null);
+
+  factory Nerve.fromJson(JsonReader json) => Nerve(
+        current: json.integer("current"),
+        maximum: json.integer("maximum"),
+        increment: json.integer("increment"),
+        interval: json.integer("interval"),
+        ticktime: json.integer("ticktime"),
+        fulltime: json.integer("fulltime"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -325,13 +344,13 @@ class Happy {
   int? ticktime;
   int? fulltime;
 
-  factory Happy.fromJson(Map<String, dynamic> json) => Happy(
-        current: json["current"],
-        maximum: json["maximum"],
-        increment: json["increment"],
-        interval: json["interval"],
-        ticktime: json["ticktime"],
-        fulltime: json["fulltime"],
+  factory Happy.fromJson(JsonReader json) => Happy(
+        current: json.integer("current"),
+        maximum: json.integer("maximum"),
+        increment: json.integer("increment"),
+        interval: json.integer("interval"),
+        ticktime: json.integer("ticktime"),
+        fulltime: json.integer("fulltime"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -361,13 +380,13 @@ class Life {
   int? ticktime;
   int? fulltime;
 
-  factory Life.fromJson(Map<String, dynamic> json) => Life(
-        current: json["current"],
-        maximum: json["maximum"],
-        increment: json["increment"],
-        interval: json["interval"],
-        ticktime: json["ticktime"],
-        fulltime: json["fulltime"],
+  factory Life.fromJson(JsonReader json) => Life(
+        current: json.integer("current"),
+        maximum: json.integer("maximum"),
+        increment: json.integer("increment"),
+        interval: json.integer("interval"),
+        ticktime: json.integer("ticktime"),
+        fulltime: json.integer("fulltime"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -389,10 +408,11 @@ class Event {
   int? timestamp;
   String? event;
 
-  factory Event.fromJson(Map<String, dynamic> json) => Event(
-        timestamp: json["timestamp"],
-        event: json["event"],
-      );
+  static Event? fromJson(JsonReader json) {
+    final timestamp = json.integer("timestamp", required: true);
+    final event = json.text("event", required: true);
+    return timestamp == null || event == null ? null : Event(timestamp: timestamp, event: event);
+  }
 
   Map<String, dynamic> toJson() => {
         "timestamp": timestamp,
@@ -403,35 +423,35 @@ class Event {
 class TornMessage {
   TornMessage({
     required this.timestamp,
-    required this.id,
     this.name,
-    required this.type,
-    required this.title,
-    required this.seen,
-    required this.read,
+    this.type,
+    this.title,
+    this.seen,
+    this.read,
   });
 
   int timestamp;
-  int id;
   String? name;
-  String type;
-  dynamic title;
-  int seen;
-  int read;
+  String? type;
+  String? title;
+  bool? seen;
+  bool? read;
 
-  factory TornMessage.fromJson(Map<String, dynamic> json) => TornMessage(
-        timestamp: json["timestamp"],
-        id: json["ID"],
-        name: json["name"],
-        type: json["type"],
-        title: json["title"],
-        seen: json["seen"],
-        read: json["read"],
-      );
+  static TornMessage? fromJson(JsonReader json) {
+    final timestamp = json.integer("timestamp", required: true);
+    if (timestamp == null) return null;
+    return TornMessage(
+      timestamp: timestamp,
+      name: json.text("name"),
+      type: json.text("type"),
+      title: json.text("title"),
+      seen: json.flag("seen"),
+      read: json.flag("read"),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         "timestamp": timestamp,
-        "ID": id,
         "name": name,
         "type": type,
         "title": title,
@@ -453,11 +473,11 @@ class Notifications {
   int? awards;
   int? competition;
 
-  factory Notifications.fromJson(Map<String, dynamic> json) => Notifications(
-        messages: json["messages"],
-        events: json["events"],
-        awards: json["awards"],
-        competition: json["competition"],
+  factory Notifications.fromJson(JsonReader json) => Notifications(
+        messages: json.integer("messages"),
+        events: json.integer("events"),
+        awards: json.integer("awards"),
+        competition: json.integer("competition"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -483,12 +503,12 @@ class Faction {
   String? factionName;
   String? factionTag;
 
-  factory Faction.fromJson(Map<String, dynamic> json) => Faction(
-        position: json["position"],
-        factionId: json["faction_id"],
-        daysInFaction: json["days_in_faction"],
-        factionName: json["faction_name"],
-        factionTag: json["faction_tag"] ?? "",
+  factory Faction.fromJson(JsonReader json) => Faction(
+        position: json.text("position"),
+        factionId: json.integer("faction_id"),
+        daysInFaction: json.integer("days_in_faction"),
+        factionName: json.text("faction_name"),
+        factionTag: json.text("faction_tag", missing: ""),
       );
 
   Map<String, dynamic> toJson() => {
@@ -515,12 +535,12 @@ class Job {
   String? companyName;
   int? companyType;
 
-  factory Job.fromJson(Map<String, dynamic> json) => Job(
-        job: json["job"],
-        position: json["position"],
-        companyId: json["company_id"],
-        companyName: json["company_name"]?.toString(),
-        companyType: json["company_type"],
+  factory Job.fromJson(JsonReader json) => Job(
+        job: json.text("job"),
+        position: json.text("position"),
+        companyId: json.integer("company_id"),
+        companyName: json.text("company_name"),
+        companyType: json.integer("company_type"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -543,10 +563,10 @@ class LastAction {
   int? timestamp;
   String? relative;
 
-  factory LastAction.fromJson(Map<String, dynamic> json) => LastAction(
-        status: json["status"],
-        timestamp: json["timestamp"],
-        relative: json["relative"],
+  factory LastAction.fromJson(JsonReader json) => LastAction(
+        status: json.text("status"),
+        timestamp: json.integer("timestamp"),
+        relative: json.text("relative"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -567,10 +587,10 @@ class Married {
   String? spouseName;
   int? duration;
 
-  factory Married.fromJson(Map<String, dynamic> json) => Married(
-        spouseId: json["spouse_id"],
-        spouseName: json["spouse_name"],
-        duration: json["duration"],
+  factory Married.fromJson(JsonReader json) => Married(
+        spouseId: json.integer("spouse_id"),
+        spouseName: json.text("spouse_name"),
+        duration: json.integer("duration"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -589,9 +609,9 @@ class States {
   int? hospitalTimestamp;
   int? jailTimestamp;
 
-  factory States.fromJson(Map<String, dynamic> json) => States(
-        hospitalTimestamp: json["hospital_timestamp"],
-        jailTimestamp: json["jail_timestamp"],
+  factory States.fromJson(JsonReader json) => States(
+        hospitalTimestamp: json.integer("hospital_timestamp"),
+        jailTimestamp: json.integer("jail_timestamp"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -615,12 +635,14 @@ class Travel {
   int? timeLeft;
   String? method;
 
-  factory Travel.fromJson(Map<String, dynamic> json) => Travel(
-        destination: json["destination"],
-        timestamp: json["timestamp"],
-        departed: json["departed"],
-        timeLeft: json["time_left"],
-        method: json["method"],
+  bool get isComplete => ![destination, timestamp, departed, timeLeft].contains(null);
+
+  factory Travel.fromJson(JsonReader json) => Travel(
+        destination: json.text("destination"),
+        timestamp: json.integer("timestamp"),
+        departed: json.integer("departed"),
+        timeLeft: json.integer("time_left"),
+        method: json.text("method"),
       );
 
   Map<String, dynamic> toJson() => {

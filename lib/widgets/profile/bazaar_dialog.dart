@@ -146,7 +146,7 @@ class BazaarDialog extends StatelessWidget {
                       },
                     ),
                     Text(
-                      "${element.name} x$quantity",
+                      "${element.name ?? '(error)'} x$quantity",
                       style: const TextStyle(
                         fontSize: 13,
                       ),

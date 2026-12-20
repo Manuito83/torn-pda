@@ -94,6 +94,7 @@ class ProfileApiCallsController extends GetxController {
   UserVirus? virusModel;
 
   List<Event> events = <Event>[];
+  final Set<String> _reportedBadFields = {};
 
   UserOrganizedCrimeResponse? oc2Model;
   DateTime ocTime = DateTime.now();
@@ -122,6 +123,22 @@ class ProfileApiCallsController extends GetxController {
   void onInit() {
     super.onInit();
     unawaited(_hiddenLoaded);
+  }
+
+  /// Once per session, without the value
+  void reportBadField(String field, String type) {
+    if (!_reportedBadFields.add(field)) return;
+    _recordProfileIssue("Profile field $field: received $type");
+  }
+
+  void reportBrokenSection(String section, Object error, StackTrace trace) {
+    if (!_reportedBadFields.add("section $section")) return;
+    _recordProfileIssue("Profile section $section: ${error.runtimeType}", trace);
+  }
+
+  void _recordProfileIssue(String issue, [StackTrace? trace]) {
+    log(issue);
+    if (!Platform.isWindows) FirebaseCrashlytics.instance.recordError(issue, trace);
   }
 
   Future<void> _loadHidden() async {
@@ -302,7 +319,7 @@ class ProfileApiCallsController extends GetxController {
 
       final extendedResult = await _timedCall(
         "v1 user/ownExtended+events",
-        () => ApiCallsV1.getOwnProfileExtendedWithEvents(limit: limit),
+        () => ApiCallsV1.getOwnProfileExtendedWithEvents(limit: limit, onBadField: reportBadField),
         kv: {"cycle": "fast", "limit": limit},
       );
 
@@ -327,7 +344,8 @@ class ProfileApiCallsController extends GetxController {
       if (apiResponse is OwnProfileExtended) {
         _apiRetries = 0;
         user = apiResponse;
-        serverTime = DateTime.fromMillisecondsSinceEpoch(user!.serverTime! * 1000);
+        final int? serverSeconds = apiResponse.serverTime;
+        serverTime = serverSeconds == null ? DateTime.now() : DateTime.fromMillisecondsSinceEpoch(serverSeconds * 1000);
         apiGoodData = true;
 
         if (chain is ChainModel) {
@@ -336,7 +354,10 @@ class ProfileApiCallsController extends GetxController {
           chainModel = ChainModel()..chain = ChainDetails();
         }
 
-        if (apiResponse.status != null && apiResponse.travel != null) {
+        final bool statusComplete =
+            apiResponse.status?.color != null && apiResponse.status?.state != null && apiResponse.status?.until != null;
+        // Live activities end on missing data
+        if (statusComplete && apiResponse.travel?.isComplete == true && apiResponse.icons != null) {
           // Signal that we are updating from the profile page
           _chain.statusUpdateSource = "profile";
 
@@ -355,13 +376,10 @@ class ProfileApiCallsController extends GetxController {
             ..timestamp = apiResponse.travel!.timestamp;
 
           // Icons so Racing LA can detect race state (icon17 racing, icon18 finished)
-          bars_model.Basicicons? chainBasicicons;
-          if (apiResponse.icons != null) {
-            chainBasicicons = bars_model.Basicicons(
-              icon17: apiResponse.icons!.icon17,
-              icon18: apiResponse.icons!.icon18,
-            );
-          }
+          final chainBasicicons = bars_model.Basicicons(
+            icon17: apiResponse.icons!.icon17,
+            icon18: apiResponse.icons!.icon18,
+          );
 
           bars_model.BarsStatusCooldownsModel externalStatusModel = bars_model.BarsStatusCooldownsModel()
             ..status = chainStatusModel
@@ -434,7 +452,11 @@ class ProfileApiCallsController extends GetxController {
 
       final result = await _timedCall(
         "v2 user/misc+itemmarket${mergeOc ? "+oc" : ""}${mergeVirus ? "+virus" : ""}",
-        () => ApiCallsV2.getUserProfileMiscAndMarket_v2(includeOrganizedCrime: mergeOc, includeVirus: mergeVirus),
+        () => ApiCallsV2.getUserProfileMiscAndMarket_v2(
+          includeOrganizedCrime: mergeOc,
+          includeVirus: mergeVirus,
+          onBadField: reportBadField,
+        ),
         kv: {"cycle": "misc"},
       );
 
@@ -535,7 +557,7 @@ class ProfileApiCallsController extends GetxController {
     final int ageHours = ts == 0 ? -1 : DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(ts)).inHours;
     final bool cacheFresh = tornEducationModel != null && ageHours >= 0 && ageHours < _educationTtlHours;
 
-    final int? activeCourseId = misc.education.current?.id;
+    final int? activeCourseId = misc.education?.current?.id;
     final bool activeCourseKnown =
         activeCourseId == null || (tornEducationModel?.education.containsKey(activeCourseId.toString()) ?? false);
 
@@ -811,7 +833,8 @@ class ProfileApiCallsController extends GetxController {
       List<Event> eventsSave = <Event>[];
       List<String> save = await Prefs().getEventsSave();
       for (final s in save) {
-        eventsSave.add(eventFromJson(s));
+        final saved = eventFromJson(s);
+        if (saved != null) eventsSave.add(saved);
       }
 
       final DateTime lastEventsTs = DateTime.fromMillisecondsSinceEpoch(await Prefs().getEventsLastRetrieved());
@@ -829,7 +852,7 @@ class ProfileApiCallsController extends GetxController {
         } else {
           newEventsResponse = await _timedCall(
             "v1 user/events",
-            () => ApiCallsV1.getEvents(limit: 100, from: lastTs),
+            () => ApiCallsV1.getEvents(limit: 100, from: lastTs, onBadField: reportBadField),
             kv: {"mode": "incremental", "reason": prefetched == null ? "no-node" : "gap"},
           );
         }
@@ -867,7 +890,7 @@ class ProfileApiCallsController extends GetxController {
       final int monthAgo = ((DateTime.now().subtract(const Duration(days: 30)).millisecondsSinceEpoch) / 1000).ceil();
       final dynamic allEventsResponse = await _timedCall(
         "v1 user/events",
-        () => ApiCallsV1.getEvents(limit: 100, from: monthAgo),
+        () => ApiCallsV1.getEvents(limit: 100, from: monthAgo, onBadField: reportBadField),
         kv: {"mode": "full-30d"},
       );
       if (allEventsResponse is List<Event>) {

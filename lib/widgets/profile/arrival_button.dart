@@ -92,7 +92,7 @@ class ArrivalButtonState extends State<ArrivalButton> with TickerProviderStateMi
                         ),
                       ),
                       Text(
-                        widget.user!.travel!.destination!.toUpperCase(),
+                        widget.user!.travel?.destination?.toUpperCase() ?? '?',
                         style: TextStyle(
                           fontSize: 8,
                           color: widget.themeProvider!.mainText,

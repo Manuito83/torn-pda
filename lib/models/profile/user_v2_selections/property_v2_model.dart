@@ -1,4 +1,4 @@
-import 'dart:developer';
+import 'package:torn_pda/models/json_values.dart';
 
 class PropertyV2 {
   final int? id;
@@ -41,31 +41,24 @@ class PropertyV2 {
     this.renterAsked,
   });
 
-  factory PropertyV2.fromJson(Map<String, dynamic> json) {
-    try {
-      return PropertyV2(
-        id: json["id"],
-        owner: json["owner"] != null ? Owner.fromJson(json["owner"]) : null,
-        property: json["property"] != null ? PropertyInfo.fromJson(json["property"]) : null,
-        happy: json["happy"],
-        upkeep: json["upkeep"] != null ? Upkeep.fromJson(json["upkeep"]) : null,
-        marketPrice: json["market_price"],
-        modifications: json["modifications"] != null ? List<String>.from(json["modifications"]) : null,
-        staff: json["staff"] != null ? List<StaffMember>.from(json["staff"].map((x) => StaffMember.fromJson(x))) : null,
-        usedBy: json["used_by"] != null ? List<UsedBy>.from(json["used_by"].map((x) => UsedBy.fromJson(x))) : null,
-        status: json["status"],
-        cost: json["cost"],
-        costPerDay: json["cost_per_day"],
-        rentalPeriod: json["rental_period"],
-        rentalPeriodRemaining: json["rental_period_remaining"],
-        rentedBy: json["rented_by"] != null ? RentedBy.fromJson(json["rented_by"]) : null,
-        renterAsked: json["renter_asked"] != null ? RenterAsked.fromJson(json["renter_asked"]) : null,
+  factory PropertyV2.fromJson(JsonReader json) => PropertyV2(
+        id: json.integer("id"),
+        owner: json.block("owner", Owner.fromJson),
+        property: json.block("property", PropertyInfo.fromJson),
+        happy: json.integer("happy"),
+        upkeep: json.block("upkeep", Upkeep.fromJson),
+        marketPrice: json.integer("market_price"),
+        modifications: json.values("modifications", asText),
+        staff: json.list("staff", StaffMember.fromJson),
+        usedBy: json.list("used_by", UsedBy.fromJson),
+        status: json.text("status"),
+        cost: json.integer("cost"),
+        costPerDay: json.integer("cost_per_day"),
+        rentalPeriod: json.integer("rental_period"),
+        rentalPeriodRemaining: json.integer("rental_period_remaining"),
+        rentedBy: json.block("rented_by", RentedBy.fromJson),
+        renterAsked: json.block("renter_asked", RenterAsked.fromJson),
       );
-    } catch (e) {
-      log('Error parsing PropertyV2: $e');
-      return PropertyV2(); // Con valores por defecto null
-    }
-  }
 
   Map<String, dynamic> toJson() => {
         if (id != null) "id": id,
@@ -93,9 +86,9 @@ class Owner {
 
   Owner({this.id, this.name});
 
-  factory Owner.fromJson(Map<String, dynamic> json) => Owner(
-        id: json["id"],
-        name: json["name"],
+  factory Owner.fromJson(JsonReader json) => Owner(
+        id: json.integer("id"),
+        name: json.text("name"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -110,9 +103,9 @@ class PropertyInfo {
 
   PropertyInfo({this.id, this.name});
 
-  factory PropertyInfo.fromJson(Map<String, dynamic> json) => PropertyInfo(
-        id: json["id"],
-        name: json["name"],
+  factory PropertyInfo.fromJson(JsonReader json) => PropertyInfo(
+        id: json.integer("id"),
+        name: json.text("name"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -127,9 +120,9 @@ class Upkeep {
 
   Upkeep({this.property, this.staff});
 
-  factory Upkeep.fromJson(Map<String, dynamic> json) => Upkeep(
-        property: json["property"],
-        staff: json["staff"],
+  factory Upkeep.fromJson(JsonReader json) => Upkeep(
+        property: json.integer("property"),
+        staff: json.integer("staff"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -144,9 +137,9 @@ class StaffMember {
 
   StaffMember({this.type, this.amount});
 
-  factory StaffMember.fromJson(Map<String, dynamic> json) => StaffMember(
-        type: json["type"],
-        amount: json["amount"],
+  factory StaffMember.fromJson(JsonReader json) => StaffMember(
+        type: json.text("type"),
+        amount: json.integer("amount"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -161,9 +154,9 @@ class UsedBy {
 
   UsedBy({this.id, this.name});
 
-  factory UsedBy.fromJson(Map<String, dynamic> json) => UsedBy(
-        id: json["id"],
-        name: json["name"],
+  factory UsedBy.fromJson(JsonReader json) => UsedBy(
+        id: json.integer("id"),
+        name: json.text("name"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -178,9 +171,9 @@ class RentedBy {
 
   RentedBy({this.id, this.name});
 
-  factory RentedBy.fromJson(Map<String, dynamic> json) => RentedBy(
-        id: json["id"],
-        name: json["name"],
+  factory RentedBy.fromJson(JsonReader json) => RentedBy(
+        id: json.integer("id"),
+        name: json.text("name"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -195,9 +188,9 @@ class RenterAsked {
 
   RenterAsked({this.id, this.name});
 
-  factory RenterAsked.fromJson(Map<String, dynamic> json) => RenterAsked(
-        id: json["id"],
-        name: json["name"],
+  factory RenterAsked.fromJson(JsonReader json) => RenterAsked(
+        id: json.integer("id"),
+        name: json.text("name"),
       );
 
   Map<String, dynamic> toJson() => {
@@ -244,7 +237,7 @@ class PropertyV2Response {
   });
 
   factory PropertyV2Response.fromJson(Map<String, dynamic> json) => PropertyV2Response(
-        properties: List<PropertyV2>.from((json["properties"] ?? []).map((x) => PropertyV2.fromJson(x))),
+        properties: List<PropertyV2>.from((json["properties"] ?? []).map((x) => PropertyV2.fromJson(JsonReader(x)))),
         metadata: Metadata.fromJson(json["_metadata"] ?? {}),
       );
 
