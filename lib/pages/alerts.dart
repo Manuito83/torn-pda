@@ -25,6 +25,7 @@ import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
 import 'package:torn_pda/utils/firebase_firestore.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
+import 'package:torn_pda/utils/user_helper.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_bridge.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_racing_controller.dart';
 import 'package:torn_pda/utils/live_activities/live_activity_travel_controller.dart';
@@ -202,6 +203,7 @@ class AlertsSettingsState extends State<AlertsSettings> {
     final m = _firebaseUserModel!;
     return [
       m.retalsNotification,
+      if (UserHelper.factionId > 0) m.factionHeadlinesNotification,
       m.factionAssistMessage,
       m.lootAlerts.isNotEmpty,
       m.lootRangersAlerts,
@@ -1226,6 +1228,20 @@ class AlertsSettingsState extends State<AlertsSettings> {
           onChanged: _onRetalsToggled,
         ),
         if ((m.retalsNotification ?? false) && _factionApiAccess) _retalsOptions(),
+        if (UserHelper.factionId > 0)
+          AlertRow(
+            title: "Urgent faction headlines",
+            subtitle: "Get notified when your faction posts a new urgent headline. "
+                "Needs a faction member with API access",
+            value: m.factionHeadlinesNotification,
+            onChanged: (value) {
+              setState(() => m.factionHeadlinesNotification = value);
+              _persistAlertChange(
+                FirestoreHelper().toggleFactionHeadlinesNotification(value),
+                () => m.factionHeadlinesNotification = !value,
+              );
+            },
+          ),
         if (!_settingsProvider.disableTerritoryMap)
           AlertRow(
             title: "Territory alerts",

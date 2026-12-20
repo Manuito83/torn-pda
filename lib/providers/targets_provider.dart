@@ -12,7 +12,6 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 // Project imports:
 import 'package:torn_pda/models/api_v2/torn_v2.enums.swagger.dart' as enums;
-import 'package:torn_pda/models/api_v2/torn_v2.swagger.dart';
 import 'package:torn_pda/models/chaining/attack_model.dart';
 import 'package:torn_pda/models/chaining/targets_filters.dart';
 import 'package:torn_pda/models/chaining/target_backup_model.dart';
@@ -21,6 +20,7 @@ import 'package:torn_pda/models/chaining/target_sort.dart';
 import 'package:torn_pda/models/chaining/yata/yata_distribution_models.dart';
 import 'package:torn_pda/models/chaining/yata/yata_targets_export.dart';
 import 'package:torn_pda/models/chaining/yata/yata_targets_import.dart';
+import 'package:torn_pda/models/player_list_page.dart';
 import 'package:torn_pda/models/profile/own_profile_basic.dart' show Status;
 import 'package:torn_pda/providers/api/api_utils.dart';
 import 'package:torn_pda/providers/api/api_v1_calls.dart';
@@ -185,6 +185,19 @@ class TargetsProvider extends ChangeNotifier {
   /// the attack variable we provide is the same and we only requested it once.
   dynamic getAttacks() async {
     return await ApiCallsV1.getAttacks();
+  }
+
+  Future<int> addTargets(List<String> ids, {void Function(String id, AddTargetResult result)? onProgress}) async {
+    final dynamic attacks = await getAttacks();
+    var added = 0;
+    for (final id in ids) {
+      final result = await addTarget(targetId: id, attacks: attacks);
+      if (result.success) added++;
+      onProgress?.call(id, result);
+      // Avoid issues with API limits
+      if (ids.length > 60) await Future.delayed(const Duration(seconds: 1));
+    }
+    return added;
   }
 
   void _getTargetFaction(TargetModel myNewTargetModel) {
@@ -1010,7 +1023,7 @@ class TargetsProvider extends ChangeNotifier {
         );
       }
 
-      if (apiResponse is! UserListResponse) {
+      if (apiResponse is! PlayerListPage) {
         return TornTargetsImportResult(
           success: false,
           imported: fetchedTargets.length,
@@ -1018,14 +1031,14 @@ class TargetsProvider extends ChangeNotifier {
         );
       }
 
-      if (apiResponse.list.isEmpty) {
+      if (apiResponse.players.isEmpty) {
         break;
       }
 
       final int now = DateTime.now().millisecondsSinceEpoch;
-      for (var i = 0; i < apiResponse.list.length; i++) {
-        final user = apiResponse.list[i];
-        final mappedTarget = _mapUserListToTargetModel(
+      for (var i = 0; i < apiResponse.players.length; i++) {
+        final user = apiResponse.players[i];
+        final mappedTarget = _mapPlayerListToTargetModel(
           user,
           now + fetchedTargets.length + i,
         );
@@ -1038,7 +1051,7 @@ class TargetsProvider extends ChangeNotifier {
         break;
       }
 
-      if (apiResponse.list.length < pageSize) {
+      if (apiResponse.rows < pageSize || !apiResponse.hasNext) {
         break;
       }
 
@@ -1108,17 +1121,17 @@ class TargetsProvider extends ChangeNotifier {
           return null;
         }
 
-        if (apiResponse is! UserListResponse) {
+        if (apiResponse is! PlayerListPage) {
           return null;
         }
 
-        if (apiResponse.list.isEmpty) {
+        if (apiResponse.players.isEmpty) {
           break;
         }
 
-        total += apiResponse.list.length;
+        total += apiResponse.players.length;
 
-        if (total >= cappedMax || apiResponse.list.length < pageSize) {
+        if (total >= cappedMax || apiResponse.rows < pageSize || !apiResponse.hasNext) {
           break;
         }
 
@@ -1131,7 +1144,7 @@ class TargetsProvider extends ChangeNotifier {
     }
   }
 
-  TargetModel _mapUserListToTargetModel(UserList user, int timeAddedSeed) {
+  TargetModel _mapPlayerListToTargetModel(PlayerListEntry user, int timeAddedSeed) {
     final status = Status(
       description: user.status.description,
       details: user.status.details?.toString(),
@@ -1145,7 +1158,7 @@ class TargetsProvider extends ChangeNotifier {
       relative: user.lastAction.relative,
     );
 
-    final int factionId = _coerceInt(user.factionId) ?? 0;
+    final int factionId = user.factionId ?? 0;
     final faction = Faction(
       factionId: factionId,
       factionName: '',

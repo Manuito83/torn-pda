@@ -20,6 +20,7 @@ import 'package:torn_pda/utils/time_formatter.dart';
 import 'package:torn_pda/widgets/stakeouts/stakeout_card.dart';
 import 'package:torn_pda/widgets/stakeouts/stakeouts_info_dialog.dart';
 import 'package:torn_pda/widgets/pda_browser_icon.dart';
+import 'package:torn_pda/widgets/player_search/player_id_or_name_field.dart';
 
 class StakeoutsPage extends StatefulWidget {
   const StakeoutsPage({super.key});
@@ -295,30 +296,7 @@ class StakeoutsPageState extends State<StakeoutsPage> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min, // To make the card compact
                         children: <Widget>[
-                          TextFormField(
-                            style: const TextStyle(fontSize: 14),
-                            controller: _addIdController,
-                            maxLength: 10,
-                            minLines: 1,
-                            maxLines: 2,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              counterText: "",
-                              border: OutlineInputBorder(),
-                              labelText: 'Insert player ID',
-                            ),
-                            validator: (value) {
-                              if (value!.isEmpty) {
-                                return "Cannot be empty!";
-                              }
-                              final n = num.tryParse(value);
-                              if (n == null) {
-                                return '$value is not a valid ID!';
-                              }
-                              _addIdController.text = value.trim();
-                              return null;
-                            },
-                          ),
+                          PlayerIdOrNameField(controller: _addIdController),
                           const SizedBox(height: 16.0),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.end,

@@ -208,11 +208,11 @@ class PdaChatApiHost extends ChatApiHost {
     for (var page = 0; page < _maxFriendPages; page++) {
       final response = await ApiCallsV2.getUserFriendsList_v2(offset: page * 50);
       if (response == null) return page == 0 ? null : friends;
-      for (final f in response.list) {
+      for (final f in response.players) {
         final action = chatLastAction(f.lastAction.status, f.lastAction.timestamp);
         if (action != null) friends.add((ChatUser(id: f.id, name: f.name), action));
       }
-      if (response.list.length < 50 || response.metadata.links.next == null) break;
+      if (response.rows < 50 || !response.hasNext) break;
     }
     return friends;
   }

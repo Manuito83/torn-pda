@@ -16,6 +16,7 @@ import 'package:torn_pda/models/api_v2/torn_v2.swagger.dart';
 import 'package:torn_pda/models/chaining/bars_model.dart' as bars_model;
 import 'package:torn_pda/models/chaining/chain_model.dart';
 import 'package:torn_pda/models/chaining/ranked_wars_model.dart';
+import 'package:torn_pda/models/chat/chat_faction_headlines.dart';
 import 'package:torn_pda/models/company/employees_model.dart';
 import 'package:torn_pda/models/education_model.dart';
 import 'package:torn_pda/models/faction/faction_crimes_model.dart';
@@ -106,6 +107,62 @@ class ProfileApiCallsController extends GetxController {
 
   RankedWar? factionRankedWar;
   int? companyAddiction;
+
+  // Null hides the ticker; kept between visits
+  List<ChatFactionHeadline>? factionHeadlines;
+  String _headlinesOwner = "";
+  DateTime? _headlinesNextCall;
+  bool _headlinesInFlight = false;
+  static const Duration _headlinesInterval = Duration(minutes: 5);
+  static const Duration _headlinesDeniedInterval = Duration(hours: 1);
+  Set<int> hiddenHeadlines = {};
+  late final Future<void> _hiddenLoaded = _loadHidden();
+
+  @override
+  void onInit() {
+    super.onInit();
+    unawaited(_hiddenLoaded);
+  }
+
+  Future<void> _loadHidden() async {
+    final saved = await Prefs().getFactionTickerHiddenIds();
+    hiddenHeadlines = saved.map(int.tryParse).whereType<int>().toSet();
+  }
+
+  void _saveHidden(Set<int> hidden) {
+    if (hidden.length == hiddenHeadlines.length && hidden.containsAll(hiddenHeadlines)) return;
+    hiddenHeadlines = hidden;
+    Prefs().setFactionTickerHiddenIds(hidden.map((id) => id.toString()).toList());
+  }
+
+  Future<void> hideHeadline(int id) async {
+    await _hiddenLoaded;
+    _saveHidden(chatHeadlinesClosedKept({...hiddenHeadlines, id}, factionHeadlines ?? const []));
+    _notify();
+  }
+
+  Future<void> showHiddenHeadlines() async {
+    await _hiddenLoaded;
+    _saveHidden({});
+    _notify();
+  }
+
+  Future<void> forgetHeadlines() {
+    _setHeadlinesOwner("");
+    return showHiddenHeadlines();
+  }
+
+  void _setHeadlinesOwner(String owner) {
+    if (owner == _headlinesOwner) return;
+    _headlinesOwner = owner;
+    factionHeadlines = null;
+    _headlinesNextCall = null;
+  }
+
+  String _currentHeadlinesOwner() {
+    final int factionId = user?.faction?.factionId ?? 0;
+    return factionId == 0 ? "" : "${user!.playerId}-$factionId";
+  }
 
   // Torn recalculates the company penalty daily just after 18:00 TCT
   static const int _addictionTickHour = 18;
@@ -223,6 +280,7 @@ class ProfileApiCallsController extends GetxController {
         getStatsChart(trigger: cycleTrigger);
         _getRankedWars(trigger: cycleTrigger);
         _getCompanyAddiction(trigger: cycleTrigger);
+        getFactionHeadlines(trigger: cycleTrigger);
         _lastMiscUpdateTime = DateTime.now();
       }
     }
@@ -321,6 +379,7 @@ class ProfileApiCallsController extends GetxController {
           _u.companyId = apiResponse.job!.companyId!;
         }
 
+        _setHeadlinesOwner(_currentHeadlinesOwner());
         _hooks?.onUserFetched(apiResponse);
       } else {
         if (apiGoodData && _apiRetries < 8) {
@@ -342,6 +401,7 @@ class ProfileApiCallsController extends GetxController {
         statsChartDataFetched = getStatsChart(trigger: trigger);
         _getRankedWars(trigger: trigger);
         _getCompanyAddiction(trigger: trigger);
+        getFactionHeadlines(trigger: trigger);
       }
 
       _hooks?.onFetchCycleEnd();
@@ -615,6 +675,49 @@ class ProfileApiCallsController extends GetxController {
       }
     } catch (e) {
       // Keeps the last value
+    }
+  }
+
+  Future<void> getFactionHeadlines({required String trigger, bool force = false}) async {
+    if (user == null) {
+      _logSkip("v2 faction/headlines", {"reason": "user-null"});
+      return;
+    }
+    if (!_settings!.factionTickerInProfile) {
+      _logSkip("v2 faction/headlines", {"reason": "setting-off"});
+      return;
+    }
+    final owner = _currentHeadlinesOwner();
+    _setHeadlinesOwner(owner);
+    if (owner.isEmpty) {
+      _logSkip("v2 faction/headlines", {"reason": "no-faction"});
+      return;
+    }
+
+    final recent = !force && (_headlinesNextCall?.isAfter(DateTime.now()) ?? false);
+    if (_headlinesInFlight || recent) {
+      _logSkip("v2 faction/headlines", {"reason": "recent"});
+      return;
+    }
+
+    _headlinesInFlight = true;
+    try {
+      final result = await _timedCall("v2 faction/headlines", ApiCallsV2.getFactionHeadlines_v2);
+      if (owner != _headlinesOwner) return;
+      final bool denied = result is ApiError && (result.errorId == 7 || result.errorId == 16);
+      if (result is List<ChatFactionHeadline>) {
+        factionHeadlines = result;
+        await _hiddenLoaded;
+        _saveHidden(chatHeadlinesClosedKept(hiddenHeadlines, result));
+      } else if (denied) {
+        factionHeadlines = null;
+      }
+      _headlinesNextCall = DateTime.now().add(denied ? _headlinesDeniedInterval : _headlinesInterval);
+      _notify();
+    } catch (e) {
+      // Keeps the last value
+    } finally {
+      _headlinesInFlight = false;
     }
   }
 

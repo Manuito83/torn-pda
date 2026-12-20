@@ -51,10 +51,12 @@ enum ApiSelection_v2 {
   factionMembers,
   factionChain,
   factionNews,
+  factionHeadlines,
   userFriendsList,
   forumThread,
   forumCategories,
   appWidget,
+  userSearch,
 }
 
 class ApiError {

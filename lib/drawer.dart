@@ -34,6 +34,7 @@ import 'package:torn_pda/models/appwidget/appwidget_restocks.dart';
 import 'package:torn_pda/models/chat/chat_tap_payload.dart';
 import 'package:torn_pda/models/cityshops/city_shop_item_model.dart';
 import 'package:torn_pda/models/faction/faction_attacks_model.dart';
+import 'package:torn_pda/models/faction/faction_headlines.dart';
 import 'package:torn_pda/models/feedback/feedback_input.dart';
 import 'package:torn_pda/models/profile/own_profile_basic.dart';
 import 'package:torn_pda/models/profile/own_profile_model.dart';
@@ -1374,6 +1375,7 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
     bool assists = false;
     bool loot = false;
     bool retals = false;
+    bool factionHeadlines = false;
     bool tornChat = false;
     bool forums = false;
     bool workStats = false;
@@ -1446,6 +1448,8 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       loot = true;
     } else if (channel.contains("Alerts retals")) {
       retals = true;
+    } else if (channel.contains("Alerts faction headlines")) {
+      factionHeadlines = true;
     } else if (channel.contains("Torn chat")) {
       tornChat = true;
     } else if (channel.contains("Alerts forums")) {
@@ -1573,6 +1577,9 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
           });
         }
       }
+    } else if (factionHeadlines) {
+      launchBrowserWithUrl = true;
+      browserUrl = factionHeadlinesUrl;
     } else if (stockMarket) {
       // Not implemented (there is a box showing in _getBackGroundNotifications)
     } else if (assists) {
@@ -1790,6 +1797,9 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       } else if (payload == 'abroadStay') {
         launchBrowserWithUrl = true;
         browserUrl = 'https://www.torn.com';
+      } else if (payload == 'factionHeadlines') {
+        launchBrowserWithUrl = true;
+        browserUrl = factionHeadlinesUrl;
       } else if (payload.contains('energy')) {
         launchBrowserWithUrl = true;
         browserUrl = 'https://www.torn.com/gym.php';
@@ -2053,9 +2063,9 @@ class DrawerPageState extends State<DrawerPage> with WidgetsBindingObserver, Aut
       } else if (payload.contains('tornChat')) {
         showBrowserForeground = true;
         chatPeer = webChatPeer(payload);
-      } else if (payload == 'forums###') {
+      } else if (payload.startsWith('forums###') && payload.length > 'forums###'.length) {
         launchBrowserWithUrl = true;
-        browserUrl = payload.split('###')[1];
+        browserUrl = payload.substring('forums###'.length);
       }
 
       if (launchBrowserWithUrl) {

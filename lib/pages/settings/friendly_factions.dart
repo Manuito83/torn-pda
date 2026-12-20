@@ -17,6 +17,7 @@ import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/utils/html_parser.dart';
 import 'package:torn_pda/utils/user_helper.dart';
 import 'package:torn_pda/widgets/pda_scaffold.dart';
+import 'package:torn_pda/widgets/player_search/player_id_or_name_field.dart';
 
 class FriendlyFactionsPage extends StatefulWidget {
   @override
@@ -339,26 +340,32 @@ class AddFriendlyFactionDialogState extends State<AddFriendlyFactionDialog> {
                           Row(
                             children: [
                               Flexible(
-                                child: TextFormField(
-                                  style: const TextStyle(fontSize: 14),
-                                  controller: _addIdController,
-                                  maxLength: 8,
-                                  minLines: 1,
-                                  keyboardType: TextInputType.number,
-                                  inputFormatters: <TextInputFormatter>[FilteringTextInputFormatter.digitsOnly],
-                                  decoration: InputDecoration(
-                                    counterText: "",
-                                    border: const OutlineInputBorder(),
-                                    labelText: !_addFromUserId ? 'Insert faction ID' : 'Insert user ID',
-                                  ),
-                                  validator: (value) {
-                                    if (value!.isEmpty || value == "0") {
-                                      return "Enter a valid ID!";
-                                    }
-                                    _addIdController.text = value.trim();
-                                    return null;
-                                  },
-                                ),
+                                child: _addFromUserId
+                                    ? PlayerIdOrNameField(
+                                        controller: _addIdController,
+                                        labelText: 'Insert user ID or name',
+                                        idValidator: (id) => id == "0" ? "Enter a valid ID!" : null,
+                                      )
+                                    : TextFormField(
+                                        style: const TextStyle(fontSize: 14),
+                                        controller: _addIdController,
+                                        maxLength: 8,
+                                        minLines: 1,
+                                        keyboardType: TextInputType.number,
+                                        inputFormatters: <TextInputFormatter>[FilteringTextInputFormatter.digitsOnly],
+                                        decoration: const InputDecoration(
+                                          counterText: "",
+                                          border: OutlineInputBorder(),
+                                          labelText: 'Insert faction ID',
+                                        ),
+                                        validator: (value) {
+                                          if (value!.isEmpty || value == "0" || int.tryParse(value) == null) {
+                                            return "Enter a valid ID!";
+                                          }
+                                          _addIdController.text = value.trim();
+                                          return null;
+                                        },
+                                      ),
                               ),
                               IconButton(
                                 icon: _addFromUserId

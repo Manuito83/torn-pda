@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 // Package imports:
 import 'package:flutter_material_design_icons/flutter_material_design_icons.dart';
+import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_pda/drawer.dart';
 import 'package:torn_pda/models/items/items_sort.dart';
@@ -13,6 +14,7 @@ import 'package:torn_pda/models/items_model.dart';
 import 'package:torn_pda/providers/api/api_utils.dart';
 import 'package:torn_pda/providers/api/api_v1_calls.dart';
 import 'package:torn_pda/providers/inventory_provider.dart';
+import 'package:torn_pda/providers/item_price_history_controller.dart';
 // Project imports:
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
@@ -88,6 +90,7 @@ class ItemsPageState extends State<ItemsPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    Get.put(ItemPriceHistoryController());
     _inventoryProvider = Provider.of<InventoryProvider>(context, listen: false);
     _inventoryProvider.addListener(_onInventoryChanged);
     _loadedApiItems = _getAllItems();
@@ -104,6 +107,7 @@ class ItemsPageState extends State<ItemsPage> with WidgetsBindingObserver {
     _searchController.dispose();
     _filterScroll.dispose();
     _searchFocusNode.dispose();
+    Get.delete<ItemPriceHistoryController>();
     super.dispose();
   }
 

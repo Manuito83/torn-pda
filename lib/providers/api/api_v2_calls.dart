@@ -8,7 +8,9 @@ import 'package:chopper/chopper.dart' as chopper;
 import 'package:get/get.dart';
 import 'package:torn_pda/models/api_v2/torn_v2.enums.swagger.dart' as enums;
 import 'package:torn_pda/models/api_v2/torn_v2.swagger.dart';
+import 'package:torn_pda/models/chat/chat_faction_headlines.dart';
 import 'package:torn_pda/models/inventory/inventory_v2_model.dart';
+import 'package:torn_pda/models/player_list_page.dart';
 import 'package:torn_pda/models/profile/other_profile_model/other_profile_pda.dart';
 import 'package:torn_pda/models/profile/own_profile_misc.dart';
 import 'package:torn_pda/providers/api/api_caller.dart';
@@ -32,6 +34,22 @@ class ApiCallsV2 {
       },
     );
     return apiResponse;
+  }
+
+  static Future<dynamic> getItemHistory_v2({required int itemId, int limit = 1000}) async {
+    final apiCaller = Get.find<ApiCallerController>();
+    final apiResponse = await apiCaller.enqueueApiCall<dynamic>(
+      apiSelection_v2: ApiSelection_v2.marketItem,
+      apiCall: (client, apiKey) => client.client.send<dynamic, dynamic>(
+        chopper.Request(
+          'GET',
+          Uri.parse('/market/$itemId/itemhistory'),
+          client.client.baseUrl,
+          parameters: {'limit': '$limit', 'comment': 'PDA-App', 'legacy': apiV2LegacyRequests},
+        ),
+      ),
+    );
+    return apiResponse is ApiError ? apiResponse : _deepCastJson(apiResponse);
   }
 
   static Future<dynamic> getUserMarketItemsApi_v2() async {
@@ -279,6 +297,25 @@ class ApiCallsV2 {
     );
   }
 
+  /// Returns [List<ChatFactionHeadline>], [ApiError] or null
+  static Future<Object?> getFactionHeadlines_v2() async {
+    final apiCaller = Get.find<ApiCallerController>();
+    final apiResponse = await apiCaller.enqueueApiCall<dynamic>(
+      apiSelection_v2: ApiSelection_v2.factionHeadlines,
+      apiCall: (client, apiKey) => client.client.send<dynamic, dynamic>(
+        chopper.Request(
+          'GET',
+          Uri.parse('/faction/headlines'),
+          client.client.baseUrl,
+          parameters: {'striptags': 'true', 'comment': 'PDA-App'},
+        ),
+      ),
+    );
+    if (apiResponse is ApiError) return apiResponse;
+    final body = _deepCastJson(apiResponse);
+    return body is Map<String, dynamic> ? ChatFactionHeadline.parse(body) : null;
+  }
+
   static Future<dynamic> getTornCalendar_v2() async {
     final apiCaller = Get.find<ApiCallerController>();
     final apiResponse = await apiCaller.enqueueApiCall<dynamic>(
@@ -330,27 +367,45 @@ class ApiCallsV2 {
     return null;
   }
 
-  static Future<dynamic> getUserTargetsList_v2({int limit = 50, int offset = 0, enums.ApiSortAsc? sort}) async {
-    final apiCaller = Get.find<ApiCallerController>();
-    final apiResponse = await apiCaller.enqueueApiCall<UserListResponse>(
-      apiSelection_v2: ApiSelection_v2.userTargetsList,
-      apiCall: (client, apiKey) {
-        return client.userListGet(cat: enums.UserListEnum.targets, limit: limit, offset: offset, sort: sort);
-      },
-    );
-
-    return apiResponse;
+  /// Returns [PlayerListPage], [ApiError] or null
+  static Future<dynamic> getUserTargetsList_v2({int limit = 50, int offset = 0, enums.ApiSortAsc? sort}) {
+    return _getPlayerList_v2(ApiSelection_v2.userTargetsList, cat: 'targets', limit: limit, offset: offset, sort: sort);
   }
 
-  static Future<UserListResponse?> getUserFriendsList_v2({int offset = 0}) async {
+  static Future<PlayerListPage?> getUserFriendsList_v2({int offset = 0}) async {
+    final apiResponse = await _getPlayerList_v2(ApiSelection_v2.userFriendsList, cat: 'friends', offset: offset);
+    return apiResponse is PlayerListPage ? apiResponse : null;
+  }
+
+  static Future<dynamic> _getPlayerList_v2(
+    ApiSelection_v2 selection, {
+    required String cat,
+    int limit = 50,
+    int offset = 0,
+    enums.ApiSortAsc? sort,
+  }) async {
     final apiCaller = Get.find<ApiCallerController>();
     final apiResponse = await apiCaller.enqueueApiCall<dynamic>(
-      apiSelection_v2: ApiSelection_v2.userFriendsList,
+      apiSelection_v2: selection,
       apiCall: (client, apiKey) {
-        return client.userListGet(cat: enums.UserListEnum.friends, limit: 50, offset: offset);
+        final request = chopper.Request(
+          'GET',
+          Uri.parse('/user/playerlists'),
+          client.client.baseUrl,
+          parameters: {
+            'cat': cat,
+            'limit': limit,
+            'offset': offset,
+            'sort': ?sort?.value,
+            'comment': 'PDA-App',
+            'legacy': apiV2LegacyRequests,
+          },
+        );
+        return client.client.send<dynamic, dynamic>(request);
       },
     );
-    return apiResponse is UserListResponse ? apiResponse : null;
+    if (apiResponse is ApiError) return apiResponse;
+    return PlayerListPage.fromJson(_deepCastJson(apiResponse));
   }
 
   /// Widget call without Getx
@@ -378,6 +433,21 @@ class ApiCallsV2 {
         );
         return client.client.send<dynamic, dynamic>(request);
       },
+    );
+    return apiResponse is ApiError ? apiResponse : _deepCastJson(apiResponse);
+  }
+
+  static Future<dynamic> searchUsers_v2({required Map<String, String> query}) async {
+    final apiResponse = await Get.find<ApiCallerController>().enqueueApiCall<dynamic>(
+      apiSelection_v2: ApiSelection_v2.userSearch,
+      apiCall: (client, apiKey) => client.client.send<dynamic, dynamic>(
+        chopper.Request(
+          'GET',
+          Uri.parse('/user/search'),
+          client.client.baseUrl,
+          parameters: {...query, 'comment': 'PDA-App'},
+        ),
+      ),
     );
     return apiResponse is ApiError ? apiResponse : _deepCastJson(apiResponse);
   }

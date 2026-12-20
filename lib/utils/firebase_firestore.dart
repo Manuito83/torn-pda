@@ -773,6 +773,10 @@ class FirestoreHelper {
     return _updateAlertField("retalsNotificationDonor", {"retalsNotificationDonor": donor});
   }
 
+  Future<bool> toggleFactionHeadlinesNotification(bool active) {
+    return _updateAlertField("factionHeadlinesNotification", {"factionHeadlinesNotification": active});
+  }
+
   Future<void> toggleNpcAlert({required String id, required int level, required bool active}) async {
     final playerDoc = _playerDoc();
     if (playerDoc == null) return;

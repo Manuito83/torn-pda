@@ -51,6 +51,7 @@ import 'package:torn_pda/providers/friends_provider.dart';
 import 'package:torn_pda/providers/inventory_provider.dart';
 import 'package:torn_pda/providers/periodic_execution_controller.dart';
 import 'package:torn_pda/providers/player_notes_controller.dart';
+import 'package:torn_pda/providers/player_search_controller.dart';
 import 'package:torn_pda/providers/quick_items_faction_provider.dart';
 import 'package:torn_pda/providers/quick_items_provider.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
@@ -160,6 +161,7 @@ const List<String> kAlertFirestoreFields = [
   "retalsNotification",
   "retalsNotificationHost",
   "retalsNotificationDonor",
+  "factionHeadlinesNotification",
   "forumsSubscriptionsNotification",
   "lootAlerts",
   "lootRangersNotification",
@@ -898,6 +900,7 @@ Future<void> _initializeGetXControllers() async {
     Get.put(FFScouterHitCallingController(), permanent: true);
     Get.put(StakeoutsController(), permanent: true);
     Get.put(PlayerNotesController(), permanent: true);
+    Get.put(PlayerSearchController(), permanent: true);
     Get.put(PeriodicExecutionController(), permanent: true);
     Get.put(ChainStatusController(), permanent: true);
     Get.put(ProfileApiCallsController(), permanent: true);

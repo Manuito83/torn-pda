@@ -12,6 +12,7 @@ import 'package:torn_pda/drawer.dart';
 // Project imports:
 import 'package:torn_pda/models/chaining/target_sort.dart';
 import 'package:torn_pda/pages/chaining/past_chains_page.dart';
+import 'package:torn_pda/pages/chaining/target_search_page.dart';
 import 'package:torn_pda/pages/chaining/targets_backup_page.dart';
 import 'package:torn_pda/pages/chaining/targets_options_page.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
@@ -26,6 +27,7 @@ import 'package:torn_pda/widgets/chaining/targets_sync_dialog.dart';
 import 'package:torn_pda/widgets/chaining/targets_sort_sheet.dart';
 import 'package:torn_pda/widgets/pda_browser_icon.dart';
 import 'package:torn_pda/widgets/pip/pip_player_picker.dart';
+import 'package:torn_pda/widgets/player_search/player_id_or_name_field.dart';
 
 class TargetsOptions {
   String? description;
@@ -140,6 +142,24 @@ class TargetsPageState extends State<TargetsPage> {
     );
   }
 
+  Widget _roundButton(IconData icon, VoidCallback onPressed) {
+    return ButtonTheme(
+      minWidth: 1.0,
+      child: ElevatedButton(
+        style: ElevatedButton.styleFrom(
+          elevation: 2,
+          backgroundColor: _themeProvider.secondBackground,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: const BorderSide(width: 2, color: Colors.blueGrey),
+          ),
+        ),
+        onPressed: onPressed,
+        child: Icon(icon, color: _themeProvider.mainText, size: 20),
+      ),
+    );
+  }
+
   Widget _mainColumn() {
     return Column(
       children: <Widget>[
@@ -147,67 +167,42 @@ class TargetsPageState extends State<TargetsPage> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            ButtonTheme(
-              minWidth: 1.0,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  elevation: 2,
-                  backgroundColor: _themeProvider.secondBackground,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: const BorderSide(width: 2, color: Colors.blueGrey),
-                  ),
-                ),
-                child: Icon(Icons.add, color: _themeProvider.mainText, size: 20),
-                onPressed: () {
-                  _showAddDialog(context);
-                },
-              ),
+            _roundButton(Icons.add, () => _showAddDialog(context)),
+            const SizedBox(width: 15),
+            _roundButton(
+              Icons.person_search,
+              () => Navigator.push(context, MaterialPageRoute(builder: (context) => const TargetSearchPage())),
             ),
             const SizedBox(width: 15),
-            ButtonTheme(
-              minWidth: 1.0,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  elevation: 2,
-                  backgroundColor: _themeProvider.secondBackground,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: const BorderSide(width: 2, color: Colors.blueGrey),
-                  ),
-                ),
-                child: Icon(Icons.refresh, color: _themeProvider.mainText, size: 20),
-                onPressed: () async {
-                  final updateResult = await _targetsProvider.updateAllTargets();
-                  if (mounted) {
-                    if (updateResult.success) {
-                      _targetsProvider.sortTargets(_targetsProvider.currentSort);
-                      BotToast.showText(
-                        text: updateResult.numberSuccessful > 0
-                            ? 'Successfully updated and sorted '
-                                  '${updateResult.numberSuccessful} targets!'
-                            : 'No targets to update!',
-                        textStyle: const TextStyle(fontSize: 14, color: Colors.white),
-                        contentColor: updateResult.numberSuccessful > 0 ? Colors.green : Colors.red,
-                        duration: const Duration(seconds: 3),
-                        contentPadding: const EdgeInsets.all(10),
-                      );
-                    } else {
-                      BotToast.showText(
-                        text:
-                            'Update with errors: ${updateResult.numberErrors} errors '
-                            'out of ${updateResult.numberErrors + updateResult.numberSuccessful} '
-                            'total targets!',
-                        textStyle: const TextStyle(fontSize: 14, color: Colors.white),
-                        contentColor: Colors.red,
-                        duration: const Duration(seconds: 3),
-                        contentPadding: const EdgeInsets.all(10),
-                      );
-                    }
-                  }
-                },
-              ),
-            ),
+            _roundButton(Icons.refresh, () async {
+              final updateResult = await _targetsProvider.updateAllTargets();
+              if (mounted) {
+                if (updateResult.success) {
+                  _targetsProvider.sortTargets(_targetsProvider.currentSort);
+                  BotToast.showText(
+                    text: updateResult.numberSuccessful > 0
+                        ? 'Successfully updated and sorted '
+                              '${updateResult.numberSuccessful} targets!'
+                        : 'No targets to update!',
+                    textStyle: const TextStyle(fontSize: 14, color: Colors.white),
+                    contentColor: updateResult.numberSuccessful > 0 ? Colors.green : Colors.red,
+                    duration: const Duration(seconds: 3),
+                    contentPadding: const EdgeInsets.all(10),
+                  );
+                } else {
+                  BotToast.showText(
+                    text:
+                        'Update with errors: ${updateResult.numberErrors} errors '
+                        'out of ${updateResult.numberErrors + updateResult.numberSuccessful} '
+                        'total targets!',
+                    textStyle: const TextStyle(fontSize: 14, color: Colors.white),
+                    contentColor: Colors.red,
+                    duration: const Duration(seconds: 3),
+                    contentPadding: const EdgeInsets.all(10),
+                  );
+                }
+              }
+            }),
           ],
         ),
         ChainWidget(key: _chainWidgetKey, alwaysDarkBackground: false, callBackOptions: _callBackChainOptions),
@@ -385,30 +380,7 @@ class TargetsPageState extends State<TargetsPage> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min, // To make the card compact
                         children: <Widget>[
-                          TextFormField(
-                            style: const TextStyle(fontSize: 14),
-                            controller: _addIdController,
-                            maxLength: 10,
-                            minLines: 1,
-                            maxLines: 2,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              counterText: "",
-                              border: OutlineInputBorder(),
-                              labelText: 'Insert player ID',
-                            ),
-                            validator: (value) {
-                              if (value!.isEmpty) {
-                                return "Cannot be empty!";
-                              }
-                              final n = num.tryParse(value);
-                              if (n == null) {
-                                return '$value is not a valid ID!';
-                              }
-                              _addIdController.text = value.trim();
-                              return null;
-                            },
-                          ),
+                          PlayerIdOrNameField(controller: _addIdController),
                           const SizedBox(height: 16.0),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.end,

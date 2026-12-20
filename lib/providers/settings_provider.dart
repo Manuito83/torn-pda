@@ -1455,6 +1455,30 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  var _factionTickerInProfile = true;
+  bool get factionTickerInProfile => _factionTickerInProfile;
+  set changeFactionTickerInProfile(bool choice) {
+    _factionTickerInProfile = choice;
+    Prefs().setFactionTickerInProfile(choice);
+    notifyListeners();
+  }
+
+  var _factionTickerOnlyUrgent = false;
+  bool get factionTickerOnlyUrgent => _factionTickerOnlyUrgent;
+  set changeFactionTickerOnlyUrgent(bool choice) {
+    _factionTickerOnlyUrgent = choice;
+    Prefs().setFactionTickerOnlyUrgent(choice);
+    notifyListeners();
+  }
+
+  var _factionTickerUrgentOnTop = true;
+  bool get factionTickerUrgentOnTop => _factionTickerUrgentOnTop;
+  set changeFactionTickerUrgentOnTop(bool choice) {
+    _factionTickerUrgentOnTop = choice;
+    Prefs().setFactionTickerUrgentOnTop(choice);
+    notifyListeners();
+  }
+
   var _stockExchangeInMenu = false;
   bool get stockExchangeInMenu => _stockExchangeInMenu;
   set changeStockExchangeInMenu(bool choice) {
@@ -2335,6 +2359,9 @@ class SettingsProvider extends ChangeNotifier {
     _rankedWarsInMenu = await Prefs().getRankedWarsInMenu();
     _rankedWarsInProfile = await Prefs().getRankedWarsInProfile();
     _rankedWarsInProfileShowTotalHours = await Prefs().getRankedWarsInProfileShowTotalHours();
+    _factionTickerInProfile = await Prefs().getFactionTickerInProfile();
+    _factionTickerOnlyUrgent = await Prefs().getFactionTickerOnlyUrgent();
+    _factionTickerUrgentOnTop = await Prefs().getFactionTickerUrgentOnTop();
 
     _stockExchangeInMenu = await Prefs().getStockExchangeInMenu();
     _foreignStockSellingFee = await Prefs().getForeignStockSellingFee();

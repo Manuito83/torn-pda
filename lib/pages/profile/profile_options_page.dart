@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 // Package imports:
+import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_pda/drawer.dart';
 import 'package:torn_pda/models/profile/external/torn_stats_chart.dart';
@@ -14,6 +15,7 @@ import 'package:torn_pda/pages/profile/profile_notifications_android.dart';
 import 'package:torn_pda/pages/profile/profile_notifications_ios.dart';
 
 // Project imports:
+import 'package:torn_pda/providers/profile_api_calls_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/utils/shared_prefs.dart';
@@ -50,6 +52,7 @@ class ProfileOptionsPageState extends State<ProfileOptionsPage> {
 
   late ThemeProvider _themeProvider;
   late SettingsProvider _settingsProvider;
+  final ProfileApiCallsController _profileApi = Get.find<ProfileApiCallsController>();
 
   late StreamSubscription _willPopSubscription;
 
@@ -467,6 +470,46 @@ class ProfileOptionsPageState extends State<ProfileOptionsPage> {
                                   ),
                                 ],
                               ),
+                            const SizedBox(height: 15),
+                            const Divider(),
+                            const SizedBox(height: 5),
+                            const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [Text('FACTION HEADLINES', style: TextStyle(fontSize: 10))],
+                            ),
+                            _tickerSwitch(
+                              "Show faction headlines",
+                              _settingsProvider.factionTickerInProfile,
+                              (value) {
+                                _settingsProvider.changeFactionTickerInProfile = value;
+                                if (value) _profileApi.getFactionHeadlines(trigger: "options", force: true);
+                              },
+                            ),
+                            _tickerNote("Needs faction API access"),
+                            if (_settingsProvider.factionTickerInProfile) ...[
+                              _tickerSwitch(
+                                "Only urgent headlines",
+                                _settingsProvider.factionTickerOnlyUrgent,
+                                (value) => _settingsProvider.changeFactionTickerOnlyUrgent = value,
+                              ),
+                              _tickerSwitch(
+                                "Urgent headlines on top",
+                                _settingsProvider.factionTickerUrgentOnTop,
+                                (value) => _settingsProvider.changeFactionTickerUrgentOnTop = value,
+                              ),
+                              _tickerNote("Urgent headlines show in a strip at the top of the Profile"),
+                              if (_profileApi.hiddenHeadlines.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(5, 5, 15, 0),
+                                  child: TextButton(
+                                    onPressed: () async {
+                                      await _profileApi.showHiddenHeadlines();
+                                      if (mounted) setState(() {});
+                                    },
+                                    child: Text("Show hidden headlines again (${_profileApi.hiddenHeadlines.length})"),
+                                  ),
+                                ),
+                            ],
                             const SizedBox(height: 15),
                             const Divider(),
                             const SizedBox(height: 5),
@@ -1243,6 +1286,31 @@ class ProfileOptionsPageState extends State<ProfileOptionsPage> {
   void _goBack() {
     Navigator.of(context).pop();
     routeWithDrawer = true;
+  }
+
+  Widget _tickerSwitch(String label, bool value, void Function(bool) onChanged) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(15, 5, 15, 0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: <Widget>[
+          Text(label),
+          Switch(
+            value: value,
+            onChanged: (value) => setState(() => onChanged(value)),
+            activeTrackColor: Colors.lightGreenAccent,
+            activeThumbColor: Colors.green,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tickerNote(String text) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 15),
+      child: Text(text, style: TextStyle(color: Colors.grey[600], fontSize: 12, fontStyle: FontStyle.italic)),
+    );
   }
 
   List<Widget> _currentSectionSort() {

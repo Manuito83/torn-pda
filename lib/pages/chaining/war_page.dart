@@ -48,6 +48,7 @@ import 'package:torn_pda/widgets/spies/spies_management_dialog.dart';
 import 'package:torn_pda/widgets/pda_browser_icon.dart';
 import 'package:torn_pda/widgets/chaining/profile_slidable_action.dart';
 import 'package:torn_pda/widgets/pip/pip_player_picker.dart';
+import 'package:torn_pda/widgets/player_search/player_id_or_name_field.dart';
 import 'package:torn_pda/widgets/segmented_toggle.dart';
 
 class WarOptions {
@@ -1195,31 +1196,37 @@ class AddFactionDialog extends StatelessWidget {
               Row(
                 children: [
                   Flexible(
-                    child: TextFormField(
-                      style: const TextStyle(fontSize: 14),
-                      controller: addIdController,
-                      maxLength: 10,
-                      minLines: 1,
-                      maxLines: 2,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        isDense: true,
-                        counterText: "",
-                        border: const OutlineInputBorder(),
-                        labelText: !warController.addFromUserId ? 'Insert faction ID' : 'Insert user ID',
-                      ),
-                      validator: (value) {
-                        if (value!.isEmpty) {
-                          return "Cannot be empty!";
-                        }
-                        final n = num.tryParse(value);
-                        if (n == null) {
-                          return '$value is not a valid ID!';
-                        }
-                        addIdController.text = value.trim();
-                        return null;
-                      },
-                    ),
+                    child: warController.addFromUserId
+                        ? PlayerIdOrNameField(
+                            controller: addIdController,
+                            dense: true,
+                            labelText: 'Insert user ID or name',
+                          )
+                        : TextFormField(
+                            style: const TextStyle(fontSize: 14),
+                            controller: addIdController,
+                            maxLength: 10,
+                            minLines: 1,
+                            maxLines: 2,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              counterText: "",
+                              border: OutlineInputBorder(),
+                              labelText: 'Insert faction ID',
+                            ),
+                            validator: (value) {
+                              if (value!.isEmpty) {
+                                return "Cannot be empty!";
+                              }
+                              final n = num.tryParse(value);
+                              if (n == null) {
+                                return '$value is not a valid ID!';
+                              }
+                              addIdController.text = value.trim();
+                              return null;
+                            },
+                          ),
                   ),
                   IconButton(
                     icon: warController.addFromUserId

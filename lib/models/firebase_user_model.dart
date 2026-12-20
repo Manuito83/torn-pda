@@ -55,6 +55,7 @@ class FirebaseUserModel extends OwnProfileExtended {
   bool? retalsNotification = false;
   bool? retalsNotificationDonor = false;
   bool retalsNotificationHost = false;
+  bool factionHeadlinesNotification = false;
   bool? forumsSubscription = false;
   String? laTravelPushToken;
   String? laRacingPushToken;
@@ -80,6 +81,7 @@ class FirebaseUserModel extends OwnProfileExtended {
     if (refillsNotification == true) 'refills',
     if (stockMarketNotification == true) 'stock_market',
     if (retalsNotification == true) 'retals',
+    if (factionHeadlinesNotification) 'faction_headlines',
     if (lootAlerts.isNotEmpty) 'loot_npc',
     if (lootRangersAlerts == true) 'loot_rangers',
     if (foreignRestockNotification == true) 'foreign_restock',
@@ -156,6 +158,7 @@ class FirebaseUserModel extends OwnProfileExtended {
       "retalsNotification": retalsNotification,
       "retalsNotificationDonor": retalsNotificationDonor,
       "retalsNotificationHost": retalsNotificationHost,
+      "factionHeadlinesNotification": factionHeadlinesNotification,
       "forumsSubscriptionsNotification": forumsSubscription,
       "la_travel_push_token": laTravelPushToken,
       "la_racing_push_token": laRacingPushToken,
@@ -223,6 +226,7 @@ class FirebaseUserModel extends OwnProfileExtended {
       ..retalsNotification = data["retalsNotification"] ?? false
       ..retalsNotificationDonor = data["retalsNotificationDonor"] ?? false
       ..retalsNotificationHost = data["retalsNotificationHost"] == true
+      ..factionHeadlinesNotification = data["factionHeadlinesNotification"] == true
       ..forumsSubscription = data["forumsSubscriptionsNotification"] ?? false
       ..laTravelPushToken = data["la_travel_push_token"]
       ..laRacingPushToken = data["la_racing_push_token"]

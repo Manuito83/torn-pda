@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:get/get.dart';
+import 'package:torn_pda/providers/profile_api_calls_controller.dart';
 import 'package:torn_pda/providers/user_controller.dart';
 import 'package:torn_pda/models/profile/own_profile_basic.dart';
 import 'package:torn_pda/widgets/chat/native_chat.dart';
@@ -33,6 +35,7 @@ class UserHelper {
   // User management methods
   static void removeUser() {
     _uc.removeUser();
+    unawaited(Get.find<ProfileApiCallsController>().forgetHeadlines());
     pdaChat().session.forgetAccount();
     if (Platform.isIOS) forgetIosWidgetAccount();
   }

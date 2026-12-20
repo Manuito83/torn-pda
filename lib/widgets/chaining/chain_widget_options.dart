@@ -17,6 +17,7 @@ import 'package:torn_pda/providers/audio_controller.dart';
 import 'package:torn_pda/providers/chain_status_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
+import 'package:torn_pda/widgets/player_search/player_id_or_name_field.dart';
 
 class ChainWidgetOptions extends StatefulWidget {
   final Function? callBackOptions;
@@ -1039,35 +1040,17 @@ class AddChainTargetDialogState extends State<AddChainTargetDialog> {
                   Row(
                     children: [
                       Flexible(
-                        child: TextFormField(
-                          style: const TextStyle(fontSize: 14),
+                        child: PlayerIdOrNameField(
                           controller: _addIdController,
-                          maxLength: 10,
-                          minLines: 1,
-                          maxLines: 2,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            isDense: true,
-                            counterText: "",
-                            border: OutlineInputBorder(),
-                            labelText: 'Insert user ID',
-                          ),
-                          validator: (value) {
-                            if (value!.isEmpty) {
-                              return "Cannot be empty!";
-                            }
+                          dense: true,
+                          labelText: 'Insert user ID or name',
+                          idValidator: (id) {
                             if (chainP.panicTargets.length >= 10) {
                               return "Maximum 10 targets!";
                             }
-
-                            final n = num.tryParse(value);
-                            if (chainP.panicTargets.where((t) => t.id.toString() == value).isNotEmpty) {
+                            if (chainP.panicTargets.any((t) => t.id.toString() == id)) {
                               return "Already in the list!";
                             }
-                            if (n == null) {
-                              return '$value is not a valid ID!';
-                            }
-                            _addIdController.text = value.trim();
                             return null;
                           },
                         ),

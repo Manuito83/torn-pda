@@ -80,6 +80,12 @@ class Prefs with ChatPrefsStorage {
   final String _kRankedWarsInProfile = "pda_rankedWarsInProfile";
   final String _kRankedWarsInProfileShowTotalHours = "pda_rankedWarsInProfileShowTotalHours";
 
+  // Faction headlines in profile
+  final String _kFactionTickerInProfile = "pda_factionTickerInProfile";
+  final String _kFactionTickerOnlyUrgent = "pda_factionTickerOnlyUrgent";
+  final String _kFactionTickerUrgentOnTop = "pda_factionTickerUrgentOnTop";
+  final String _kFactionTickerHiddenIds = "pda_factionTickerHiddenIds";
+
   // Retaliation
   final String _kRetaliationSectionEnabled = "pda_retaliationSectionEnabled";
   final String _kSingleRetaliationOpensBrowser = "pda_singleRetaliationOpensBrowser";
@@ -4707,6 +4713,38 @@ class Prefs with ChatPrefsStorage {
 
   Future setRankedWarsInProfileShowTotalHours(bool value) async {
     return await PrefsDatabase.setBool(_kRankedWarsInProfileShowTotalHours, value);
+  }
+
+  Future<bool> getFactionTickerInProfile() async {
+    return await PrefsDatabase.getBool(_kFactionTickerInProfile, true);
+  }
+
+  Future setFactionTickerInProfile(bool value) async {
+    return await PrefsDatabase.setBool(_kFactionTickerInProfile, value);
+  }
+
+  Future<bool> getFactionTickerOnlyUrgent() async {
+    return await PrefsDatabase.getBool(_kFactionTickerOnlyUrgent, false);
+  }
+
+  Future setFactionTickerOnlyUrgent(bool value) async {
+    return await PrefsDatabase.setBool(_kFactionTickerOnlyUrgent, value);
+  }
+
+  Future<bool> getFactionTickerUrgentOnTop() async {
+    return await PrefsDatabase.getBool(_kFactionTickerUrgentOnTop, true);
+  }
+
+  Future setFactionTickerUrgentOnTop(bool value) async {
+    return await PrefsDatabase.setBool(_kFactionTickerUrgentOnTop, value);
+  }
+
+  Future<List<String>> getFactionTickerHiddenIds() async {
+    return await PrefsDatabase.getStringList(_kFactionTickerHiddenIds, <String>[]);
+  }
+
+  Future setFactionTickerHiddenIds(List<String> value) async {
+    return await PrefsDatabase.setStringList(_kFactionTickerHiddenIds, value);
   }
 
   /// -----------------------

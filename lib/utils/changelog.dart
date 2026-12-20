@@ -151,11 +151,36 @@ List<_MVersion> _modernChangelog() => [
     date: '15 January 2027',
     sections: [
       _MSection(
+        icon: Icons.auto_awesome,
+        title: 'New',
+        color: Color(0xFF1565C0),
+        items: [
+          _MItem('Targets: find new targets with filters and FF estimates'),
+          _MItem('Players: add targets, friends and stakeouts by name'),
+          _MItem('Items: price history chart'),
+          _MItem('Profile: faction ticker with urgent headlines'),
+          _MItem('Alerts: urgent faction headlines'),
+          _MItem('Chat: /forum command to search the forum'),
+          _MItem("Chat: see a player's forum posts"),
+          _MItem('Chat: faction headlines in the faction room'),
+        ],
+      ),
+      _MSection(
+        icon: Icons.trending_up,
+        title: 'Improved',
+        color: Color(0xFFE65100),
+        items: [
+          _MItem('Chat: 30-day price trend in item and price checks'),
+          _MItem('Browser: safer file sharing from scripts [hexly]'),
+        ],
+      ),
+      _MSection(
         icon: Icons.handyman,
         title: 'Fixed',
         color: Color(0xFF2E7D32),
         items: [
           _MItem('Browser: fixed a crash when changing some settings', iosOnly: true),
+          _MItem('Alerts: fixed forum alerts not opening the thread'),
         ],
       ),
     ],
@@ -176,7 +201,6 @@ List<_MVersion> _modernChangelog() => [
             color: Color(0xFFE65100),
             items: [
               _MItem('Menu: option to keep the animated header still'),
-              _MItem('Menu: snow piles up on the logo during Christmas Town'),
               _MItem('Settings: clearer modern webview rendering status', androidOnly: true),
             ],
           ),

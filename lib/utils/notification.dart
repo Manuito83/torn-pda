@@ -227,6 +227,13 @@ Future showNotificationBoth(Map payload, int notId) async {
     channelId = 'Alerts retals';
     channelName = 'Alerts retals';
     channelDescription = 'Automatic alerts for retals';
+  } else if (channel.contains("Alerts faction headlines")) {
+    notificationIcon = "notification_icon";
+    notificationColor = Colors.orange[900];
+    onTapPayload += 'factionHeadlines';
+    channelId = 'Alerts faction headlines';
+    channelName = 'Alerts faction headlines';
+    channelDescription = 'Automatic alerts for urgent faction headlines';
   } else if (channel.contains("Alerts test")) {
     notificationIcon = "notification_icon";
     notificationColor = Colors.grey;
@@ -920,6 +927,19 @@ Future configureNotificationChannels({String? mod = ""}) async {
       description: 'Automatic alerts for retals',
       importance: Importance.max,
       sound: const RawResourceAndroidNotificationSound('sword_clash'),
+      vibrationPattern: modifier.vibrationPattern,
+      enableLights: true,
+      ledColor: const Color.fromARGB(255, 255, 0, 0),
+    ),
+  );
+
+  channels.add(
+    AndroidNotificationChannel(
+      'Alerts faction headlines ${modifier.channelIdModifier}',
+      'Alerts faction headlines ${modifier.channelIdModifier}',
+      description: 'Automatic alerts for urgent faction headlines',
+      importance: Importance.max,
+      sound: const RawResourceAndroidNotificationSound('slow_spring_board'),
       vibrationPattern: modifier.vibrationPattern,
       enableLights: true,
       ledColor: const Color.fromARGB(255, 255, 0, 0),

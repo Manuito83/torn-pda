@@ -14,6 +14,7 @@ import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
 import 'package:torn_pda/widgets/friends/friends_list.dart';
 import 'package:torn_pda/widgets/pda_browser_icon.dart';
+import 'package:torn_pda/widgets/player_search/player_id_or_name_field.dart';
 
 class FriendsPage extends StatefulWidget {
   @override
@@ -354,30 +355,10 @@ class FriendsPageState extends State<FriendsPage> {
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    TextFormField(
-                                      enabled: !addingFriendActive,
-                                      style: const TextStyle(fontSize: 14),
+                                    PlayerIdOrNameField(
                                       controller: _addIdController,
-                                      maxLength: 10,
-                                      minLines: 1,
-                                      maxLines: 2,
-                                      keyboardType: TextInputType.number,
-                                      decoration: const InputDecoration(
-                                        counterText: '',
-                                        border: OutlineInputBorder(),
-                                        labelText: 'Insert friend ID',
-                                      ),
-                                      validator: (value) {
-                                        if (value!.isEmpty) {
-                                          return 'Cannot be empty!';
-                                        }
-                                        final n = num.tryParse(value);
-                                        if (n == null) {
-                                          return '$value is not a valid ID!';
-                                        }
-                                        _addIdController.text = value.trim();
-                                        return null;
-                                      },
+                                      enabled: !addingFriendActive,
+                                      labelText: 'Insert friend ID or name',
                                     ),
                                     const SizedBox(height: 10),
                                     if (addingFriendActive)
@@ -463,30 +444,35 @@ class FriendsPageState extends State<FriendsPage> {
                                     Row(
                                       children: [
                                         Flexible(
-                                          child: TextFormField(
-                                            style: const TextStyle(fontSize: 14),
-                                            controller: factionIdController,
-                                            maxLength: 10,
-                                            minLines: 1,
-                                            maxLines: 2,
-                                            keyboardType: TextInputType.number,
-                                            decoration: InputDecoration(
-                                              counterText: '',
-                                              border: const OutlineInputBorder(),
-                                              labelText: !addFromUserId ? 'Insert faction ID' : 'Insert user ID',
-                                            ),
-                                            validator: (value) {
-                                              if (value!.isEmpty) {
-                                                return 'Cannot be empty!';
-                                              }
-                                              final n = num.tryParse(value);
-                                              if (n == null) {
-                                                return '$value is not a valid ID!';
-                                              }
-                                              factionIdController.text = value.trim();
-                                              return null;
-                                            },
-                                          ),
+                                          child: addFromUserId
+                                              ? PlayerIdOrNameField(
+                                                  controller: factionIdController,
+                                                  labelText: 'Insert user ID or name',
+                                                )
+                                              : TextFormField(
+                                                  style: const TextStyle(fontSize: 14),
+                                                  controller: factionIdController,
+                                                  maxLength: 10,
+                                                  minLines: 1,
+                                                  maxLines: 2,
+                                                  keyboardType: TextInputType.number,
+                                                  decoration: const InputDecoration(
+                                                    counterText: '',
+                                                    border: OutlineInputBorder(),
+                                                    labelText: 'Insert faction ID',
+                                                  ),
+                                                  validator: (value) {
+                                                    if (value!.isEmpty) {
+                                                      return 'Cannot be empty!';
+                                                    }
+                                                    final n = num.tryParse(value);
+                                                    if (n == null) {
+                                                      return '$value is not a valid ID!';
+                                                    }
+                                                    factionIdController.text = value.trim();
+                                                    return null;
+                                                  },
+                                                ),
                                         ),
                                         IconButton(
                                           icon: addFromUserId

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:developer';
 
 import 'package:bot_toast/bot_toast.dart';
 import 'package:expandable/expandable.dart';
+import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -9,11 +11,13 @@ import 'package:torn_pda/models/api_v2/torn_v2.swagger.dart';
 import 'package:torn_pda/models/data_age.dart';
 import 'package:torn_pda/models/items_model.dart';
 import 'package:torn_pda/providers/api/api_v2_calls.dart';
+import 'package:torn_pda/providers/item_price_history_controller.dart';
 import 'package:torn_pda/providers/settings_provider.dart';
 import 'package:torn_pda/providers/theme_provider.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
 import 'package:torn_pda/utils/html_parser.dart';
 import 'package:torn_pda/utils/number_formatter.dart';
+import 'package:torn_pda/widgets/items/item_price_chart.dart';
 import 'package:torn_pda/widgets/webviews/webview_stackview.dart';
 
 class ItemCard extends StatefulWidget {
@@ -46,6 +50,8 @@ class ItemCardState extends State<ItemCard> {
   bool _isTradeable = false;
 
   final decimalFormat = NumberFormat("#,##0", "en_US");
+
+  int get _itemId => int.tryParse(widget.item.id!) ?? 0;
 
   @override
   void initState() {
@@ -424,6 +430,8 @@ class ItemCardState extends State<ItemCard> {
               "non-tradeable",
               style: TextStyle(fontSize: 10, fontStyle: FontStyle.italic),
             ),
+          if (_isTradeable)
+            ItemPriceChart(key: ValueKey(_itemId), itemId: _itemId, themeProvider: widget.themeProvider!),
           Center(child: description),
           Center(child: effect),
           Center(child: requirement),
@@ -504,10 +512,11 @@ class ItemCardState extends State<ItemCard> {
   }
 
   Future _getFooterInformation() async {
+    if (_isTradeable) unawaited(Get.find<ItemPriceHistoryController>().history(_itemId));
     try {
       final apiResponse = await ApiCallsV2.getMarketItemApi_v2(
         payload: {
-          "id": int.tryParse(widget.item.id!) ?? 0,
+          "id": _itemId,
         },
       );
 

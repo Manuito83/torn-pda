@@ -32,9 +32,11 @@ import 'package:torn_pda/main.dart';
 import 'package:torn_pda/models/api_v2/torn_v2.swagger.dart';
 // Project imports:
 import 'package:torn_pda/models/chaining/chain_model.dart';
+import 'package:torn_pda/models/chat/chat_faction_headlines.dart';
 import 'package:torn_pda/models/drawer_section.dart';
 import 'package:torn_pda/models/chaining/ranked_wars_model.dart';
 import 'package:torn_pda/models/education_model.dart';
+import 'package:torn_pda/models/faction/faction_headlines.dart';
 import 'package:torn_pda/models/profile/external/torn_stats_chart.dart';
 import 'package:torn_pda/models/profile/own_profile_misc.dart';
 import 'package:torn_pda/models/profile/own_profile_model.dart';
@@ -65,13 +67,16 @@ import 'package:torn_pda/widgets/profile/basket_ready_icon.dart';
 import 'package:torn_pda/widgets/profile/bazaar_status.dart';
 import 'package:torn_pda/widgets/profile/disregard_crime_dialog.dart';
 import 'package:torn_pda/widgets/profile/event_icons.dart';
+import 'package:torn_pda/widgets/profile/faction_ticker_card.dart';
 import 'package:torn_pda/widgets/profile/foreign_stock_button.dart';
+import 'package:torn_pda/widgets/profile/headlines_clock.dart';
 import 'package:torn_pda/widgets/profile/jobpoints_dialog.dart';
 import 'package:torn_pda/widgets/profile/market_status.dart';
 import 'package:torn_pda/widgets/profile/oc_v2_widget.dart';
 import 'package:torn_pda/widgets/profile/ranked_war_mini.dart';
 import 'package:torn_pda/widgets/profile/stats_chart.dart';
 import 'package:torn_pda/widgets/profile/status_icons_wrap.dart';
+import 'package:torn_pda/widgets/profile/urgent_headlines_strip.dart';
 import 'package:torn_pda/widgets/revive/midnightx_revive_button.dart';
 import 'package:torn_pda/widgets/revive/nuke_revive_button.dart';
 import 'package:torn_pda/widgets/revive/uhc_revive_button.dart';
@@ -306,6 +311,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     "Travel",
     "Bars",
     "Cooldowns",
+    "Faction ticker",
     "Events",
     "Messages",
     "Basic Info",
@@ -327,6 +333,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   Future? get _statsChartDataFetched => _profileApi.statsChartDataFetched;
 
   RankedWar? get _factionRankedWar => _profileApi.factionRankedWar;
+  List<ChatFactionHeadline>? get _factionHeadlines => _profileApi.factionHeadlines;
 
   int? get _companyAddiction => _profileApi.companyAddiction;
 
@@ -447,6 +454,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                       child: SingleChildScrollView(
                         child: Column(
                           children: <Widget>[
+                            if (_showTicker) _urgentStrip(),
                             _headerIcons(),
                             Column(children: _returnSections()),
                             const SizedBox(height: 70),
@@ -7680,6 +7688,56 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     return '';
   }
 
+  bool get _showTicker =>
+      _settingsProvider!.factionTickerInProfile && _factionHeadlines != null && (_user?.faction?.factionId ?? 0) > 0;
+
+  ({List<ChatFactionHeadline> top, List<ChatFactionHeadline>? inPlace}) _splitTicker(DateTime now) {
+    return splitHeadlines(
+      _factionHeadlines!,
+      now,
+      onlyUrgent: _settingsProvider!.factionTickerOnlyUrgent,
+      urgentOnTop: _settingsProvider!.factionTickerUrgentOnTop,
+      hidden: _profileApi.hiddenHeadlines,
+    );
+  }
+
+  Widget _urgentStrip() {
+    return HeadlinesClock(
+      headlines: _factionHeadlines!,
+      builder: (now) {
+        final urgent = _splitTicker(now).top;
+        if (urgent.isEmpty) return const SizedBox.shrink();
+        return UrgentHeadlinesStrip(
+          headlines: urgent,
+          now: now,
+          themeProvider: _themeProvider!,
+          openUrl: (url, shortTap) => _launchBrowser(url: url, shortTap: shortTap),
+          onHide: _profileApi.hideHeadline,
+        );
+      },
+    );
+  }
+
+  Widget _tickerCard() {
+    return HeadlinesClock(
+      headlines: _factionHeadlines!,
+      builder: (now) {
+        final headlines = _splitTicker(now).inPlace;
+        if (headlines == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 5, 20, 5),
+          child: FactionTickerCard(
+            headlines: headlines,
+            now: now,
+            themeProvider: _themeProvider!,
+            openUrl: (url, shortTap) => _launchBrowser(url: url, shortTap: shortTap),
+            onHide: _profileApi.hideHeadline,
+          ),
+        );
+      },
+    );
+  }
+
   List<Widget> _returnSections() {
     final sectionSort = <Widget>[];
 
@@ -7694,6 +7752,8 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         sectionSort.add(Padding(padding: const EdgeInsets.fromLTRB(20, 5, 20, 5), child: _basicBars()));
       } else if (section == "Cooldowns") {
         sectionSort.add(Padding(padding: const EdgeInsets.fromLTRB(20, 5, 20, 5), child: _coolDowns()));
+      } else if (section == "Faction ticker" && _showTicker) {
+        sectionSort.add(_tickerCard());
       } else if (section == "Events") {
         sectionSort.add(Padding(padding: const EdgeInsets.fromLTRB(20, 5, 20, 5), child: _eventsTimeline()));
       } else if (section == "Messages") {
