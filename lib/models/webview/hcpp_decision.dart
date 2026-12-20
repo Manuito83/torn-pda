@@ -52,3 +52,13 @@ String hcppSourceProperty({required bool remoteEnabled, required HcppMode mode, 
   if (userChoice != -1) return "user";
   return mode == HcppMode.defaultOn ? "rc_on" : "rc_off";
 }
+
+// Line under the switch
+String hcppStatusText({required bool requested, required bool launched, required bool active, required bool tripped}) {
+  if (requested && !launched && tripped) return "Turned off after two failed starts";
+  if (requested != launched) {
+    return requested ? "Turns on after a full app restart" : "Turns off after a full app restart";
+  }
+  if (active) return "Active";
+  return requested ? "Not available on this device" : "Not active";
+}

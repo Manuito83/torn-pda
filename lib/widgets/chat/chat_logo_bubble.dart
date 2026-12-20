@@ -45,7 +45,10 @@ Listenable _shownWhen(NativeChat chat) =>
 
 /// Drawer logo, bubble in the header option
 class ChatLogoBubble extends StatelessWidget {
-  const ChatLogoBubble({super.key});
+  const ChatLogoBubble({super.key, this.logoKey});
+
+  // Lets header layers find the logo
+  final Key? logoKey;
 
   // Fractions of the logo side
   static const _mouth = Offset(0.52, 0.52);
@@ -82,7 +85,7 @@ class ChatLogoBubble extends StatelessWidget {
                   top: 0,
                   width: side,
                   height: side,
-                  child: const Image(image: AssetImage('images/icons/torn_pda.png'), fit: BoxFit.fill),
+                  child: Image(key: logoKey, image: const AssetImage('images/icons/torn_pda.png'), fit: BoxFit.fill),
                 ),
                 if (shown)
                   Positioned.fill(

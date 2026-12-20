@@ -39,14 +39,32 @@ class _FeedbackCreatePageState extends State<FeedbackCreatePage> with FeedbackSu
   void goBack() => Navigator.of(context).pop(_createdId);
 
   @override
+  void initState() {
+    super.initState();
+    _queue.addListener(_refresh);
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    _queue.removeListener(_refresh);
     _queue.dispose();
     _title.dispose();
     _body.dispose();
     super.dispose();
   }
 
-  bool get _valid => isValidFeedbackTitle(_title.text) && isValidFeedbackBody(_body.text);
+  bool get _valid =>
+      isValidFeedbackTitle(_title.text) && isValidFeedbackDetails(_body.text, hasFiles: _queue.picks.isNotEmpty);
+
+  String? _missing(String text, int min, String what, {bool whenEmpty = false}) {
+    final missing = feedbackCharsMissing(text, min);
+    if ((text.isEmpty && !whenEmpty) || missing == 0) return null;
+    return '$missing more ${missing == 1 ? 'character' : 'characters'}$what';
+  }
 
   Future<void> _send() async {
     setState(() {
@@ -87,8 +105,13 @@ class _FeedbackCreatePageState extends State<FeedbackCreatePage> with FeedbackSu
         actions: [
           TextButton(
             onPressed: (_valid || created) && !_sending && !blocked ? _send : null,
+            style: TextButton.styleFrom(foregroundColor: Colors.white, disabledForegroundColor: Colors.white38),
             child: _sending
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
                 : Text(created ? 'Retry' : 'Send'),
           ),
         ],
@@ -102,7 +125,10 @@ class _FeedbackCreatePageState extends State<FeedbackCreatePage> with FeedbackSu
               controller: _title,
               enabled: !_sending && !created,
               maxLength: feedbackTitleMax,
-              decoration: const InputDecoration(labelText: 'Title'),
+              decoration: InputDecoration(
+                labelText: 'Title',
+                helperText: _missing(_title.text, feedbackTitleMin, ''),
+              ),
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 8),
@@ -113,7 +139,13 @@ class _FeedbackCreatePageState extends State<FeedbackCreatePage> with FeedbackSu
               minLines: 6,
               maxLines: 14,
               keyboardType: TextInputType.multiline,
-              decoration: const InputDecoration(labelText: 'Details', alignLabelWithHint: true),
+              decoration: InputDecoration(
+                labelText: 'Details',
+                alignLabelWithHint: true,
+                helperText: _queue.picks.isEmpty
+                    ? _missing(_body.text, feedbackBodyMin, ', or attach a file', whenEmpty: true)
+                    : null,
+              ),
               onChanged: (_) => setState(() {}),
             ),
             FeedbackPickList(queue: _queue, enabled: !_sending),

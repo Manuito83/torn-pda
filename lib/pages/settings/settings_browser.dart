@@ -11,6 +11,7 @@ import 'package:flutter_material_design_icons/flutter_material_design_icons.dart
 
 // Package imports:
 import 'package:provider/provider.dart';
+import 'package:torn_pda/models/webview/hcpp_decision.dart';
 import 'package:torn_pda/drawer.dart';
 import 'package:torn_pda/main.dart';
 
@@ -126,7 +127,17 @@ class SettingsBrowserPageState extends State<SettingsBrowserPage> {
   // SEARCH END #######
 
   late StreamSubscription _willPopSubscription;
-  late final Future<bool> _hcppActive = HybridAndroidViewController.checkIfSupported();
+  late final Future<({bool active, bool launched, bool tripped})> _hcppState = _readHcppState();
+  bool _hcppTouched = false;
+
+  Future<({bool active, bool launched, bool tripped})> _readHcppState() async {
+    const channel = MethodChannel('tornpda.channel');
+    return (
+      active: await HybridAndroidViewController.checkIfSupported(),
+      launched: await channel.invokeMethod<bool>("hcppLaunched") ?? false,
+      tripped: await channel.invokeMethod<bool>("hcppTripped") ?? false,
+    );
+  }
 
   @override
   void initState() {
@@ -3514,6 +3525,7 @@ class SettingsBrowserPageState extends State<SettingsBrowserPage> {
                           : (value) {
                               setState(() {
                                 _settingsProvider.modernWebviewRendering = value;
+                                _hcppTouched = true;
                               });
                             },
                       activeTrackColor: hcppForced ? Colors.grey[700] : Colors.lightGreenAccent,
@@ -3532,14 +3544,19 @@ class SettingsBrowserPageState extends State<SettingsBrowserPage> {
                     style: TextStyle(color: Colors.grey[600], fontSize: 12, fontStyle: FontStyle.italic),
                   ),
                 ),
-                FutureBuilder<bool>(
-                  future: _hcppActive,
+                FutureBuilder(
+                  future: _hcppState,
                   builder: (context, snapshot) {
                     if (!snapshot.hasData) return const SizedBox.shrink();
                     return Padding(
                       padding: const EdgeInsets.only(top: 4.0),
                       child: Text(
-                        snapshot.data! ? "Active" : "Not active on this device",
+                        hcppStatusText(
+                          requested: _settingsProvider.modernWebviewRendering,
+                          launched: snapshot.data!.launched,
+                          active: snapshot.data!.active,
+                          tripped: snapshot.data!.tripped && !_hcppTouched,
+                        ),
                         style: TextStyle(color: Colors.grey[600], fontSize: 12),
                       ),
                     );

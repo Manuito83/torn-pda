@@ -55,7 +55,6 @@ import java.util.Arrays;
 import io.flutter.plugin.common.MethodCall;
 import android.content.ContentResolver;
 import java.io.ByteArrayOutputStream;
-import java.nio.charset.StandardCharsets;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -69,6 +68,8 @@ public class MainActivity extends FlutterActivity {
     private static final String PIP_ACTION = "com.manuito.tornpda.PIP_ACTION";
     private static final String SHARE_CHANNEL = "tornpda.share";
     private static final long SHARE_IMAGE_MAX = 32L * 1024 * 1024;
+    private static final String EXIT_PREFS = "tornpda_exit_info";
+    private static final String EXIT_SCREENS = "screens";
 
     private MethodChannel pipChannel;
     private BroadcastReceiver pipReceiver;
@@ -294,6 +295,10 @@ public class MainActivity extends FlutterActivity {
                             result.success(null);
                             break;
 
+                        case "hcppLaunched":
+                            result.success(hcppLaunch);
+                            break;
+
                         case "hcppTripped":
                             result.success(HcppLaunchPolicy.isTripped(this));
                             break;
@@ -309,15 +314,13 @@ public class MainActivity extends FlutterActivity {
                             result.success(null);
                             break;
 
-                        case "setProcessStateSummary":
+                        case "setExitScreen":
                             String screen = call.argument("screen");
-                            ActivityManager manager = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && screen != null && manager != null) {
-                                try {
-                                    byte[] bytes = screen.getBytes(StandardCharsets.UTF_8);
-                                    manager.setProcessStateSummary(Arrays.copyOf(bytes, Math.min(bytes.length, 128)));
-                                } catch (Exception ignored) {
-                                }
+                            if (screen != null) {
+                                SharedPreferences exitPrefs = getSharedPreferences(EXIT_PREFS, MODE_PRIVATE);
+                                String screens = ExitScreens.remember(exitPrefs.getString(EXIT_SCREENS, ""),
+                                        android.os.Process.myPid(), screen);
+                                exitPrefs.edit().putString(EXIT_SCREENS, screens).apply();
                             }
                             result.success(null);
                             break;
@@ -597,7 +600,7 @@ public class MainActivity extends FlutterActivity {
         }
 
         String packageName = getPackageName();
-        SharedPreferences prefs = getSharedPreferences("tornpda_exit_info", MODE_PRIVATE);
+        SharedPreferences prefs = getSharedPreferences(EXIT_PREFS, MODE_PRIVATE);
         long lastReported = prefs.getLong("lastReportedExitTimestamp", 0);
         long installed = getPackageManager().getPackageInfo(packageName, 0).lastUpdateTime;
         long threshold = Math.max(lastReported, installed);
@@ -616,9 +619,9 @@ public class MainActivity extends FlutterActivity {
             exit.put("description", info.getDescription());
             exit.put("pss", info.getPss());
             exit.put("rss", info.getRss());
-            byte[] summary = info.getProcessStateSummary();
-            if (summary != null) {
-                exit.put("screen", new String(summary, StandardCharsets.UTF_8));
+            String screen = ExitScreens.screenOf(prefs.getString(EXIT_SCREENS, ""), info.getPid());
+            if (screen != null) {
+                exit.put("screen", screen);
             }
             exits.add(exit);
             newest = Math.max(newest, info.getTimestamp());

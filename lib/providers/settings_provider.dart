@@ -1711,6 +1711,14 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  var _stillMenuHeader = false;
+  bool get stillMenuHeader => _stillMenuHeader;
+  set stillMenuHeader(bool value) {
+    _stillMenuHeader = value;
+    Prefs().setStillMenuHeader(value);
+    notifyListeners();
+  }
+
   var _menuHeaderTheme = menuHeaderAuto;
   String get menuHeaderTheme => _menuHeaderTheme;
   set menuHeaderTheme(String value) {
@@ -2375,6 +2383,7 @@ class SettingsProvider extends ChangeNotifier {
     _syncDeviceTheme = await Prefs().getSyncDeviceTheme();
     _darkThemeToSync = await Prefs().getDarkThemeToSync();
     _animatedMenuHeader = await Prefs().getAnimatedMenuHeader();
+    _stillMenuHeader = await Prefs().getStillMenuHeader();
     _menuHeaderTheme = await Prefs().getMenuHeaderTheme();
 
     _dynamicAppIcons = await Prefs().getDynamicAppIcons();

@@ -119,6 +119,13 @@ class _MVersion {
       return [for (final h in hotfixes) if (h.build > previousBuild!) h.asVersion];
     }
     final skippedBase = previousBuild != null && build != null && previousBuild < build!;
+    if (skippedBase && hotfixes.isNotEmpty) {
+      // Base notes under the installed version
+      final latest = hotfixes.reduce((a, b) => a.build >= b.build ? a : b);
+      return [
+        _MVersion(version: latest.version, date: latest.date, sections: sections, build: build, notices: notices),
+      ];
+    }
     return [if (!skippedBase) for (final h in hotfixes) h.asVersion, this];
   }
 
@@ -144,6 +151,33 @@ List<_MVersion> _modernChangelog() => [
     date: '18 December 2026',
     build: 734,
     hotfixes: [
+      _MHotfix(
+        version: 'v4.1.2',
+        date: '20 December 2026',
+        build: 737,
+        sections: [
+          _MSection(
+            icon: Icons.trending_up,
+            title: 'Improved',
+            color: Color(0xFFE65100),
+            items: [
+              _MItem('Menu: option to keep the animated header still'),
+              _MItem('Menu: snow piles up on the logo during Christmas Town'),
+              _MItem('Settings: clearer modern webview rendering status', androidOnly: true),
+            ],
+          ),
+          _MSection(
+            icon: Icons.handyman,
+            title: 'Fixed',
+            color: Color(0xFF2E7D32),
+            items: [
+              _MItem('Map: fixed crash when opening it on some Android phones', androidOnly: true),
+              _MItem('Browser: fixed gaps in tab names in text mode'),
+              _MItem('Feedback: fixed hidden Send button in light theme'),
+            ],
+          ),
+        ],
+      ),
       _MHotfix(
         version: 'v4.1.1',
         date: '19 December 2026',

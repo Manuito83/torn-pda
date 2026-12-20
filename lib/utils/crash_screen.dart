@@ -10,6 +10,6 @@ void reportCrashScreen(String name) {
   try {
     if (Platform.isWindows) return;
     FirebaseCrashlytics.instance.setCustomKey("screen", name).catchError((_) {});
-    if (Platform.isAndroid) _channel.invokeMethod("setProcessStateSummary", {"screen": name}).catchError((_) {});
+    if (Platform.isAndroid) _channel.invokeMethod("setExitScreen", {"screen": name}).catchError((_) {});
   } catch (_) {}
 }

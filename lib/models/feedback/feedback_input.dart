@@ -1,6 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:torn_pda/models/feedback/feedback_models.dart';
 
+const feedbackTitleMin = 10;
 const feedbackTitleMax = 120;
+const feedbackBodyMin = 20;
 const feedbackBodyMax = 4000;
 const feedbackCommentMax = 2000;
 const feedbackResponseMax = 2000;
@@ -17,10 +21,16 @@ bool _cleanText(String value, int min, int max, {required bool multiline}) {
 }
 
 bool isValidFeedbackTitle(String value) {
-  return _cleanText(value, 3, feedbackTitleMax, multiline: false) && _visibleChar.hasMatch(value);
+  return _cleanText(value, feedbackTitleMin, feedbackTitleMax, multiline: false) && _visibleChar.hasMatch(value);
 }
 
 bool isValidFeedbackBody(String value) => _cleanText(value, 0, feedbackBodyMax, multiline: true);
+
+// Files can stand in for the details
+bool isValidFeedbackDetails(String value, {required bool hasFiles}) =>
+    isValidFeedbackBody(value) && (hasFiles || value.trim().length >= feedbackBodyMin);
+
+int feedbackCharsMissing(String value, int min) => math.max(0, min - value.trim().length);
 
 bool isValidFeedbackComment(String value) => _cleanText(value, 1, feedbackCommentMax, multiline: true);
 

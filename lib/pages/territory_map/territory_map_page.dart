@@ -83,6 +83,7 @@ class TerritoryMapPage extends StatefulWidget {
     this.pickItem,
     this.mapKey,
     this.lifeHidden,
+    this.mapDrawn,
   });
 
   final bool calledFromMenu;
@@ -95,6 +96,7 @@ class TerritoryMapPage extends StatefulWidget {
   // For the picture left in city.php
   final GlobalKey? mapKey;
   final ValueNotifier<bool>? lifeHidden;
+  final ValueNotifier<bool>? mapDrawn;
 
   @override
   State<TerritoryMapPage> createState() => _TerritoryMapPageState();
@@ -499,6 +501,7 @@ class _TerritoryMapPageState extends State<TerritoryMapPage> with WidgetsBinding
                         ],
                         onLayerTap: _onCityTap,
                         showLife: _showLife,
+                        drawn: widget.mapDrawn,
                         squawk: _squawk,
                       ),
               ),

@@ -72,7 +72,7 @@ class RideEnd {
 const padSpot = RideEnd(spot: Offset.zero, heading: 0, parked: false);
 
 class SquawkScene {
-  Future<void> load(World world, {RideEnd? padEnd}) async => throw UnsupportedError('Not available in this build');
+  Future<void> load(World world) async => throw UnsupportedError('Not available in this build');
 
   void setMapOverlay(MapOverlay? overlay) {}
 
@@ -113,6 +113,8 @@ class SquawkRide extends StatelessWidget {
     this.onCrash,
     this.onPractice,
     this.onLowFps,
+    this.lowQuality = false,
+    this.onQualityJudged,
     this.lesson,
     this.race,
     this.contract,
@@ -155,6 +157,8 @@ class SquawkRide extends StatelessWidget {
   final VoidCallback? onCrash;
   final VoidCallback? onPractice;
   final VoidCallback? onLowFps;
+  final bool lowQuality;
+  final ValueChanged<bool>? onQualityJudged;
   final String? lesson;
   final String? race;
   final String? contract;

@@ -130,6 +130,7 @@ class Prefs with ChatPrefsStorage {
   final String _kSyncDeviceTheme = "tornLite_syncDeviceTheme";
   final String _kDarkThemeToSync = "tornLite_themeToSync";
   final String _kAnimatedMenuHeader = "pda_animatedMenuHeader";
+  final String _kStillMenuHeader = "pda_stillMenuHeader";
   final String _kMenuHeaderTheme = "pda_menuHeaderTheme";
   final String _kDynamicAppIcons = "pda_dynamicAppIcons";
   final String _kDynamicAppIconsManual = "pda_dynamicAppIconsManual";
@@ -396,6 +397,8 @@ class Prefs with ChatPrefsStorage {
   final String _kSquawkBook = "pda_squawkBook";
   final String _kSquawkOutbox = "pda_squawkOutbox";
   final String _kSquawkStage = "pda_squawkStage";
+  final String _kSquawkQuality = "pda_squawkQuality";
+  final String _kSquawkAutoQuality = "pda_squawkAutoQuality";
   final String _kTerritoryMapDiaryStrip = "pda_territoryMapDiaryStrip";
   final String _kTerritoryMapFlightsButton = "pda_territoryMapFlightsButton";
   final String _kTerritoryMapFlatFlights = "pda_territoryMapFlatFlights";
@@ -1354,6 +1357,14 @@ class Prefs with ChatPrefsStorage {
 
   Future setAnimatedMenuHeader(bool value) async {
     return await PrefsDatabase.setBool(_kAnimatedMenuHeader, value);
+  }
+
+  Future<bool> getStillMenuHeader() async {
+    return await PrefsDatabase.getBool(_kStillMenuHeader, false);
+  }
+
+  Future setStillMenuHeader(bool value) async {
+    return await PrefsDatabase.setBool(_kStillMenuHeader, value);
   }
 
   Future<String> getMenuHeaderTheme() async {
@@ -3918,6 +3929,22 @@ class Prefs with ChatPrefsStorage {
 
   Future setSquawkStage(String value) async {
     return await PrefsDatabase.setString(_kSquawkStage, value);
+  }
+
+  Future<String> getSquawkQuality() async {
+    return await PrefsDatabase.getString(_kSquawkQuality, "");
+  }
+
+  Future setSquawkQuality(String value) async {
+    return await PrefsDatabase.setString(_kSquawkQuality, value);
+  }
+
+  Future<String> getSquawkAutoQuality() async {
+    return await PrefsDatabase.getString(_kSquawkAutoQuality, "");
+  }
+
+  Future setSquawkAutoQuality(String value) async {
+    return await PrefsDatabase.setString(_kSquawkAutoQuality, value);
   }
 
   /// ----------------------------

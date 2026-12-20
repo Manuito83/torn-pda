@@ -96,6 +96,7 @@ class _MapThumbnailState extends State<MapThumbnail> {
       final lightTheme = theme.currentTheme == AppTheme.light;
       final ground = map.ground;
       final image = await renderFarImage(
+        queue: map.offscreen,
         file: file,
         paths: map.paths,
         outlines: map.outlines,
