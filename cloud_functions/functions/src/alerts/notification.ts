@@ -8,6 +8,8 @@ import type { Subscriber } from "./subscriber";
 
 // Caps the SDK's own retries
 const FCM_SEND_WAIT_MS = 20 * 1000;
+// The text travels twice, FCM allows 4096
+const MAX_BODY_BYTES = 1600;
 
 export interface NotificationParams {
   token: string;
@@ -1369,10 +1371,24 @@ export function isInvalidToken(error: any): boolean {
     message.includes("APNs device token is disabled");
 }
 
+const jsonBytes = (text: string) => Buffer.byteLength(JSON.stringify(text)) - 2;
+
+export function fitBody(body: string): string {
+  if (jsonBytes(body) <= MAX_BODY_BYTES) return body;
+  let left = MAX_BODY_BYTES - 3;
+  let end = 0;
+  for (const char of body) {
+    left -= jsonBytes(char);
+    if (left < 0) break;
+    end += char.length;
+  }
+  return `${body.slice(0, end).trimEnd()}...`;
+}
+
 export async function sendNotificationToUser({
   token,
   title,
-  body,
+  body: fullBody,
   icon,
   color,
   channelId,
@@ -1389,6 +1405,8 @@ export async function sendNotificationToUser({
   if (!hasUsableToken(token)) {
     return null;
   }
+
+  const body = fitBody(fullBody);
 
   // Give a space to mach channel ids in the app
   let vibrationPattern = vibration;
@@ -1457,7 +1475,7 @@ export async function sendNotificationToUser({
     }
 
     // Handle payload too large - log and skip instead of crashing
-    if (message.includes("message is too big") || message.includes("Payload size")) {
+    if (/too (big|large)|Payload size/.test(message)) {
       logger.warn(`FCM payload too large. Skipping notification. (${message})`);
       return null;
     }
