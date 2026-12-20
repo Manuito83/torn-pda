@@ -299,7 +299,7 @@ export const getImportShare = onCall(bigOptions, async (request) => {
         const inputDetails = new ImportGetInput(inputJson.shareId, inputJson.sharePassword);
 
         // Validate the inputs
-        if (inputDetails.importId === undefined || inputDetails.importPassword === undefined) {
+        if (!/^\d{1,12}$/.test(String(inputDetails.importId)) || inputDetails.importPassword === undefined) {
             return JSON.stringify(new UserPrefsOutput(false, 'Invalid input', null, null));
         }
 
