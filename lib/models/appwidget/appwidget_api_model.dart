@@ -52,7 +52,6 @@ class AppWidgetApiModel {
     this.nerve,
     this.chain,
     this.cooldowns,
-    this.messages,
     this.travel,
     this.cityBank,
     this.stocks,
@@ -96,7 +95,6 @@ class AppWidgetApiModel {
   Energy? nerve;
   Chain? chain;
   Cooldowns? cooldowns;
-  dynamic messages;
   dynamic events;
   Travel? travel;
   CityBank? cityBank;
@@ -149,7 +147,6 @@ class AppWidgetApiModel {
         chain: Chain.fromJson(json["chain"]),
         cooldowns: Cooldowns.fromJson(json["cooldowns"]),
         events: json["events"],
-        messages: json["messages"],
         travel: Travel.fromJson(json["travel"]),
         cityBank: CityBank.fromJson(json["city_bank"]),
         stocks: json["stocks"] == null ? null : StockMarketUserModel.fromJson(json),
@@ -195,7 +192,6 @@ class AppWidgetApiModel {
         "chain": chain!.toJson(),
         "cooldowns": cooldowns!.toJson(),
         "events": events,
-        "messages": messages,
         "travel": travel!.toJson(),
         "city_bank": cityBank!.toJson(),
       };

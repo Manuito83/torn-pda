@@ -61,7 +61,6 @@ class ProfileApiCallsController extends GetxController {
   final UserController _u = Get.find<UserController>();
   ChainStatusController get _chain => Get.find<ChainStatusController>();
 
-  int _messagesShowNumber = 25;
   int _eventsShowNumber = 25;
 
   Timer? _ticker;
@@ -94,6 +93,8 @@ class ProfileApiCallsController extends GetxController {
   UserVirus? virusModel;
 
   List<Event> events = <Event>[];
+  // Null until they load once
+  List<TornMessage>? messages;
   final Set<String> _reportedBadFields = {};
 
   UserOrganizedCrimeResponse? oc2Model;
@@ -192,6 +193,8 @@ class ProfileApiCallsController extends GetxController {
   Future? statsChartDataFetched;
 
   bool _mergeOcAndVirusInMisc = true;
+  bool _mergeMessagesInMisc = true;
+  bool _messagesDenied = false;
 
   static const int _educationTtlHours = 6;
   bool _educationFetchedThisVisit = false;
@@ -229,16 +232,14 @@ class ProfileApiCallsController extends GetxController {
     _logWatch.stop();
   }
 
-  void startInitialFetch({required int messagesShowNumber, required int eventsShowNumber}) {
-    _messagesShowNumber = messagesShowNumber;
+  void startInitialFetch({required int eventsShowNumber}) {
     _eventsShowNumber = eventsShowNumber;
     apiFetched = fetchApi(trigger: "init");
     _notify();
   }
 
-  Future<void> setShowNumbers(int messages, int events) async {
+  Future<void> setEventsShowNumber(int events) async {
     final bool needsLonger = user != null && events > _eventsShowNumber && events > this.events.length;
-    _messagesShowNumber = messages;
     _eventsShowNumber = events;
     if (!needsLonger) return;
 
@@ -312,9 +313,8 @@ class ProfileApiCallsController extends GetxController {
     _logLine("CYCLE fast start", "", {"trigger": trigger});
 
     try {
-      // Try to get only as many messages as strictly necessary, as per Torn recommendations
+      // Try to get only as many events as strictly necessary, as per Torn recommendations
       var limit = 3;
-      if (_messagesShowNumber > limit) limit = _messagesShowNumber;
       if (_eventsShowNumber > limit) limit = _eventsShowNumber;
 
       final extendedResult = await _timedCall(
@@ -450,15 +450,25 @@ class ProfileApiCallsController extends GetxController {
       final bool mergeOc =
           _mergeOcAndVirusInMisc && _settings!.oCrimesEnabled && _settings!.playerInOCv2 && UserHelper.factionId != 0;
 
-      final result = await _timedCall(
-        "v2 user/misc+itemmarket${mergeOc ? "+oc" : ""}${mergeVirus ? "+virus" : ""}",
+      Future<dynamic> callMisc() => _timedCall(
+        "v2 user/misc+itemmarket${mergeOc ? "+oc" : ""}${mergeVirus ? "+virus" : ""}"
+        "${_mergeMessagesInMisc ? "+messages" : ""}",
         () => ApiCallsV2.getUserProfileMiscAndMarket_v2(
           includeOrganizedCrime: mergeOc,
           includeVirus: mergeVirus,
+          includeMessages: _mergeMessagesInMisc,
           onBadField: reportBadField,
         ),
         kv: {"cycle": "misc"},
       );
+
+      dynamic result = await callMisc();
+      if (_mergeMessagesInMisc && selectionRefused(result)) {
+        _mergeMessagesInMisc = false;
+        _logLine("FALLBACK", "messages back to their own call", {"reason": "misc call failed while merging"});
+        result = await callMisc();
+      }
+      if (!_mergeMessagesInMisc && !_messagesDenied) unawaited(_getMessages());
 
       if (result is! ProfileMiscResult) {
         // The MISC card is worth more than the two calls we save by merging
@@ -468,6 +478,7 @@ class ProfileApiCallsController extends GetxController {
         }
         return;
       }
+      messages = result.messages ?? messages;
       final OwnProfileMisc miscApiResponse = result.misc;
       if (result.travelTimeReduction != null) _settings!.travelTimeReduction = result.travelTimeReduction!;
 
@@ -536,6 +547,23 @@ class ProfileApiCallsController extends GetxController {
         "skips": _totalSkips - s0,
         "dur": "${cycleWatch.elapsedMilliseconds}ms",
       });
+    }
+  }
+
+  Future<void> _getMessages() async {
+    final int visit = _visitId;
+    try {
+      final result = await _timedCall(
+        "v2 user/messages",
+        () => ApiCallsV2.getUserMessages_v2(onBadField: reportBadField),
+      );
+      if (!_sameVisit(visit)) return;
+      if (result is ApiError && result.errorId == 16) _messagesDenied = true;
+      if (result is! List<TornMessage>) return;
+      messages = result;
+      _notify();
+    } catch (e, t) {
+      log("Issue getting messages: $e, $t");
     }
   }
 
@@ -1134,6 +1162,7 @@ class ProfileApiCallsController extends GetxController {
     marketItemsV2 = null;
     virusModel = null;
     events = <Event>[];
+    messages = null;
     oc2Model = null;
     ocTime = DateTime.now();
     ocSimpleExists = false;
@@ -1157,6 +1186,8 @@ class ProfileApiCallsController extends GetxController {
     _educationFetchedThisVisit = false;
     _educationRefetchTried = false;
     _mergeOcAndVirusInMisc = true;
+    _mergeMessagesInMisc = true;
+    _messagesDenied = false;
   }
 
   Future<dynamic> _timedCall(String what, Future<dynamic> Function() call, {Map<String, dynamic>? kv}) async {

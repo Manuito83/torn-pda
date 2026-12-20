@@ -19,31 +19,38 @@ void main() {
     expect(appWidgetNewIds([]), isEmpty);
   });
 
-  test('messages use seen and fall back to newmessages', () {
-    final messages = appWidgetMessages(
-      [
-        {
-          'id': 12,
-          'sender': {'id': 4, 'name': 'Player1'},
-          'timestamp': 1795782000,
-          'topic': 'Loan',
-          'type': 'User message',
-          'seen': false,
-          'read': false,
-        },
-        {'id': 11, 'sender': null, 'timestamp': 1795781000, 'topic': 'News', 'type': 'Faction newsletter'},
-      ],
-      newIds: {'11'},
-    );
+  test('messages are unread until seen', () {
+    final messages = appWidgetMessages([
+      {
+        'id': 12,
+        'sender': {'id': 4, 'name': 'Player1'},
+        'timestamp': 1795782000,
+        'topic': 'Loan',
+        'type': 'User message',
+        'seen': false,
+        'read': false,
+      },
+      {'id': 11, 'sender': null, 'timestamp': 1795781000, 'topic': 'News', 'seen': true, 'read': false},
+    ]);
 
     expect(messages![0], {'id': '12', 'timestamp': 1795782000, 'sender': 'Player1', 'title': 'Loan', 'unread': true});
     expect(messages[1]['sender'], '');
-    expect(messages[1]['unread'], true);
+    expect(messages[1]['unread'], false);
+  });
+
+  test('the counter sees messages that do not fit in the list', () {
+    final messages = [
+      for (var id = 60; id > 0; id--) {'id': id, 'timestamp': id, 'topic': 'Hi', 'seen': id <= 20},
+    ];
+
+    expect(appWidgetUnseenCount(messages), 40);
+    expect(appWidgetMessages(messages)!.length, 25);
   });
 
   test('selection error keeps the last list', () {
     expect(appWidgetEvents({'code': 16, 'error': 'Access level'}, newIds: {}), isNull);
-    expect(appWidgetMessages(null, newIds: {}), isNull);
+    expect(appWidgetMessages(null), isNull);
+    expect(appWidgetUnseenCount({'code': 16, 'error': 'Access level'}), isNull);
   });
 
   test('log rows from the swagger shape', () {

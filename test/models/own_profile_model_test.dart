@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:torn_pda/models/profile/own_profile_misc.dart';
 import 'package:torn_pda/models/profile/own_profile_model.dart';
+import 'package:torn_pda/providers/api/api_v2_calls.dart';
 
 Map<String, dynamic> bar(int current, int maximum) => {
   'current': current,
@@ -47,16 +48,6 @@ Map<String, dynamic> goodProfile() => {
     'a': {'timestamp': 1766380001, 'event': 'First'},
     'b': {'timestamp': 1766380002, 'event': 'Second'},
   },
-  'messages': {
-    '77': {
-      'timestamp': 1766380003,
-      'name': 'Friend',
-      'type': 'User message',
-      'title': 'Hi',
-      'seen': 1,
-      'read': 0,
-    },
-  },
   'icons': {'icon6': 'Male', 'icon3': 'Donator'},
 };
 
@@ -76,12 +67,10 @@ void main() {
     final profile = parse(source);
     final result = jsonDecode(jsonEncode(profile.toJson())) as Map<String, dynamic>;
 
-    for (final key in source.keys.toSet().difference({'events', 'messages', 'icons'})) {
+    for (final key in source.keys.toSet().difference({'events', 'icons'})) {
       expect(result[key], source[key], reason: key);
     }
     expect(profile.events!.map((event) => event.event), ['First', 'Second']);
-    expect(profile.messages!['77']!.seen, true);
-    expect(profile.messages!['77']!.read, false);
     expect(profile.icons.icon3, 'Donator');
     expect(profile.hasSharedFields, true);
     expect(reported, isEmpty);
@@ -121,17 +110,47 @@ void main() {
     expect(reported, isEmpty);
   });
 
-  test('bad events and messages are left out', () {
+  test('bad events are left out', () {
     json['events']['a']['timestamp'] = null;
     json['events']['c'] = 'broken';
-    json['messages']['78'] = {'title': 'No date'};
-    json['messages']['79'] = {'timestamp': '1766380004', 'title': 12};
     final profile = parse(json);
 
     expect(profile.events!.single.event, 'Second');
-    expect(profile.messages!.keys, ['77', '79']);
-    expect(profile.messages!['79']!.timestamp, 1766380004);
-    expect(profile.messages!['79']!.title, '12');
+  });
+
+  group('messages inside misc', () {
+    List<TornMessage>? messages(dynamic node) => ApiCallsV2.parseProfileMisc({'messages': node})!.messages;
+
+    test('bad ones are left out and the order stays', () {
+      final result = messages([
+        {
+          'id': 79,
+          'sender': {'id': 4, 'name': 'Friend'},
+          'timestamp': 1766380004,
+          'topic': 'Hi',
+          'type': 'User message',
+          'seen': true,
+          'read': false,
+        },
+        {'id': 78, 'topic': 'No date'},
+        {'timestamp': 1766380002, 'topic': 'No id'},
+        {'id': '77', 'sender': null, 'timestamp': '1766380001', 'topic': 12},
+      ])!;
+
+      expect(result.map((message) => message.id), ['79', '77']);
+      expect(result.first.name, 'Friend');
+      expect(result.first.title, 'Hi');
+      expect(result.first.seen, true);
+      expect(result.first.read, false);
+      expect(result.last.name, null);
+      expect(result.last.timestamp, 1766380001);
+    });
+
+    test('an error is not an empty inbox', () {
+      expect(messages([]), isEmpty);
+      expect(messages({'code': 16, 'error': 'Access level'}), isNull);
+      expect(messages(null), isNull);
+    });
   });
 
   test('misc keeps the blocks that are fine', () {

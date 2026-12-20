@@ -8,12 +8,14 @@ import 'package:chopper/chopper.dart' as chopper;
 import 'package:get/get.dart';
 import 'package:torn_pda/models/api_v2/torn_v2.enums.swagger.dart' as enums;
 import 'package:torn_pda/models/api_v2/torn_v2.swagger.dart';
+import 'package:torn_pda/models/appwidget/appwidget_lists.dart' show appWidgetListLimit;
 import 'package:torn_pda/models/chat/chat_faction_headlines.dart';
 import 'package:torn_pda/models/inventory/inventory_v2_model.dart';
 import 'package:torn_pda/models/json_values.dart';
 import 'package:torn_pda/models/player_list_page.dart';
 import 'package:torn_pda/models/profile/other_profile_model/other_profile_pda.dart';
 import 'package:torn_pda/models/profile/own_profile_misc.dart';
+import 'package:torn_pda/models/profile/own_profile_model.dart' show TornMessage;
 import 'package:torn_pda/providers/api/api_caller.dart';
 import 'package:torn_pda/providers/api/api_utils.dart';
 import 'package:torn_pda/utils/travel/travel_times.dart';
@@ -68,6 +70,7 @@ class ApiCallsV2 {
   static Future<dynamic> getUserProfileMiscAndMarket_v2({
     bool includeOrganizedCrime = false,
     bool includeVirus = false,
+    bool includeMessages = false,
     BadFieldCallback? onBadField,
   }) async {
     final apiCaller = Get.find<ApiCallerController>();
@@ -78,7 +81,8 @@ class ApiCallsV2 {
           selections:
               "money,education,workstats,battlestats,jobpoints,properties,skills,bazaar,itemmarket,perks"
               "${includeOrganizedCrime ? ",organizedcrime" : ""}"
-              "${includeVirus ? ",virus" : ""}",
+              "${includeVirus ? ",virus" : ""}"
+              "${includeMessages ? ",messages" : ""}",
         );
       },
     );
@@ -158,6 +162,7 @@ class ApiCallsV2 {
         virusResolved,
         virus,
         travelTimeReduction: travelTimeReduction,
+        messages: JsonReader(apiResponse, onBadField: onBadField).list("messages", TornMessage.fromJson),
       );
     } catch (e, trace) {
       log("Error converting V2 OwnProfileMisc: $e, $trace");
@@ -229,6 +234,16 @@ class ApiCallsV2 {
     }
 
     return InventoryV2Category(items: items, timestamp: timestamp, display: display);
+  }
+
+  /// List of [TornMessage], [ApiError] or null if unreadable
+  static Future<dynamic> getUserMessages_v2({BadFieldCallback? onBadField}) async {
+    final apiResponse = await Get.find<ApiCallerController>().enqueueApiCall<dynamic>(
+      apiSelection_v2: ApiSelection_v2.userMessages,
+      apiCall: (client, apiKey) => client.userGet(selections: "messages"),
+    );
+    if (apiResponse is ApiError) return apiResponse;
+    return JsonReader(apiResponse as Map, onBadField: onBadField).list("messages", TornMessage.fromJson);
   }
 
   /// Get the current virus coding information (item being programmed and `until` timestamp).
@@ -417,12 +432,16 @@ class ApiCallsV2 {
   }
 
   /// Widget call without Getx
-  static Future<dynamic> getAppWidgetUser_v2({required String selections, required String apiKey}) async {
+  static Future<dynamic> getAppWidgetUser_v2({
+    required String selections,
+    required String apiKey,
+    int limit = appWidgetListLimit,
+  }) async {
     final apiResponse = await ApiCallerController().enqueueApiCall<dynamic>(
       apiSelection_v2: ApiSelection_v2.appWidget,
       forcedApiKey: apiKey,
       apiCall: (client, apiKey) {
-        return client.userGet(selections: selections, limit: 25, striptags: enums.ApiStripTags.$true);
+        return client.userGet(selections: selections, limit: limit, striptags: enums.ApiStripTags.$true);
       },
     );
     return apiResponse is ApiError ? apiResponse : _deepCastJson(apiResponse);
@@ -479,6 +498,7 @@ class ProfileMiscResult {
   final bool virusResolved; // if false, the virus below means nothing
   final UserVirus? virus; // null means nothing being programmed
   final double? travelTimeReduction; // null when perks did not come
+  final List<TornMessage>? messages;
   ProfileMiscResult(
     this.misc,
     this.itemmarket,
@@ -486,5 +506,6 @@ class ProfileMiscResult {
     this.virusResolved,
     this.virus, {
     this.travelTimeReduction,
+    this.messages,
   });
 }

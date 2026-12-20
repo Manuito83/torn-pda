@@ -65,7 +65,7 @@ struct PdaSnapshot: Codable {
   var drugLevel: Int
   var boosterLevel: Int
   var medicalLevel: Int
-  var unreadMessages: Int
+  var unreadMessages = 0
   var newEvents: Int
   var money: Int
   var racing: PdaRacing
@@ -176,11 +176,10 @@ func parseList(_ kind: PdaListKind, from json: [String: Any], newIds: Set<String
     case .events:
       return PdaListItem(id: id, time: time, text: plainText(row["event"]), unread: newIds.contains(id))
     case .messages:
-      let seen = row["seen"] as? Bool
       return PdaListItem(
         id: id, time: time, text: plainText(row["topic"]),
         sender: plainText((row["sender"] as? [String: Any])?["name"]),
-        unread: seen.map { !$0 } ?? newIds.contains(id))
+        unread: row["seen"] as? Bool == false)
     case .logs:
       return PdaListItem(id: id, time: time, text: plainText((row["details"] as? [String: Any])?["title"]))
     }
@@ -243,10 +242,8 @@ func parseSnapshot(from json: [String: Any], fetchedAt: Date) -> PdaSnapshot {
   func level(firstIcon: Int) -> Int {
     (0..<5).first { icons["icon\(firstIcon + $0)"] != nil }.map { $0 + 1 } ?? 0
   }
-  let messages = json["messages"] as? [String: Any] ?? [:]
   let events = json["events"] as? [String: Any] ?? [:]
 
-  let unread = messages.values.filter { (($0 as? [String: Any])?["seen"] as? NSNumber)?.intValue == 0 }
   let life = json["life"] as? [String: Any]
   let lowLife = int(life, "current") <= int(life, "maximum") / 4
   let statusIcons = icons.keys.compactMap { Int($0.dropFirst(4)) }.filter { $0 != 12 || lowLife }.sorted()
@@ -272,7 +269,6 @@ func parseSnapshot(from json: [String: Any], fetchedAt: Date) -> PdaSnapshot {
     drugLevel: level(firstIcon: 49),
     boosterLevel: level(firstIcon: 39),
     medicalLevel: level(firstIcon: 44),
-    unreadMessages: unread.count,
     newEvents: events.count,
     money: (json["money_onhand"] as? NSNumber)?.intValue ?? 0,
     racing: icons["icon17"] != nil ? .inProgress : icons["icon18"] != nil ? .completed : .none,

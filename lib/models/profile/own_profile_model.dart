@@ -48,7 +48,6 @@ class OwnProfileExtended {
     this.networth,
     this.cooldowns,
     this.events,
-    this.messages,
     this.notifications,
     this.travel,
     this.icons,
@@ -86,7 +85,6 @@ class OwnProfileExtended {
   Map<String, double?>? networth;
   Cooldowns? cooldowns;
   List<Event>? events;
-  Map<String, TornMessage>? messages;
   Notifications? notifications;
   Travel? travel;
   dynamic icons;
@@ -142,7 +140,6 @@ class OwnProfileExtended {
       networth: json.block("networth", (worth) => {for (final key in worth.keys) key: worth.decimal(key)}),
       cooldowns: json.block("cooldowns", Cooldowns.fromJson),
       events: json.list("events", Event.fromJson),
-      messages: json.entries("messages", TornMessage.fromJson),
       notifications: json.block("notifications", Notifications.fromJson),
       travel: json.block("travel", Travel.fromJson),
       // If it's List<dynamic>, it's empty [], so we initialise values to null (there is a null check
@@ -188,7 +185,6 @@ class OwnProfileExtended {
         "networth": networth == null ? null : Map.from(networth!).map((k, v) => MapEntry<String, dynamic>(k, v)),
         "cooldowns": cooldowns?.toJson(),
         "events": events,
-        "messages": messages,
         "notifications": notifications,
         "travel": travel?.toJson(),
         "icons": icons?.toJson(),
@@ -422,6 +418,7 @@ class Event {
 
 class TornMessage {
   TornMessage({
+    required this.id,
     required this.timestamp,
     this.name,
     this.type,
@@ -430,6 +427,7 @@ class TornMessage {
     this.read,
   });
 
+  String id;
   int timestamp;
   String? name;
   String? type;
@@ -439,25 +437,18 @@ class TornMessage {
 
   static TornMessage? fromJson(JsonReader json) {
     final timestamp = json.integer("timestamp", required: true);
-    if (timestamp == null) return null;
+    final id = json.text("id", required: true);
+    if (timestamp == null || id == null) return null;
     return TornMessage(
+      id: id,
       timestamp: timestamp,
-      name: json.text("name"),
+      name: json.block("sender", (sender) => sender.text("name")),
       type: json.text("type"),
-      title: json.text("title"),
+      title: json.text("topic"),
       seen: json.flag("seen"),
       read: json.flag("read"),
     );
   }
-
-  Map<String, dynamic> toJson() => {
-        "timestamp": timestamp,
-        "name": name,
-        "type": type,
-        "title": title,
-        "seen": seen,
-        "read": read,
-      };
 }
 
 class Notifications {

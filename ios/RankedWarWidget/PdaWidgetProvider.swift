@@ -242,7 +242,8 @@ enum PdaWidgetStore {
     var failure: String?
     do {
       snapshot = try await fetch(
-        lists: lists, withStocks: withStocks, withRestocks: withRestocks, forced: forced, previous: cached)
+        lists: lists, withCounter: placed.contains("HomeWidgetTornPda"), withStocks: withStocks,
+        withRestocks: withRestocks, forced: forced, previous: cached)
     } catch PdaApiError.noKey {
       snapshot = nil
       clearSnapshot()
@@ -296,11 +297,12 @@ enum PdaWidgetStore {
   }
 
   static func fetch(
-    lists: [PdaListKind], withStocks: Bool, withRestocks: Bool, forced: Bool, previous: PdaSnapshot?
+    lists: [PdaListKind], withCounter: Bool, withStocks: Bool, withRestocks: Bool, forced: Bool,
+    previous: PdaSnapshot?
   ) async throws -> PdaSnapshot {
     guard let key = prefs?.string(forKey: "widget_api_key"), !key.isEmpty else { throw PdaApiError.noKey }
 
-    let selections = "profile,icons,bars,cooldowns,newevents,newmessages,travel,money,education"
+    let selections = "profile,icons,bars,cooldowns,newevents,travel,money,education"
     // Denied keys retry on manual reload
     let stocksDue = withStocks && (previous?.stocksDeniedAt == nil || forced)
     var stocksDeniedAt = previous?.stocksDeniedAt
@@ -315,21 +317,54 @@ enum PdaWidgetStore {
     var snapshot = parseSnapshot(from: json, fetchedAt: Date())
     snapshot.events = previous?.events
     snapshot.messages = previous?.messages
+    snapshot.unreadMessages = previous?.unreadMessages ?? 0
     snapshot.logs = previous?.logs
     snapshot.logsDeniedAt = previous?.logsDeniedAt
-    let inbox = lists.filter { $0 != .logs }
+    if withStocks {
+      snapshot.stocksDeniedAt = stocksDeniedAt
+      snapshot.portfolio = previous?.portfolio
+      snapshot.stockPrices = previous?.stockPrices
+      snapshot.stockPricesAt = previous?.stockPricesAt
+    }
+    if withRestocks {
+      snapshot.restocks = previous?.restocks
+      snapshot.restocksWatched = previous?.restocksWatched
+      snapshot.restocksFetchedAt = previous?.restocksFetchedAt
+      snapshot.restocksFailed = previous?.restocksFailed
+      snapshot.restocksSource = previous?.restocksSource
+      snapshot.restockHistories = previous?.restockHistories
+    }
+    // iOS may stop the next calls
+    saveSnapshot(snapshot)
+
+    let withMessages = lists.contains(.messages)
+    var inbox = lists.filter { $0 != .logs }.map(\.rawValue)
+    if withCounter && !withMessages { inbox.append("newmessages") }
     if !inbox.isEmpty {
-      let query = [
-        "selections": inbox.map(\.rawValue).joined(separator: ","), "limit": "\(pdaListLimit)", "striptags": "true",
-      ]
-      if let response = try? await tornApi("v2/user", query, key: key) {
+      func inboxCall(_ selections: [String]) async throws -> [String: Any] {
+        let query = [
+          "selections": selections.joined(separator: ","), "limit": "\(withCounter ? 100 : pdaListLimit)",
+          "striptags": "true",
+        ]
+        return try await tornApi("v2/user", query, key: key)
+      }
+      var response: [String: Any]?
+      do {
+        response = try await inboxCall(inbox)
+      } catch PdaApiError.torn(let code, _) where [4, 16].contains(code) && inbox.count > 1 {
+        // One refused selection fails them all
+        response = try? await inboxCall([PdaListKind.events.rawValue])
+      } catch {}
+      if let response {
         let newEventIds = Set(snapshot.newEventIds ?? [])
-        let newMessageIds = Set(((json["messages"] as? [String: Any]) ?? [:]).keys)
+        if withCounter, let messages = response["messages"] as? [[String: Any]] {
+          snapshot.unreadMessages = messages.filter { $0["seen"] as? Bool == false }.count
+        }
         if let events = parseList(.events, from: response, newIds: newEventIds) {
           if events.map(\.id) != snapshot.events?.map(\.id) { prefs?.removeObject(forKey: PdaListKind.events.pageKey) }
           snapshot.events = events
         }
-        if let messages = parseList(.messages, from: response, newIds: newMessageIds) {
+        if withMessages, let messages = parseList(.messages, from: response, newIds: []) {
           if messages.map(\.id) != snapshot.messages?.map(\.id) { prefs?.removeObject(forKey: PdaListKind.messages.pageKey) }
           snapshot.messages = messages
         }
@@ -351,53 +386,43 @@ enum PdaWidgetStore {
       } catch {}
     }
 
-    if withStocks {
-      snapshot.stocksDeniedAt = stocksDeniedAt
-      snapshot.portfolio = previous?.portfolio
-      snapshot.stockPrices = previous?.stockPrices
-      snapshot.stockPricesAt = previous?.stockPricesAt
-      if stocksDue, stocksDeniedAt == nil {
-        let fresh = snapshot.stockPricesAt.map { Date().timeIntervalSince($0) < pdaStockPricesMaxAge } ?? false
-        var portfolio = stockPortfolio(from: json, prices: fresh ? snapshot.stockPrices ?? [:] : [:])
-        // Stale prices or a new stock
-        if portfolio == nil {
-          snapshot.stockPricesAt = Date()
-          if let market = try? await tornApi("torn/", ["selections": "stocks"], key: key) {
-            var prices = parseStockPrices(from: market)
-            let ownedIds = Set((json["stocks"] as? [String: Any] ?? [:]).values.compactMap { stock in
-              ((stock as? [String: Any])?["stock_id"] as? NSNumber)?.intValue
-            })
-            await withTaskGroup(of: (Int, Double?).self) { group in
-              for id in ownedIds where prices["\(id)"] != nil {
-                group.addTask {
-                  let reply = try? await tornApi("v2/torn/\(id)/stocks", [:], key: key)
-                  return (id, reply.flatMap(parseStockDayStart))
-                }
+    if stocksDue, stocksDeniedAt == nil {
+      let fresh = snapshot.stockPricesAt.map { Date().timeIntervalSince($0) < pdaStockPricesMaxAge } ?? false
+      var portfolio = stockPortfolio(from: json, prices: fresh ? snapshot.stockPrices ?? [:] : [:])
+      // Stale prices or a new stock
+      if portfolio == nil {
+        snapshot.stockPricesAt = Date()
+        if let market = try? await tornApi("torn/", ["selections": "stocks"], key: key) {
+          var prices = parseStockPrices(from: market)
+          let ownedIds = Set((json["stocks"] as? [String: Any] ?? [:]).values.compactMap { stock in
+            ((stock as? [String: Any])?["stock_id"] as? NSNumber)?.intValue
+          })
+          await withTaskGroup(of: (Int, Double?).self) { group in
+            for id in ownedIds where prices["\(id)"] != nil {
+              group.addTask {
+                let reply = try? await tornApi("v2/torn/\(id)/stocks", [:], key: key)
+                return (id, reply.flatMap(parseStockDayStart))
               }
-              for await (id, dayStart) in group { prices["\(id)"]?.dayStart = dayStart }
             }
-            snapshot.stockPrices = prices
+            for await (id, dayStart) in group { prices["\(id)"]?.dayStart = dayStart }
           }
-          portfolio = stockPortfolio(from: json, prices: snapshot.stockPrices ?? [:])
+          snapshot.stockPrices = prices
         }
-        snapshot.portfolio = portfolio ?? snapshot.portfolio
+        portfolio = stockPortfolio(from: json, prices: snapshot.stockPrices ?? [:])
       }
+      snapshot.portfolio = portfolio ?? snapshot.portfolio
     }
 
-    if withRestocks {
-      snapshot.restocks = previous?.restocks
-      snapshot.restocksWatched = previous?.restocksWatched
-      snapshot.restocksFetchedAt = previous?.restocksFetchedAt
-      snapshot.restocksFailed = previous?.restocksFailed
-      snapshot.restocksSource = previous?.restocksSource
-      snapshot.restockHistories = previous?.restockHistories
-      await fetchRestocks(into: &snapshot)
-    }
+    if withRestocks { await fetchRestocks(into: &snapshot) }
 
+    saveSnapshot(snapshot)
+    return snapshot
+  }
+
+  static func saveSnapshot(_ snapshot: PdaSnapshot) {
     if let encoded = try? JSONEncoder().encode(snapshot) {
       prefs?.set(encoded, forKey: "widget_snapshot")
     }
-    return snapshot
   }
 
   static func tornApi(_ path: String, _ query: [String: String], key: String) async throws -> [String: Any] {

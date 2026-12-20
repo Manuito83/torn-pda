@@ -530,12 +530,7 @@ Future<void> _refreshMainPdaWidgetData(String apiKey, String trigger, InstalledW
     HomeWidget.saveWidgetData<String>('racing', racingStatus);
     HomeWidget.saveWidgetData<String>('racing_string', racingString);
 
-    // Messages and events
-    // Only unseen count
-    final messages = user.messages;
-    final int unreadMessages = messages is Map ? messages.values.where((m) => m is Map && m['seen'] == 0).length : 0;
-    HomeWidget.saveWidgetData<int>('messages', unreadMessages);
-
+    // Events
     int unreadEvents = user.events?.length ?? 0;
     HomeWidget.saveWidgetData<int>('events', unreadEvents);
 

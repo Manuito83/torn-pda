@@ -42,6 +42,7 @@ enum ApiSelection_v2 {
   userProfileMisc,
   userInventory,
   userVirus,
+  userMessages,
   otherUserProfile,
   tornCalendar,
   userCalendar,
@@ -124,6 +125,10 @@ class ApiError {
     }
   }
 }
+
+/// Wrong fields, key access or unreadable response
+bool selectionRefused(dynamic result) =>
+    result == null || (result is ApiError && const [4, 16].contains(result.errorId));
 
 /// Represents a queued API call request for both API V1 and API V2
 class ApiCallRequest {

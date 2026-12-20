@@ -317,7 +317,7 @@ class ApiCallerController extends GetxController {
     switch (apiSelection) {
       case ApiSelection_v1.appWidget:
       case ApiSelection_v1.appWidgetWithStocks:
-        url += 'user/?selections=profile,icons,bars,cooldowns,newevents,newmessages,travel,money';
+        url += 'user/?selections=profile,icons,bars,cooldowns,newevents,travel,money';
         if (apiSelection == ApiSelection_v1.appWidgetWithStocks) url += ',stocks';
         break;
       case ApiSelection_v1.keyValidation:
@@ -330,12 +330,10 @@ class ApiCallerController extends GetxController {
         url += 'user/?selections=profile,battlestats,bars';
         break;
       case ApiSelection_v1.ownExtended:
-        url += 'user/?selections=profile,bars,networth,cooldowns,notifications,travel,icons,money,education,messages';
+        url += 'user/?selections=profile,bars,networth,cooldowns,notifications,travel,icons,money,education';
         break;
       case ApiSelection_v1.ownExtendedWithEvents:
-        url +=
-            'user/?selections=profile,bars,networth,cooldowns,notifications,travel,icons,money,education,messages,'
-            'events';
+        url += 'user/?selections=profile,bars,networth,cooldowns,notifications,travel,icons,money,education,events';
         break;
       case ApiSelection_v1.events:
         url += 'user/?selections=events';

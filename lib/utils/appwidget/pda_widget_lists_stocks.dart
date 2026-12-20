@@ -14,17 +14,29 @@ import 'package:torn_pda/utils/appwidget/installed_widgets_info.dart';
 
 Future<void> refreshWidgetLists(String apiKey, InstalledWidgetsInfo installed, AppWidgetApiModel user) async {
   try {
+    final withCounter = installed.names.contains(pdaWidgetName);
+    final withMessages = installed.names.contains(messagesWidgetName);
     final selections = [
       if (installed.names.contains(eventsWidgetName)) 'events',
-      if (installed.names.contains(messagesWidgetName)) 'messages',
+      if (withMessages) 'messages' else if (withCounter) 'newmessages',
     ];
     if (selections.isNotEmpty) {
-      final lists = await ApiCallsV2.getAppWidgetUser_v2(selections: selections.join(','), apiKey: apiKey);
+      var lists = await ApiCallsV2.getAppWidgetUser_v2(
+        selections: selections.join(','),
+        apiKey: apiKey,
+        limit: withCounter ? 100 : appWidgetListLimit,
+      );
+      // One refused selection fails them all
+      if (selections.length > 1 && selectionRefused(lists)) {
+        lists = await ApiCallsV2.getAppWidgetUser_v2(selections: 'events', apiKey: apiKey);
+      }
       if (lists is Map) {
         final events = appWidgetEvents(lists['events'], newIds: appWidgetNewIds(user.events));
         if (events != null) HomeWidget.saveWidgetData<String>('events_list', jsonEncode(events));
-        final messages = appWidgetMessages(lists['messages'], newIds: appWidgetNewIds(user.messages));
+        final messages = withMessages ? appWidgetMessages(lists['messages']) : null;
         if (messages != null) HomeWidget.saveWidgetData<String>('messages_list', jsonEncode(messages));
+        final unseen = withCounter ? appWidgetUnseenCount(lists['messages']) : null;
+        if (unseen != null) HomeWidget.saveWidgetData<int>('messages', unseen);
       }
     }
 
@@ -90,6 +102,7 @@ Future<void> refreshWidgetStocks(String apiKey, StockMarketUserModel? userStocks
 Future<void> clearWidgetListsAndStocks() async {
   await HomeWidget.saveWidgetData<String>('events_list', '[]');
   await HomeWidget.saveWidgetData<String>('messages_list', '[]');
+  await HomeWidget.saveWidgetData<int>('messages', null);
   await HomeWidget.saveWidgetData<String>('logs_list', '[]');
   await HomeWidget.saveWidgetData<String>('logs_error', '');
   await HomeWidget.saveWidgetData<String>('stocks_portfolio', '');

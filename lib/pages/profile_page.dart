@@ -370,7 +370,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     );
 
     _loadPreferences().whenComplete(() {
-      _profileApi.startInitialFetch(messagesShowNumber: _messagesShowNumber!, eventsShowNumber: _eventsShowNumber!);
+      _profileApi.startInitialFetch(eventsShowNumber: _eventsShowNumber!);
     });
 
     // Join a stream that will notify when the browser closes (a browser initiated in Profile or elsewhere)
@@ -934,7 +934,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
               _userSectionOrder = sectionList;
             });
 
-            _profileApi.setShowNumbers(messagesNumber, eventsNumber);
+            _profileApi.setEventsShowNumber(eventsNumber);
 
             // If we reactivated faction crimes, they might take up to a minute
             // to appear unless we call them directly
@@ -3475,7 +3475,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   Card _messagesTimeline() {
     int? maxToShow = _messagesShowNumber;
 
-    final messages = _user!.messages;
+    final messages = _profileApi.messages;
     if (messages == null || messages.isEmpty) {
       return Card(
         child: Row(
@@ -3504,11 +3504,11 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
     // Get total of unread messages
     int unreadTotalCount = 0;
-    messages.forEach((key, value) {
-      if (value.read == false) {
+    for (final message in messages) {
+      if (message.read == false) {
         unreadTotalCount++;
       }
-    });
+    }
 
     // Get unread within limits (only recent)
     int unreadRecentCount = 0;
@@ -3523,7 +3523,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     }
 
     for (var i = 0; i < maxToShow; i++) {
-      final msg = messages.values.elementAt(i);
+      final msg = messages[i];
 
       if (msg.read == false) {
         unreadRecentCount++;
@@ -3581,7 +3581,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                       _launchBrowser(
                         url:
                             "https://www.torn.com/messages.php#/p=read&ID="
-                            "${messages.keys.elementAt(i)}&suffix=inbox",
+                            "${msg.id}&suffix=inbox",
                         shortTap: false,
                       );
                     },
@@ -3589,7 +3589,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                       _launchBrowser(
                         url:
                             "https://www.torn.com/messages.php#/p=read&ID="
-                            "${messages.keys.elementAt(i)}&suffix=inbox",
+                            "${msg.id}&suffix=inbox",
                         shortTap: true,
                       );
                     },
@@ -3601,7 +3601,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                       _launchBrowser(
                         url:
                             "https://www.torn.com/messages.php#/p=read&ID="
-                            "${messages.keys.elementAt(i)}&suffix=inbox",
+                            "${msg.id}&suffix=inbox",
                         shortTap: false,
                       );
                     },
@@ -3609,7 +3609,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                       _launchBrowser(
                         url:
                             "https://www.torn.com/messages.php#/p=read&ID="
-                            "${messages.keys.elementAt(i)}&suffix=inbox",
+                            "${msg.id}&suffix=inbox",
                         shortTap: true,
                       );
                     },
@@ -3659,7 +3659,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     }
 
     var unreadTotalString = '';
-    final lastMessageDate = DateTime.fromMillisecondsSinceEpoch(messages.values.last.timestamp * 1000);
+    final lastMessageDate = DateTime.fromMillisecondsSinceEpoch(messages.last.timestamp * 1000);
     if (unreadTotalCount == 0) {
       unreadTotalString =
           'No unread messages '
@@ -6791,7 +6791,7 @@ class ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       _messagesShowNumber = messagesNumber;
       _basicInfoExpController.expanded = expandBasicInfo;
       _networthExpController.expanded = expandNetworth;
-      _profileApi.setShowNumbers(messagesNumber, eventsNumber);
+      _profileApi.setEventsShowNumber(eventsNumber);
 
       if (Platform.isIOS) {
         if (_travelNotificationType == NotificationType.timer) {
