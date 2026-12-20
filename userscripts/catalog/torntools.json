@@ -1140,6 +1140,31 @@
       "matches": [
         "https://*.torn.com/page.php?sid=stocks*"
       ]
+    },
+    {
+      "id": "torntools.gym-titles",
+      "greasyforkId": 611948,
+      "name": "Gym Titles",
+      "description": "Show gym details for locked gyms.",
+      "category": "gym",
+      "downloadUrl": "https://update.greasyfork.org/scripts/611948/TORN%3A%20TornTools%20-%20Gym%20Titles.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/611948-torn-torntools-gym-titles",
+      "matches": [
+        "https://*.torn.com/gym.php*"
+      ]
+    },
+    {
+      "id": "torntools.gym-gain-estimate",
+      "greasyforkId": 611949,
+      "name": "Gym Gain Estimate",
+      "description": "Show estimated gym gains.",
+      "category": "gym",
+      "usesApiKey": true,
+      "downloadUrl": "https://update.greasyfork.org/scripts/611949/TORN%3A%20TornTools%20-%20Gym%20Gain%20Estimate.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/611949-torn-torntools-gym-gain-estimate",
+      "matches": [
+        "https://*.torn.com/gym.php*"
+      ]
     }
   ]
 }
