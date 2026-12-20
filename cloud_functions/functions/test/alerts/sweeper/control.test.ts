@@ -30,14 +30,19 @@ test("functions skip while the sweeper lease is alive", async () => {
   assert.equal(functionsSweep({ control: sweeperOwns, lease: leaseFrom({ holder: "vm-1", expires_at: NOW }) }, NOW).sweep, false);
 
   const docs: Record<string, object> = {
-    control: { owner: "sweeper", trace_percent: 250 },
+    control: { owner: "sweeper", trace_percent: 250, v2_percent: 5 },
     lease: { holder: "vm-1", expires_at: Date.now() + 60000 },
   };
   const db = {
     collection: () => ({ doc: (id: string) => id }),
     getAll: async (...ids: string[]) => ids.map((id) => ({ data: () => docs[id] })),
   } as unknown as admin.firestore.Firestore;
-  assert.deepEqual(await functionsOwnPass("iOS", db), { sweep: false, tracePercent: 100 });
+  assert.deepEqual(await functionsOwnPass("iOS", db), { sweep: false, tracePercent: 100, v2Percent: 5 });
+});
+
+test("the v2 comparison is off by default and capped", () => {
+  const counts = [undefined, "50", -3, NaN, 7.9, 5000].map((v2_shadow_count) => controlFrom({ v2_shadow_count })?.v2_shadow_count);
+  assert.deepEqual(counts, [0, 0, 0, 0, 7, 100]);
 });
 
 test("functions take over when the lease expired or is missing", () => {
@@ -63,7 +68,7 @@ test("functions sweep when ownership is unreadable", async () => {
       throw new Error("UNAVAILABLE");
     },
   } as unknown as admin.firestore.Firestore;
-  assert.deepEqual(await functionsOwnPass("iOS", failing), { sweep: true, tracePercent: 0 });
+  assert.deepEqual(await functionsOwnPass("iOS", failing), { sweep: true, tracePercent: 0, v2Percent: 0 });
 });
 
 test("bad control values fall back to safe ones", () => {

@@ -28,8 +28,19 @@ export function tornErrorIn(text: string): { code: number; error: string } | und
   return { code: Number(error.code), error: String(error.error) };
 }
 
+const USER_STATS = "profile,bars,travel,icons,cooldowns,newmessages,newevents,workstats";
+
 export async function getUsersStat(apiKey: string, timeoutMs?: number) {
-  return getUserSelections(apiKey, "profile,bars,travel,icons,cooldowns,newmessages,newevents,workstats", "PDA-Alerts", timeoutMs);
+  return getUserSelections(apiKey, USER_STATS, "PDA-Alerts", timeoutMs);
+}
+
+// Comment PDA-Alerts would bring v1's profile
+export async function getUsersStatV2(apiKey: string, timeoutMs?: number) {
+  return getTornJson(
+    `https://api.torn.com/v2/user?selections=${USER_STATS}&striptags=false&comment=PDA-AlertsV2`,
+    timeoutMs,
+    tornV2Headers(apiKey)
+  );
 }
 
 export async function getUserSelections(apiKey: string, selections: string, comment: string, timeoutMs?: number) {

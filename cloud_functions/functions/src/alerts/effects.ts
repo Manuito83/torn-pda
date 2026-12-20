@@ -14,12 +14,17 @@ export interface PassEffects {
   onPlayerUpdate?: (uid: string, updates: Record<string, any>) => void;
   uid?: string;
   tracePercent: number;
+  v2Percent: number;
+  // Alerts left out by bad v2 data
+  skips: Record<string, number>;
   // Sends of the traced player
   sent?: string[];
   // Slowest finished step of this player
   slowest?: { phase: string; ms: number };
   // Players still being checked, with start time
   running?: Map<string, number>;
+  // Torn's answer, for the v2 comparison
+  onStats?: (userStats: any) => void;
 }
 
 export function passEffects(
@@ -27,9 +32,10 @@ export function passEffects(
   send: boolean,
   write: boolean,
   onPlayerUpdate?: (uid: string, updates: Record<string, any>) => void,
-  tracePercent = 0
+  tracePercent = 0,
+  v2Percent = 0
 ): PassEffects {
-  return { who, send, write, sends: {}, writes: {}, onPlayerUpdate, tracePercent };
+  return { who, send, write, sends: {}, writes: {}, skips: {}, onPlayerUpdate, tracePercent, v2Percent };
 }
 
 export function playerHash(uid: string): string {

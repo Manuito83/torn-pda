@@ -10,6 +10,7 @@ export const DEFAULT_INTERVAL_S = 180;
 const MIN_INTERVAL_S = 60;
 const MAX_INTERVAL_S = 600;
 const MAX_THREADS = 16;
+const MAX_V2_SHADOW = 100;
 // Longer than any lease the sweeper writes
 const LONGEST_LEASE_MS = 2 * MAX_INTERVAL_S * 1000 + 60 * 1000;
 
@@ -26,6 +27,10 @@ export interface SweeperControl {
   max_rate_limits: number;
   max_pass_ratio: number;
   trace_percent: number;
+  // Players read from Torn API v2
+  v2_percent: number;
+  // V1 players compared with v2 each pass
+  v2_shadow_count: number;
 }
 
 export interface SweeperLease {
@@ -65,6 +70,8 @@ export function controlFrom(data: admin.firestore.DocumentData | undefined): Swe
     max_rate_limits: atLeastZero(data.max_rate_limits, 100),
     max_pass_ratio: positive(data.max_pass_ratio, 0.8),
     trace_percent: Math.min(100, atLeastZero(data.trace_percent, 0)),
+    v2_percent: Math.min(100, atLeastZero(data.v2_percent, 0)),
+    v2_shadow_count: Math.min(MAX_V2_SHADOW, Math.floor(atLeastZero(data.v2_shadow_count, 0))),
   };
 }
 
@@ -186,7 +193,7 @@ export class ControlWatch implements ControlSource {
 export async function functionsOwnPass(
   label: string,
   db: admin.firestore.Firestore = admin.firestore()
-): Promise<{ sweep: boolean; tracePercent: number }> {
+): Promise<{ sweep: boolean; tracePercent: number; v2Percent: number }> {
   let ownership: Ownership | undefined;
   let readError = "";
   try {
@@ -202,5 +209,9 @@ export async function functionsOwnPass(
   const { sweep, note } = functionsSweep(ownership, Date.now());
   if (note && sweep) logger.warn(`${label}: ${note}${readError}`);
   if (note && !sweep) logger.info(`${label}: ${note}`);
-  return { sweep, tracePercent: ownership?.control?.trace_percent ?? 0 };
+  return {
+    sweep,
+    tracePercent: ownership?.control?.trace_percent ?? 0,
+    v2Percent: ownership?.control?.v2_percent ?? 0,
+  };
 }

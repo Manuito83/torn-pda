@@ -10,6 +10,7 @@ import { COLLECTION, ControlWatch, firestoreLease } from "./control";
 import { Sweeper, systemClock } from "./loop";
 import { SubscriberStore, firestoreListen } from "./store";
 import { ThreadPool, startSweeperApp } from "./thread_pool";
+import { withV2Shadow } from "./v2_shadow";
 
 const STARTUP_WAIT_MS = 15000;
 const READ_WAIT_MS = 20000;
@@ -39,7 +40,11 @@ async function main() {
       const threads = passControl.threads > 1 ? passControl.threads : 0;
       await pool.startPass(threads);
       const inputs = await inTime(readPassInputs(), READ_WAIT_MS, "Pass inputs timeout");
-      return sweepGroups(groups, { ...inputs, apns, tornWaitMs: TORN_WAIT_MS }, run, effects, READ_WAIT_MS, threads > 0 ? pool.check : checkInMain);
+      const { check, finish } = withV2Shadow(threads > 0 ? pool.check : checkInMain, groups, passControl);
+      const result = await sweepGroups(groups, { ...inputs, apns, tornWaitMs: TORN_WAIT_MS }, run, effects, READ_WAIT_MS, check);
+      // The pass does not wait for v2
+      void finish();
+      return result;
     },
   });
   for (const signal of ["SIGTERM", "SIGINT"] as const) {

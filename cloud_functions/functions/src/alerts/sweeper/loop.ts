@@ -150,6 +150,7 @@ export function passSummary(groups: SweepGroup[], effects: PassEffects, passMs: 
     `Sweeper pass (${effects.send ? "live" : "shadow"}): ${total} players (${players}), ` +
     `${effects.send ? "sent" : "would send"} ${countsLine(effects.sends)}, ` +
     `${effects.write ? "wrote" : "would write"} ${countsLine(effects.writes)}, ` +
+    (effects.v2Percent > 0 ? `v2 skipped ${countsLine(effects.skips)}, ` : "") +
     `${(passMs / 1000).toFixed(1)}s, rss ${Math.round(rssBytes / 1048576)} MB` +
     (effects.write ? "" : " (LA and widget counts run high without RTDB writes)")
   );
@@ -242,7 +243,9 @@ export class Sweeper {
     this.lastNote = "";
     const intervalMs = control.interval_s * 1000;
     const leaseEndMs = live ? leaseUntil(startMs, control) : Infinity;
-    const effects = passEffects("sweeper", live, live, (uid, updates) => store.apply(uid, updates), control.trace_percent);
+    const effects = passEffects(
+      "sweeper", live, live, (uid, updates) => store.apply(uid, updates), control.trace_percent, control.v2_percent
+    );
     effects.running = this.running;
     let skipped = 0;
     let again = 0;

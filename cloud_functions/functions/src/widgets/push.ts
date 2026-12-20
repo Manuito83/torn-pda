@@ -9,6 +9,12 @@ import { PassEffects, inPhase, mayAct, readOnce } from "../alerts/effects";
 const TIME_TOLERANCE_SECONDS = 120;
 const MIN_MILLIS_BETWEEN_PUSHES = 10 * 60 * 1000;
 
+// Everything the snapshot reads
+export const WIDGET_FIELDS = [
+  "status", "travel", "energy.fulltime", "nerve.fulltime", "happy.fulltime", "life.fulltime", "chain",
+  "cooldowns.drug", "cooldowns.booster", "cooldowns.medical", "messages", "events",
+];
+
 interface WidgetBar {
   fullAt: number;
   overMax: number;

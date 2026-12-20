@@ -8,7 +8,7 @@ export interface TraceBefore {
 }
 
 // Same players on both sides
-export function inTraceSample(uid: string, percent: number): boolean {
+export function inSample(uid: string, percent: number): boolean {
   if (!(percent > 0)) return false;
   return parseInt(playerHash(uid).slice(0, 8), 16) % 10000 < percent * 100;
 }

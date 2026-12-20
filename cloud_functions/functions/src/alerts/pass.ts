@@ -20,21 +20,22 @@ import {
   NotificationParams,
   NotificationCheckResult,
 } from "./notification";
-import { getUsersStat, tornUrl } from "../shared/torn_api";
+import { getUsersStat, getUsersStatV2, tornUrl } from "../shared/torn_api";
 import { KeyTracking, readKeyTracking, settleKeyFailures, trackKeyResult } from "../players/key_failures";
 import { verifiedUpdate } from "../players/verified_players";
 import { sendCityShopRestockNotification } from "../city_shops/city_shops";
 import { CityShopItem } from "../city_shops/types";
 import { logSharedFlight } from "../territory_map/flights";
 import { PassEffects, countTornErrors, countsLine, inPhase, mayAct, passEffects, playerHash } from "./effects";
-import { inTraceSample, traceBefore, traceLine } from "./trace";
+import { inSample, traceBefore, traceLine } from "./trace";
+import { hasFields, statsFromV2 } from "./torn_v2";
 import { inTime } from "../shared/helpers";
 import { tornKey } from "../shared/keys";
 import * as apn from "@parse/node-apn";
 
 import { handleTravelLiveActivity } from "../live_activities/travel";
 import { handleRacingLiveActivity } from "../live_activities/racing";
-import { handleWidgetPush } from "../widgets/push";
+import { WIDGET_FIELDS, handleWidgetPush } from "../widgets/push";
 
 export const TORN_WAIT_MS = 15 * 1000;
 const SLOW_PLAYER_MS = 20 * 1000;
@@ -76,28 +77,61 @@ export type ProfileCheck = (
 ) => Promise<ProfileResult | undefined>;
 
 // Names are the channels of the trace
-const ALERT_CHECKS: {
+export interface Channel {
   name: string;
+  // Skipped when v2 lacks one of these
+  needs: string[];
   on: (subscriber: any) => unknown;
+}
+
+const ALERT_CHECKS: (Channel & {
   check: (userStats: any, subscriber: any, inputs: PassContext) => NotificationCheckResult;
-}[] = [
-  { name: "energy", on: (s) => s.energyNotification, check: (u, s) => sendEnergyNotification(u, s) },
-  { name: "nerve", on: (s) => s.nerveNotification, check: (u, s) => sendNerveNotification(u, s) },
-  { name: "life", on: (s) => s.lifeNotification, check: (u, s) => sendLifeNotification(u, s) },
-  { name: "travel", on: (s) => s.travelNotification, check: (u, s) => logTravelArrival(u, s) },
-  { name: "hospital", on: (s) => s.hospitalNotification, check: (u, s) => sendHospitalNotification(u, s) },
-  { name: "drugs", on: (s) => s.drugsNotification, check: (u, s) => sendDrugsNotification(u, s) },
-  { name: "medical", on: (s) => s.medicalNotification, check: (u, s) => sendMedicalNotification(u, s) },
-  { name: "booster", on: (s) => s.boosterNotification, check: (u, s) => sendBoosterNotification(u, s) },
-  { name: "racing", on: (s) => s.racingNotification, check: (u, s) => sendRacingNotification(u, s) },
-  { name: "messages", on: (s) => s.messagesNotification, check: (u, s) => sendMessagesNotification(u, s) },
-  { name: "events", on: (s) => s.eventsNotification, check: (u, s) => sendEventsNotification(u, s) },
-  { name: "restocks", on: (s) => s.foreignRestockNotification, check: (u, s, i) => sendForeignRestockNotification(u, i.foreignStocks, s) },
-  { name: "abroad stay", on: (s) => s.abroadStayNotification, check: (u, s) => sendAbroadStayNotification(u, s) },
-  { name: "stocks", on: (s) => s.stockMarketNotification, check: (_u, s, i) => sendStockMarketNotification(i.stockMarket, s) },
-  { name: "work stats", on: (s) => s.workStatsNotification, check: (u, s) => sendWorkStatsNotification(u, s) },
+})[] = [
+  { name: "energy", needs: ["energy"], on: (s) => s.energyNotification, check: (u, s) => sendEnergyNotification(u, s) },
+  { name: "nerve", needs: ["nerve"], on: (s) => s.nerveNotification, check: (u, s) => sendNerveNotification(u, s) },
+  { name: "life", needs: ["life"], on: (s) => s.lifeNotification, check: (u, s) => sendLifeNotification(u, s) },
+  { name: "travel", needs: ["travel"], on: (s) => s.travelNotification, check: (u, s) => logTravelArrival(u, s) },
+  {
+    name: "hospital",
+    needs: ["states", "last_action"],
+    on: (s) => s.hospitalNotification,
+    check: (u, s) => sendHospitalNotification(u, s),
+  },
+  { name: "drugs", needs: ["cooldowns.drug"], on: (s) => s.drugsNotification, check: (u, s) => sendDrugsNotification(u, s) },
+  { name: "medical", needs: ["cooldowns.medical"], on: (s) => s.medicalNotification, check: (u, s) => sendMedicalNotification(u, s) },
+  { name: "booster", needs: ["cooldowns.booster"], on: (s) => s.boosterNotification, check: (u, s) => sendBoosterNotification(u, s) },
+  { name: "racing", needs: ["icons", "name"], on: (s) => s.racingNotification, check: (u, s) => sendRacingNotification(u, s) },
+  { name: "messages", needs: ["messages"], on: (s) => s.messagesNotification, check: (u, s) => sendMessagesNotification(u, s) },
+  { name: "events", needs: ["events"], on: (s) => s.eventsNotification, check: (u, s) => sendEventsNotification(u, s) },
+  {
+    name: "restocks",
+    // Without travel its country filter sends nothing
+    needs: [],
+    on: (s) => s.foreignRestockNotification,
+    check: (u, s, i) => sendForeignRestockNotification(u, i.foreignStocks, s),
+  },
+  {
+    name: "abroad stay",
+    needs: ["travel", "status"],
+    on: (s) => s.abroadStayNotification,
+    check: (u, s) => sendAbroadStayNotification(u, s),
+  },
+  {
+    name: "stocks",
+    needs: [],
+    on: (s) => s.stockMarketNotification,
+    check: (_u, s, i) => sendStockMarketNotification(i.stockMarket, s),
+  },
+  {
+    name: "work stats",
+    // A missing stat counts as not reached
+    needs: [],
+    on: (s) => s.workStatsNotification,
+    check: (u, s) => sendWorkStatsNotification(u, s),
+  },
   {
     name: "city shops",
+    needs: ["travel"],
     on: (s) => s.cityShopRestockNotification === true,
     check: (u, s, i) => sendCityShopRestockNotification(i.cityItems, s, Date.now(), u),
   },
@@ -107,15 +141,48 @@ function wantsWidgetPush(subscriber: any) {
   return subscriber.widget_push_token && subscriber.widget_push_token !== subscriber.widget_push_bad_token;
 }
 
-const LIVE_PUSHES: {
-  name: string;
-  on: (subscriber: any) => unknown;
+const LIVE_PUSHES: (Channel & {
   push: (userStats: any, subscriber: any, apns: apn.Provider, effects?: PassEffects) => Promise<unknown>;
-}[] = [
-  { name: "la travel", on: (s) => s.la_travel_push_token, push: handleTravelLiveActivity },
-  { name: "la racing", on: (s) => s.la_racing_push_token, push: handleRacingLiveActivity },
-  { name: "widget", on: wantsWidgetPush, push: handleWidgetPush },
+})[] = [
+  { name: "la travel", needs: ["travel", "status"], on: (s) => s.la_travel_push_token, push: handleTravelLiveActivity },
+  { name: "la racing", needs: ["icons", "race_timed"], on: (s) => s.la_racing_push_token, push: handleRacingLiveActivity },
+  { name: "widget", needs: WIDGET_FIELDS, on: wantsWidgetPush, push: handleWidgetPush },
 ];
+
+// Odd keys would break the header
+export const fitsHeader = (apiKey: string) => /^\w+$/.test(apiKey);
+
+export function readsV2(subscriber: any, effects?: Pick<PassEffects, "uid" | "v2Percent">): boolean {
+  return effects?.uid !== undefined && inSample(effects.uid, effects.v2Percent) && fitsHeader(subscriber.apiKey);
+}
+
+// V2 comes back in the v1 shape
+export async function readStats(apiKey: string, fromV2: boolean, waitMs?: number): Promise<any> {
+  const answer = await (fromV2 ? getUsersStatV2 : getUsersStat)(apiKey, waitMs).catch((e) => {
+    if (e?.name === "TimeoutError") return { error: { error: "Torn timeout" } };
+    if (e instanceof TypeError && ["fetch failed", "terminated"].includes(e.message)) {
+      return { error: { error: "Torn network" } };
+    }
+    throw e;
+  });
+  return fromV2 && !answer.error ? statsFromV2(answer, Math.floor(Date.now() / 1000)) : answer;
+}
+
+export type AlertResult = NotificationCheckResult & { name: string };
+
+export function evaluateAlerts(
+  userStats: any,
+  subscriber: any,
+  inputs: PassContext,
+  reliable: (channel: Channel) => boolean
+): AlertResult[] {
+  const results: AlertResult[] = ALERT_CHECKS.filter((alert) => alert.on(subscriber) && reliable(alert)).map(
+    (alert) => ({ name: alert.name, ...alert.check(userStats, subscriber, inputs) })
+  );
+  results.push({ name: "shared flight", ...logSharedFlight(userStats, subscriber) });
+  results.push({ name: "verified", firestoreUpdate: verifiedUpdate(subscriber.uid, subscriber, userStats, Date.now()) });
+  return results;
+}
 
 const subscribedChannels = (subscriber: any) =>
   [...ALERT_CHECKS, ...LIVE_PUSHES].filter((channel) => channel.on(subscriber)).map((channel) => channel.name);
@@ -247,9 +314,9 @@ export async function sweepSubscribers(
   label: string,
   subscribers: any[],
   inputs: PassInputs,
-  tracePercent = 0
+  { tracePercent, v2Percent }: { tracePercent: number; v2Percent: number }
 ): Promise<{ blocks: number; tornErrors: Record<string, number> }> {
-  const effects = passEffects("functions", true, true, undefined, tracePercent);
+  const effects = passEffects("functions", true, true, undefined, tracePercent, v2Percent);
   const result = await sweepGroups([{ label, subscribers }], { ...inputs, tornWaitMs: TORN_WAIT_MS }, async (calls) => {
     const batchSize = 500;
     for (let i = 0; i < calls.length; i += batchSize) {
@@ -261,7 +328,8 @@ export async function sweepSubscribers(
       }
     }
   }, effects);
-  logger.info(`${label} functions pass: sent ${countsLine(effects.sends)}, wrote ${countsLine(effects.writes)}`);
+  const skipped = v2Percent > 0 ? `, v2 skipped ${countsLine(effects.skips)}` : "";
+  logger.info(`${label} functions pass: sent ${countsLine(effects.sends)}, wrote ${countsLine(effects.writes)}${skipped}`);
   return result;
 }
 
@@ -359,12 +427,18 @@ export async function sendNotificationForProfile(
   const firestoreUpdates: { [key: string]: any } = {};
   const allPromises: Promise<any>[] = [];
   const tracing =
-    effects?.uid !== undefined && inTraceSample(effects.uid, effects.tracePercent)
+    effects?.uid !== undefined && inSample(effects.uid, effects.tracePercent)
       ? { who: effects.who, uid: effects.uid, before: traceBefore(subscriber, subscribedChannels(subscriber)), sent: [] as string[], done: false }
       : undefined;
   if (tracing && effects) effects = { ...effects, sent: tracing.sent };
   let userStats: any;
   let checkedAt = Date.now();
+  const fromV2 = readsV2(subscriber, effects);
+  const reliable = ({ name, needs }: Channel) => {
+    if (!fromV2 || hasFields(userStats, needs)) return true;
+    if (effects) effects.skips[name] = (effects.skips[name] ?? 0) + 1;
+    return false;
+  };
   const trace = (failed = false) => {
     if (!tracing || tracing.done) return;
     tracing.done = true;
@@ -376,18 +450,9 @@ export async function sendNotificationForProfile(
   };
 
   try {
-    userStats = await inPhase(
-      effects,
-      "torn",
-      getUsersStat(subscriber.apiKey, tornWaitMs).catch((e) => {
-        if (e?.name === "TimeoutError") return { error: { error: "Torn timeout" } };
-        if (e instanceof TypeError && ["fetch failed", "terminated"].includes(e.message)) {
-          return { error: { error: "Torn network" } };
-        }
-        throw e;
-      })
-    );
+    userStats = await inPhase(effects, "torn", readStats(subscriber.apiKey, fromV2, tornWaitMs));
     checkedAt = Date.now();
+    effects?.onStats?.(userStats);
     if (keyTracking) {
       allPromises.push(inPhase(effects, "firestore", trackKeyResult(subscriber, userStats, keyTracking)));
     }
@@ -396,15 +461,12 @@ export async function sendNotificationForProfile(
       // 1. Live Activities: Call handleTravelLiveActivity (it handles its own RTDB writes)
       // This is a direct async call, independent of other alerts.
       for (const live of LIVE_PUSHES) {
-        if (apns && live.on(subscriber)) allPromises.push(live.push(userStats, subscriber, apns, effects));
+        if (apns && live.on(subscriber) && reliable(live)) allPromises.push(live.push(userStats, subscriber, apns, effects));
       }
 
       // 2. Prepare an array to collect results conditionally
       const inputs: PassContext = { foreignStocks, stockMarket, cityItems };
-      const checkResults: NotificationCheckResult[] = ALERT_CHECKS.filter((alert) => alert.on(subscriber)).map((alert) =>
-        alert.check(userStats, subscriber, inputs)
-      );
-      checkResults.push(logSharedFlight(userStats, subscriber));
+      const checkResults = evaluateAlerts(userStats, subscriber, inputs, reliable);
 
       // 3. Process collected results, both notifications and Firestore updates
       for (const result of checkResults) {
@@ -415,7 +477,6 @@ export async function sendNotificationForProfile(
           Object.assign(firestoreUpdates, result.firestoreUpdate);
         }
       }
-      Object.assign(firestoreUpdates, verifiedUpdate(subscriber.uid, subscriber, userStats, Date.now()));
 
       // 4. Perform a single Firestore update for this user
       if (Object.keys(firestoreUpdates).length > 0) {

@@ -27,7 +27,7 @@ export const checkIOS = onSchedule(
     secrets: [...TORN_SECRETS, ...TORN_EXTRA_SECRETS, ...APNS_SECRETS],
   },
   async () => {
-    const { sweep, tracePercent } = await functionsOwnPass("iOS");
+    const { sweep, ...percents } = await functionsOwnPass("iOS");
     if (!sweep) return;
     const millisAtStart = Date.now();
     const inputs = await readPassInputs();
@@ -45,7 +45,7 @@ export const checkIOS = onSchedule(
         ])
       ).values()
     );
-    const { blocks } = await sweepSubscribers("iOS", subscribers, { ...inputs, apns: sharedApnsProvider() }, tracePercent);
+    const { blocks } = await sweepSubscribers("iOS", subscribers, { ...inputs, apns: sharedApnsProvider() }, percents);
 
     const difference = (Date.now() - millisAtStart) / 1000;
     logger.info(
@@ -66,13 +66,13 @@ export const checkAndroidLow = onSchedule(
     secrets: [...TORN_SECRETS, ...TORN_EXTRA_SECRETS],
   },
   async () => {
-    const { sweep, tracePercent } = await functionsOwnPass("Android Low");
+    const { sweep, ...percents } = await functionsOwnPass("Android Low");
     if (!sweep) return;
     const millisAtStart = Date.now();
     const inputs = await readPassInputs();
 
     const subscribers = await readSubscribers(SUBSCRIBER_QUERIES.find((query) => query.label === "Android Low")!);
-    const { blocks } = await sweepSubscribers("Android Low", subscribers, inputs, tracePercent);
+    const { blocks } = await sweepSubscribers("Android Low", subscribers, inputs, percents);
 
     const difference = (Date.now() - millisAtStart) / 1000;
     logger.info(
@@ -93,13 +93,13 @@ export const checkAndroidHigh = onSchedule(
     secrets: [...TORN_SECRETS, ...TORN_EXTRA_SECRETS],
   },
   async () => {
-    const { sweep, tracePercent } = await functionsOwnPass("Android High");
+    const { sweep, ...percents } = await functionsOwnPass("Android High");
     if (!sweep) return;
     const millisAtStart = Date.now();
     const inputs = await readPassInputs();
 
     const subscribers = await readSubscribers(SUBSCRIBER_QUERIES.find((query) => query.label === "Android High")!);
-    const { blocks } = await sweepSubscribers("Android High", subscribers, inputs, tracePercent);
+    const { blocks } = await sweepSubscribers("Android High", subscribers, inputs, percents);
 
     const difference = (Date.now() - millisAtStart) / 1000;
     logger.info(

@@ -4,7 +4,7 @@ import { logger } from "firebase-functions/v2";
 import { Worker, parentPort } from "worker_threads";
 import type { PassContext, ProfileCheck, ProfileResult } from "../pass";
 import type { KeyTracking } from "../../players/key_failures";
-import { passEffects, playerHash } from "../effects";
+import { PassEffects, passEffects, playerHash } from "../effects";
 import { apnsProvider } from "../../live_activities/apns";
 
 const TIMESTAMP = "__sweeperTimestamp";
@@ -16,7 +16,7 @@ const DEATHS_IN_ROW = 3;
 interface CheckRequest {
   id: number;
   subscriber: any;
-  effects?: { who: "functions" | "sweeper"; send: boolean; write: boolean; uid?: string; tracePercent: number };
+  effects?: Pick<PassEffects, "who" | "send" | "write" | "uid" | "tracePercent" | "v2Percent"> & { wantsStats: boolean };
   tracking?: { since?: number };
 }
 
@@ -26,7 +26,9 @@ interface CheckReply {
   error?: { name: string; message: string };
   sends: Record<string, number>;
   writes: Record<string, number>;
+  skips: Record<string, number>;
   updates: [string, Record<string, any>][];
+  userStats?: any;
   tracking?: { responses: number; rejected: boolean; deleted: number };
 }
 
@@ -127,6 +129,8 @@ export class ThreadPool {
         write: effects.write,
         uid: effects.uid,
         tracePercent: effects.tracePercent,
+        v2Percent: effects.v2Percent,
+        wantsStats: effects.onStats !== undefined,
       },
       tracking: keyTracking && { since: keyTracking.failingSince.get(subscriber.uid) },
     };
@@ -170,7 +174,9 @@ export class ThreadPool {
       if (effects) {
         addCounts(effects.sends, reply.sends);
         addCounts(effects.writes, reply.writes);
+        addCounts(effects.skips, reply.skips);
         for (const [uid, updates] of reply.updates) effects.onPlayerUpdate?.(uid, decode(updates));
+        if (reply.userStats) effects.onStats?.(reply.userStats);
       }
       if (keyTracking && reply.tracking) {
         keyTracking.responses += reply.tracking.responses;
@@ -264,15 +270,18 @@ export function serveChecks(check: ProfileCheck) {
     const { id, effects, tracking } = message;
     const subscriber = decode(message.subscriber);
     const updates: CheckReply["updates"] = [];
+    const reply: CheckReply = { id, sends: {}, writes: {}, skips: {}, updates };
     const theirEffects = effects && {
       ...passEffects(
         effects.who,
         effects.send,
         effects.write,
         (uid, playerUpdates) => updates.push([uid, encode(playerUpdates)]),
-        effects.tracePercent
+        effects.tracePercent,
+        effects.v2Percent
       ),
       uid: effects.uid,
+      onStats: effects.wantsStats ? (userStats: any): void => void (reply.userStats = userStats) : undefined,
     };
     const keyTracking: KeyTracking | undefined = tracking && {
       failingSince: new Map(tracking.since === undefined ? [] : [[subscriber.uid, tracking.since]]),
@@ -280,7 +289,6 @@ export function serveChecks(check: ProfileCheck) {
       rejected: [],
       deleted: 0,
     };
-    const reply: CheckReply = { id, sends: {}, writes: {}, updates };
     try {
       reply.result = await check(subscriber, context, keyTracking, theirEffects);
     } catch (e) {
@@ -288,6 +296,7 @@ export function serveChecks(check: ProfileCheck) {
     }
     reply.sends = theirEffects?.sends ?? {};
     reply.writes = theirEffects?.writes ?? {};
+    reply.skips = theirEffects?.skips ?? {};
     if (keyTracking) {
       reply.tracking = { responses: keyTracking.responses, rejected: keyTracking.rejected.length > 0, deleted: keyTracking.deleted };
     }

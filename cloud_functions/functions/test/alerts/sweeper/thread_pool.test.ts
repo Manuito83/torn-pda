@@ -50,7 +50,7 @@ async function shadowPass(options: Options = {}) {
       shared: shared.buffer,
       players,
       latencyMs: options.latencyMs ?? 5,
-      lateMs: 800,
+      lateMs: 2500,
       failAtStart: options.failAtStart,
     },
     options.playerWaitMs
@@ -167,7 +167,7 @@ test("a player that never answers is dropped without stopping the thread", async
 });
 
 test("a player given up on stays running until its thread answers", async () => {
-  const pass = await shadowPass({ late: "p10", playerWaitMs: 200 });
+  const pass = await shadowPass({ late: "p10", playerWaitMs: 1000 });
   assert.equal(pass.tornErrors["sweeper thread failed"], 1);
   assert.deepEqual(pass.runningAfterPass, ["p10"]);
   assert.deepEqual(pass.runningAtEnd, []);
@@ -200,6 +200,24 @@ test("a late answer of an old call does not free the new call", async () => {
     assert.equal(running.get("p10"), secondStart);
     for (let i = 0; i < 40 && running.size > 0; i++) await sleep(50);
     assert.equal(running.size, 0);
+  } finally {
+    await pool.close();
+  }
+});
+
+test("Torn's answer comes back from the thread", async () => {
+  const shared = new Int32Array(new SharedArrayBuffer(4 * (2 + 2 * PLAYERS)));
+  const pool = new ThreadPool(
+    join(__dirname, "fake_thread.js"),
+    async () => undefined,
+    { shared: shared.buffer, players: PLAYERS, latencyMs: 0 }
+  );
+  const answers: any[] = [];
+  const effects: PassEffects = { ...passEffects("sweeper", false, false), onStats: (stats) => answers.push(stats) };
+  try {
+    await pool.startPass(1);
+    await pool.check({ uid: "p10" }, { stockMarket: {}, foreignStocks: {} } as any, undefined, effects);
+    assert.deepEqual(answers, [{ player_id: 10 }]);
   } finally {
     await pool.close();
   }

@@ -22,6 +22,7 @@ serveChecks(async (subscriber, _context, keyTracking, effects) => {
 
   await new Promise((resolve) => setTimeout(resolve, workerData.latencyMs));
   if (keyTracking) keyTracking.responses++;
+  effects?.onStats?.({ player_id: n });
   mayAct(effects, "send", "Alerts energy");
   mayAct(effects, "write", "players");
   effects?.onPlayerUpdate?.(subscriber.uid, {

@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { inTraceSample, traceBefore, traceLine } from "../../src/alerts/trace";
+import { inSample, traceBefore, traceLine } from "../../src/alerts/trace";
 
 const uids = Array.from({ length: 10000 }, (_, i) => `uid-${i}`);
 
 test("the sample grows with the percent and keeps the players it had", () => {
-  assert.equal(uids.filter((uid) => inTraceSample(uid, 0)).length, 0);
-  assert.equal(uids.filter((uid) => inTraceSample(uid, 100)).length, uids.length);
-  const five = uids.filter((uid) => inTraceSample(uid, 5));
-  const twenty = new Set(uids.filter((uid) => inTraceSample(uid, 20)));
+  assert.equal(uids.filter((uid) => inSample(uid, 0)).length, 0);
+  assert.equal(uids.filter((uid) => inSample(uid, 100)).length, uids.length);
+  const five = uids.filter((uid) => inSample(uid, 5));
+  const twenty = new Set(uids.filter((uid) => inSample(uid, 20)));
   assert.ok(five.length > 400 && five.length < 600, `${five.length}`);
   assert.ok(twenty.size > 1800 && twenty.size < 2200, `${twenty.size}`);
   assert.ok(five.every((uid) => twenty.has(uid)));
