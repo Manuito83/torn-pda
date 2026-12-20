@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { KEY_ERRORS } from "./torn";
 import { inTime } from "../shared/helpers";
+import type { Subscriber } from "../alerts/subscriber";
 
 export const MAX_FOREIGN_KEYS = 10;
 export const OPEN_EVERY_MS = 60_000;
@@ -476,7 +477,7 @@ export async function readFlightSharing(uid: string, apiToken: unknown, deps: Sh
 }
 
 // Alerts pass, one write per flight
-export function logSharedFlight(userStats: any, subscriber: any): { firestoreUpdate?: Record<string, any> } {
+export function logSharedFlight(userStats: any, subscriber: Subscriber): { firestoreUpdate?: Record<string, any> } {
   if (subscriber.shareFlights !== true) return {};
   const travel = userStats?.travel;
   if (!(travel?.time_left > 0) || travel.timestamp === subscriber.flightArrival) return {};

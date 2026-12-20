@@ -2,6 +2,7 @@ import * as admin from "firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
 import { logger } from "firebase-functions/v2";
 import type { SubscriberQuery, SweepGroup } from "../pass";
+import type { Subscriber } from "../subscriber";
 
 const SILENT_MS = 15 * 60 * 1000;
 
@@ -157,7 +158,7 @@ export class SubscriberStore {
   }
 
   groups(): SweepGroup[] {
-    const byUid = new Map<string, { label: string; subscriber: any }>();
+    const byUid = new Map<string, { label: string; subscriber: Subscriber }>();
     for (const { query, docs, ready, failed } of this.listeners) {
       if (!ready || failed) continue;
       for (const [uid, subscriber] of docs) {

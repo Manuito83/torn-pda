@@ -16,6 +16,7 @@ import { sendNotificationToUser, type NotificationCheckResult } from "../alerts/
 import { isDiscreetNow, median } from "../shared/helpers";
 import { tornUrl } from "../shared/torn_api";
 import { TORN_EXTRA_SECRETS, TORN_SECRETS, tornKey } from "../shared/keys";
+import type { Subscriber } from "../alerts/subscriber";
 
 // Interval between scheduled API samples
 export const CADENCE_MS = 60000;
@@ -268,7 +269,7 @@ function markToMillis(value: unknown): number {
 // Players may not have the city shop maps yet
 export function decideCityShopAlerts(
   items: Record<string, CityShopItem>,
-  subscriber: any,
+  subscriber: Subscriber,
   nowMs: number,
 ): CityShopNotice[] {
   const activeAlerts = subscriber.cityShopActiveAlerts || {};
@@ -326,7 +327,7 @@ export function isInTorn(userStats: any): boolean {
 
 // True when the player asked not to be alerted right now: away from Torn, or outside the chosen hours
 // A missing cityShopOnlyInTorn counts as enabled; from == to means the whole day
-export function cityShopAlertsMuted(subscriber: any, userStats: any, nowMs: number): boolean {
+export function cityShopAlertsMuted(subscriber: Subscriber, userStats: any, nowMs: number): boolean {
   // Set by the app when the daily purchase limit is reached, expires at 00:00 TCT
   if (nowMs < Number(subscriber.cityShopMutedUntil ?? 0)) return true;
 
@@ -347,7 +348,7 @@ export function cityShopAlertsMuted(subscriber: any, userStats: any, nowMs: numb
 
 export function sendCityShopRestockNotification(
   items: Record<string, CityShopItem>,
-  subscriber: any,
+  subscriber: Subscriber,
   nowMs: number,
   userStats: any = null,
 ) {
@@ -636,7 +637,7 @@ export const cityShopsTest = onCall(
     }
     // Subscribe the player to both test keys
     const subscriber = {
-      ...doc.data(),
+      ...doc.data() as Subscriber,
       uid: doc.id,
       cityShopActiveAlerts: { "101-310": 0, "103-172": 0 },
       cityShopOnlyConfirmed: false,

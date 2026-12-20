@@ -13,6 +13,10 @@ export function isApiKey(apiKey: unknown): apiKey is string {
   return typeof apiKey === "string" && apiKey !== "";
 }
 
+export function isTornKey(apiKey: unknown): apiKey is string {
+  return typeof apiKey === "string" && /^[A-Za-z0-9]{16}$/.test(apiKey);
+}
+
 export function tornV2Headers(apiKey: string, more: Record<string, string> = {}): Record<string, string> {
   return { Authorization: `ApiKey ${apiKey}`, "X-Http-Status-Codes": "true", ...more };
 }

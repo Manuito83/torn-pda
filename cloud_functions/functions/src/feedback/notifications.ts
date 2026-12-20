@@ -1,6 +1,7 @@
 import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
 import { sendNotificationToUser } from "../alerts/notification";
+import { PUSH_FIELDS, Player, readPlayers } from "../players/player_docs";
 import { aDayInMilliseconds, isDiscreetNow } from "../shared/helpers";
 
 // Off until the app ships "Alerts feedback"
@@ -12,7 +13,8 @@ const IDS_PER_QUERY = 30;
 const WRITES_PER_BATCH = 500;
 const KEEP_INACTIVE_MS = 60 * aDayInMilliseconds;
 const EVENT_TTL_MS = 7 * aDayInMilliseconds;
-const PLAYER_FIELDS = ["verifiedPlayerId", "token", "active", "lastActive", "vibration", "discrete", "discreetSchedule"];
+const PLAYER_FIELDS = [...PUSH_FIELDS, "verifiedPlayerId", "active", "lastActive"] as const;
+type Device = Player<typeof PLAYER_FIELDS[number]>;
 const STATUS_TEXT: Record<string, string> = {
   open: "reopened",
   planned: "planned",
@@ -84,18 +86,16 @@ function pickRecipients(subscribers: number[], general: number[], actor: number,
 
 // Every device, active or not
 async function playersOf(playerIds: number[]) {
-  const players: admin.firestore.DocumentData[] = [];
+  const players: Device[] = [];
   for (let i = 0; i < playerIds.length; i += IDS_PER_QUERY) {
-    const page = await admin.firestore().collection("players")
-      .where("verifiedPlayerId", "in", playerIds.slice(i, i + IDS_PER_QUERY))
-      .select(...PLAYER_FIELDS)
-      .get();
-    players.push(...page.docs.map((doc) => doc.data()));
+    const query = admin.firestore().collection("players")
+      .where("verifiedPlayerId", "in", playerIds.slice(i, i + IDS_PER_QUERY));
+    players.push(...await readPlayers(query, PLAYER_FIELDS));
   }
   return players;
 }
 
-async function send(players: admin.firestore.DocumentData[], push: FeedbackPush, feedbackId: string) {
+async function send(players: Device[], push: FeedbackPush, feedbackId: string) {
   const reached = new Set<number>();
   let failed = 0;
   for (let i = 0; i < players.length; i += SEND_CONCURRENCY) {

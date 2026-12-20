@@ -4,6 +4,7 @@ import { logger } from "firebase-functions/v2";
 // Using non-ESM string-strip-html@8.5.0
 import { stripHtml } from "string-strip-html";
 import { inTime, isDiscreetNow } from "../shared/helpers";
+import type { Subscriber } from "./subscriber";
 
 // Caps the SDK's own retries
 const FCM_SEND_WAIT_MS = 20 * 1000;
@@ -29,7 +30,7 @@ export interface NotificationCheckResult {
   firestoreUpdate?: { [key: string]: any }; // Optional: Fields to update in Firestore
 }
 
-export function sendEnergyNotification(userStats: any, subscriber: any) {
+export function sendEnergyNotification(userStats: any, subscriber: Subscriber) {
   const energy = userStats.energy;
   const result: NotificationCheckResult = {};
 
@@ -73,7 +74,7 @@ export function sendEnergyNotification(userStats: any, subscriber: any) {
   return result;
 }
 
-export function sendNerveNotification(userStats: any, subscriber: any) {
+export function sendNerveNotification(userStats: any, subscriber: Subscriber) {
   const nerve = userStats.nerve;
   const result: NotificationCheckResult = {};
 
@@ -121,7 +122,7 @@ export function sendNerveNotification(userStats: any, subscriber: any) {
   return result;
 }
 
-export function sendLifeNotification(userStats: any, subscriber: any) {
+export function sendLifeNotification(userStats: any, subscriber: Subscriber) {
   const life = userStats.life;
   const result: NotificationCheckResult = {};
 
@@ -172,7 +173,7 @@ export function sendLifeNotification(userStats: any, subscriber: any) {
 // This will log the travel at first opportunity (in case the API cannot be contacted later)
 // when it detects we have a new timestamp and are on the air. Then, the TravelGroup function
 // will sort users and send relevant notifications
-export function logTravelArrival(userStats: any, subscriber: any) {
+export function logTravelArrival(userStats: any, subscriber: Subscriber) {
   const travel = userStats.travel;
   const result: NotificationCheckResult = {};
 
@@ -197,7 +198,7 @@ export function logTravelArrival(userStats: any, subscriber: any) {
   return result;
 }
 
-export function sendHospitalNotification(userStats: any, subscriber: any) {
+export function sendHospitalNotification(userStats: any, subscriber: Subscriber) {
   const result: NotificationCheckResult = {};
 
   const currentDateInMillis = Math.floor(Date.now() / 1000);
@@ -323,7 +324,7 @@ export function sendHospitalNotification(userStats: any, subscriber: any) {
   return result;
 }
 
-export function sendDrugsNotification(userStats: any, subscriber: any) {
+export function sendDrugsNotification(userStats: any, subscriber: Subscriber) {
   const cooldowns = userStats.cooldowns;
   const result: NotificationCheckResult = {};
 
@@ -371,7 +372,7 @@ export function sendDrugsNotification(userStats: any, subscriber: any) {
   return result;
 }
 
-export function sendMedicalNotification(userStats: any, subscriber: any) {
+export function sendMedicalNotification(userStats: any, subscriber: Subscriber) {
   const cooldowns = userStats.cooldowns;
   const result: NotificationCheckResult = {};
 
@@ -419,7 +420,7 @@ export function sendMedicalNotification(userStats: any, subscriber: any) {
   return result;
 }
 
-export function sendBoosterNotification(userStats: any, subscriber: any) {
+export function sendBoosterNotification(userStats: any, subscriber: Subscriber) {
   const cooldowns = userStats.cooldowns;
   const result: NotificationCheckResult = {};
 
@@ -467,7 +468,7 @@ export function sendBoosterNotification(userStats: any, subscriber: any) {
   return result;
 }
 
-export function sendRacingNotification(userStats: any, subscriber: any) {
+export function sendRacingNotification(userStats: any, subscriber: Subscriber) {
   const icons = userStats.icons;
   const result: NotificationCheckResult = {};
 
@@ -515,7 +516,7 @@ export function sendRacingNotification(userStats: any, subscriber: any) {
   return result;
 }
 
-export function sendMessagesNotification(userStats: any, subscriber: any) {
+export function sendMessagesNotification(userStats: any, subscriber: Subscriber) {
   const result: NotificationCheckResult = {};
 
   try {
@@ -637,7 +638,7 @@ export function isItemReceivedEvent(eventText: string): boolean {
   return text.startsWith('You were sent ') && !text.startsWith('You were sent $');
 }
 
-export function sendEventsNotification(userStats: any, subscriber: any) {
+export function sendEventsNotification(userStats: any, subscriber: Subscriber) {
   const result: NotificationCheckResult = {};
 
   try {
@@ -955,7 +956,7 @@ export function normalizeStockCountry(name: any): string | null {
 
 const FILL_RESTOCKS_MAX_DELAY_MS = 10 * 60 * 1000;
 
-export function sendForeignRestockNotification(userStats: any, dbStocks: any, subscriber: any) {
+export function sendForeignRestockNotification(userStats: any, dbStocks: any, subscriber: Subscriber) {
   const result: NotificationCheckResult = {};
 
   try {
@@ -1104,7 +1105,7 @@ function formatAbroadDuration(minutes: number): string {
   return `${minutes / 1440} days`;
 }
 
-export function sendAbroadStayNotification(userStats: any, subscriber: any) {
+export function sendAbroadStayNotification(userStats: any, subscriber: Subscriber) {
   const result: NotificationCheckResult = {};
 
   try {
@@ -1177,7 +1178,7 @@ export function sendAbroadStayNotification(userStats: any, subscriber: any) {
   return result;
 }
 
-export function sendStockMarketNotification(tornStocks: any, subscriber: any) {
+export function sendStockMarketNotification(tornStocks: any, subscriber: Subscriber) {
   const result: NotificationCheckResult = {};
 
   try {
@@ -1279,7 +1280,7 @@ export function sendStockMarketNotification(tornStocks: any, subscriber: any) {
 interface WorkStatDefinition {
   label: string;
   apiField: string;
-  targetField: string;
+  targetField: keyof Subscriber;
 }
 
 const workStatDefinitions: WorkStatDefinition[] = [
@@ -1300,7 +1301,7 @@ const workStatDefinitions: WorkStatDefinition[] = [
   },
 ];
 
-export function sendWorkStatsNotification(userStats: any, subscriber: any) {
+export function sendWorkStatsNotification(userStats: any, subscriber: Subscriber) {
   const result: NotificationCheckResult = {};
 
   try {

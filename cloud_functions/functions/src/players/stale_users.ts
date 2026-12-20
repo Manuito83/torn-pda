@@ -27,6 +27,7 @@ async function remindInactive(now: number) {
         .where("lastActive", ">", now - aDayInMilliseconds * 7)
         .where("lastActive", "<=", now - aDayInMilliseconds * 6)
         .orderBy("lastActive")
+        .select("lastActive", "token")
         .limit(batchSize);
 
       if (lastDoc) {
@@ -88,6 +89,7 @@ async function resetFutureLastActive(now: number) {
         .where("active", "==", true)
         .where("lastActive", ">", now + aDayInMilliseconds)
         .orderBy("lastActive")
+        .select()
         .limit(500)
         .get();
       if (snapshot.empty) {
@@ -132,6 +134,7 @@ export const deactivateStale = onSchedule(
         .where("active", "==", true)
         .where("lastActive", "<=", currentDateInMillis - aDayInMilliseconds * 10)
         .orderBy("lastActive")
+        .select("lastActive", "token", "playerId")
         .limit(batchSize);
 
       if (lastDoc) {
@@ -235,6 +238,7 @@ export const deleteStale = onSchedule(
         .where("active", "==", false)
         .where("lastActive", "<=", currentDateInMillis - aDayInMilliseconds * 60)
         .orderBy("lastActive")
+        .select("lastActive")
         .limit(batchSize);
 
       if (lastDoc) {

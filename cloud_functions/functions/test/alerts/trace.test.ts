@@ -14,7 +14,7 @@ test("the sample grows with the percent and keeps the players it had", () => {
   assert.ok(five.every((uid) => twenty.has(uid)));
 });
 
-const aSubscriber = () => ({
+const aSubscriber = (): any => ({
   uid: "uid-secret-7",
   apiKey: "APIKEYSECRET1234",
   token: "fcm-token-secret",

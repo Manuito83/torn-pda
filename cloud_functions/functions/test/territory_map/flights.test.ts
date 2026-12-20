@@ -572,14 +572,14 @@ test("the share functions have their own limit and refuse without RTDB", async (
 
 test("the alerts pass writes once per flight, only while flying and sharing", () => {
   const stats = { travel: { time_left: 300, timestamp: NOW_SEC + 300, destination: "Japan", departed: NOW_SEC - 900 } };
-  assert.deepEqual(logSharedFlight(stats, { shareFlights: false }), {});
-  assert.deepEqual(logSharedFlight(stats, {}), {});
-  assert.deepEqual(logSharedFlight(stats, { shareFlights: true, flightArrival: 0 }).firestoreUpdate, {
+  assert.deepEqual(logSharedFlight(stats, { shareFlights: false } as any), {});
+  assert.deepEqual(logSharedFlight(stats, {} as any), {});
+  assert.deepEqual(logSharedFlight(stats, { shareFlights: true, flightArrival: 0 } as any).firestoreUpdate, {
     flightArrival: NOW_SEC + 300,
     flightDestination: "Japan",
     flightDeparted: NOW_SEC - 900,
   });
-  assert.equal(logSharedFlight(stats, { shareFlights: true, flightArrival: NOW_SEC + 300 }).firestoreUpdate, undefined);
+  assert.equal(logSharedFlight(stats, { shareFlights: true, flightArrival: NOW_SEC + 300 } as any).firestoreUpdate, undefined);
   const landed = { travel: { time_left: 0, timestamp: 1 } };
-  assert.equal(logSharedFlight(landed, { shareFlights: true }).firestoreUpdate, undefined);
+  assert.equal(logSharedFlight(landed, { shareFlights: true } as any).firestoreUpdate, undefined);
 });

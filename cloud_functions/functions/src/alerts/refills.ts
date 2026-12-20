@@ -4,6 +4,7 @@ import * as admin from "firebase-admin";
 import { getUsersRefills } from "../shared/torn_api";
 import { sendNotificationToUser } from "./notification";
 import { TORN_WAIT_MS } from "./pass";
+import { PUSH_FIELDS, readPlayers } from "../players/player_docs";
 import { isDiscreetNow } from "../shared/helpers";
 import { TORN_EXTRA_SECRETS } from "../shared/keys";
 
@@ -23,14 +24,13 @@ export const sendRefillNotifications = onSchedule(
     // NOTE Torn PDA v2.6.0 introduces refillsTime. Instead of adding the time here
     // which might be possible in the future, we get all users subscribes 6 times per day and compare with desired time
     // TODO: v2.6.0 uploads refillsTime every 48 hours. When all users contain "refillsTime" (defaulted to 22), introduce it as a condition below
-    const response = await admin
+    const query = admin
       .firestore()
       .collection("players")
       .where("active", "==", true)
-      .where("refillsNotification", "==", true)
-      .get();
+      .where("refillsNotification", "==", true);
 
-    const subscribers = response.docs.map((d) => ({ ...d.data(), uid: d.id }) as any);
+    const subscribers = await readPlayers(query, [...PUSH_FIELDS, "apiKey", "refillsTime", "refillsRequested"]);
     let ipBlocks = 0;
     let subscribersThisTime = 0;
     let sent = 0;
@@ -38,7 +38,7 @@ export const sendRefillNotifications = onSchedule(
 
     const serverTime = new Date().getHours() + 1;
 
-    const notifyUser = async (thisUser: any) => {
+    const notifyUser = async (thisUser: typeof subscribers[number]) => {
       try {
         // Because we are launching at 21:58, for example, we add one hour for 22:00 to match the app
         const desiredTime = thisUser.refillsTime || 22;

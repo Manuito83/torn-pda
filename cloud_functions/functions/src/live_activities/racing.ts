@@ -4,6 +4,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import * as apn from "@parse/node-apn";
 import { sendRacingEnd, sendRacingPushToStart } from "./apns";
 import { PassEffects, inPhase, mayAct, readOnce } from "../alerts/effects";
+import type { Subscriber } from "../alerts/subscriber";
 
 type RacingPhase = "waiting" | "waitingUnknown" | "racing" | "finished" | "none";
 
@@ -15,7 +16,7 @@ interface ParsedRacingState {
     targetTimestamp?: number;
 }
 
-export async function handleRacingLiveActivity(userStats: any, subscriber: any, apns: apn.Provider, effects?: PassEffects) {
+export async function handleRacingLiveActivity(userStats: any, subscriber: Subscriber, apns: apn.Provider, effects?: PassEffects) {
     const uid = subscriber.uid;
     const icons = userStats.icons || {};
     const currentTimestamp = userStats.server_time || Math.floor(Date.now() / 1000);

@@ -29,7 +29,7 @@ function isInsideSchedule(schedule: any, now: Date): boolean {
   return from <= to ? minute >= from && minute < to : minute >= from || minute < to;
 }
 
-export function isDiscreetNow(user: any, now: Date = new Date()): boolean {
+export function isDiscreetNow(user: { discrete: any; discreetSchedule: any }, now: Date = new Date()): boolean {
   return !!user.discrete || isInsideSchedule(user.discreetSchedule, now);
 }
 

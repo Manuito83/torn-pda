@@ -185,7 +185,7 @@ test("a late answer of an old call does not free the new call", async () => {
   const running = new Map<string, number>();
   const effects: PassEffects = { ...passEffects("sweeper", false, false), running };
   const context = { stockMarket: {}, foreignStocks: {} } as any;
-  const subscriber = { uid: "p10", late: true };
+  const subscriber = { uid: "p10", late: true } as any;
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   try {
     await pool.startPass(1);
@@ -216,7 +216,7 @@ test("Torn's answer comes back from the thread", async () => {
   const effects: PassEffects = { ...passEffects("sweeper", false, false), onStats: (stats) => answers.push(stats) };
   try {
     await pool.startPass(1);
-    await pool.check({ uid: "p10" }, { stockMarket: {}, foreignStocks: {} } as any, undefined, effects);
+    await pool.check({ uid: "p10" } as any, { stockMarket: {}, foreignStocks: {} } as any, undefined, effects);
     assert.deepEqual(answers, [{ player_id: 10 }]);
   } finally {
     await pool.close();

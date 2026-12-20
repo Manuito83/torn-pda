@@ -2,6 +2,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
 import { sendNotificationToUser } from "../alerts/notification";
+import { PUSH_FIELDS, readPlayers } from "../players/player_docs";
 import { isDiscreetNow } from "../shared/helpers";
 
 const LOOT_RANGERS_DEFAULT_AHEAD = 180; // seconds (3 minutes)
@@ -76,14 +77,13 @@ export const sendLootRangersNotification = onSchedule({
     }
 
     // Get the list of subscribers (single query)
-    const response = await admin
+    const query = admin
       .firestore()
       .collection("players")
       .where("active", "==", true)
-      .where("lootRangersNotification", "==", true)
-      .get();
+      .where("lootRangersNotification", "==", true);
 
-    const subscribers = response.docs.map((d) => ({ ...d.data(), uid: d.id }) as any);
+    const subscribers = await readPlayers(query, [...PUSH_FIELDS, "lootRangersAheadSeconds"]);
 
     console.log("Sending Loot Rangers to: " + subscribers.length + " users");
 

@@ -9,7 +9,7 @@ if (workerData.failAtStart) throw new Error("cannot start");
 const shared = new Int32Array(workerData.shared);
 const players: number = workerData.players;
 
-serveChecks(async (subscriber, _context, keyTracking, effects) => {
+serveChecks(async (subscriber: any, _context, keyTracking, effects) => {
   const n = Number(subscriber.uid.slice(1));
   const inFlight = Atomics.add(shared, 0, 1) + 1;
   let most = Atomics.load(shared, 1);

@@ -13,7 +13,7 @@ test("a Torn call that never answers counts as a Torn timeout", async () => {
   process.env.TORN_API_EXTRA = "app=pda";
   globalThis.fetch = ((_url: unknown, init?: RequestInit) => realFetch(`http://127.0.0.1:${port}/`, init)) as typeof fetch;
   try {
-    const result = await sendNotificationForProfile({ uid: "u1", apiKey: "k" }, {}, {}, false, {}, undefined, undefined, undefined, 200);
+    const result = await sendNotificationForProfile({ uid: "u1", apiKey: "k" } as any, {}, {}, false, {}, undefined, undefined, undefined, 200);
     assert.deepEqual(result, { tornError: { error: "Torn timeout" }, ipBlock: false });
   } finally {
     globalThis.fetch = realFetch;
@@ -31,7 +31,7 @@ test("a Torn connection cut counts as a Torn error", async () => {
   process.env.TORN_API_EXTRA = "app=pda";
   globalThis.fetch = ((_url: unknown, init?: RequestInit) => realFetch(`http://127.0.0.1:${port}/`, init)) as typeof fetch;
   try {
-    const result = await sendNotificationForProfile({ uid: "u1", apiKey: "k" }, {}, {}, false, {}, undefined, undefined, undefined, 2000);
+    const result = await sendNotificationForProfile({ uid: "u1", apiKey: "k" } as any, {}, {}, false, {}, undefined, undefined, undefined, 2000);
     assert.deepEqual(result, { tornError: { error: "Torn network" }, ipBlock: false });
   } finally {
     globalThis.fetch = realFetch;

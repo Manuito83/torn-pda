@@ -2,11 +2,12 @@ import * as admin from "firebase-admin";
 import { logger } from "firebase-functions/v2";
 import { sendNotificationToUser } from "../alerts/notification";
 import { aDayInMilliseconds } from "../shared/helpers";
+import type { Subscriber } from "../alerts/subscriber";
 
 export interface KeyTracking {
   failingSince: Map<string, number>;
   responses: number;
-  rejected: FirebaseFirestore.DocumentData[];
+  rejected: Subscriber[];
   deleted: number;
 }
 
@@ -26,7 +27,7 @@ export async function readKeyTracking(): Promise<KeyTracking | undefined> {
 }
 
 // Only Torn's incorrect key counts
-export async function trackKeyResult(subscriber: any, userStats: any, tracking: KeyTracking) {
+export async function trackKeyResult(subscriber: Subscriber, userStats: any, tracking: KeyTracking) {
   tracking.responses++;
   if (userStats.error) {
     if (userStats.error.code === 2) tracking.rejected.push(subscriber);
@@ -58,7 +59,7 @@ export async function settleKeyFailures(tracking: KeyTracking, pass: string) {
   );
 }
 
-async function countRejectedKey(subscriber: any, failingSince: number | undefined) {
+async function countRejectedKey(subscriber: Subscriber, failingSince: number | undefined) {
   const now = Date.now();
   const markRef = keyFailures().doc(subscriber.uid);
   try {

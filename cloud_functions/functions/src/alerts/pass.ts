@@ -37,6 +37,7 @@ import { handleTravelLiveActivity } from "../live_activities/travel";
 import { handleRacingLiveActivity } from "../live_activities/racing";
 import { isApnsToken } from "../live_activities/apns";
 import { WIDGET_FIELDS, handleWidgetPush } from "../widgets/push";
+import { Subscriber, readSubscriberDocs } from "./subscriber";
 
 export const TORN_WAIT_MS = 15 * 1000;
 const SLOW_PLAYER_MS = 20 * 1000;
@@ -57,7 +58,7 @@ export interface ProfileResult {
 
 export interface SweepGroup {
   label: string;
-  subscribers: any[];
+  subscribers: Subscriber[];
 }
 
 export type RunCalls = (calls: (() => Promise<void>)[]) => Promise<void>;
@@ -71,7 +72,7 @@ export interface PassContext {
 }
 
 export type ProfileCheck = (
-  subscriber: any,
+  subscriber: Subscriber,
   context: PassContext,
   keyTracking?: KeyTracking,
   effects?: PassEffects
@@ -82,11 +83,11 @@ export interface Channel {
   name: string;
   // Skipped when v2 lacks one of these
   needs: string[];
-  on: (subscriber: any) => unknown;
+  on: (subscriber: Subscriber) => unknown;
 }
 
 const ALERT_CHECKS: (Channel & {
-  check: (userStats: any, subscriber: any, inputs: PassContext) => NotificationCheckResult;
+  check: (userStats: any, subscriber: Subscriber, inputs: PassContext) => NotificationCheckResult;
 })[] = [
   { name: "energy", needs: ["energy"], on: (s) => s.energyNotification, check: (u, s) => sendEnergyNotification(u, s) },
   { name: "nerve", needs: ["nerve"], on: (s) => s.nerveNotification, check: (u, s) => sendNerveNotification(u, s) },
@@ -138,12 +139,12 @@ const ALERT_CHECKS: (Channel & {
   },
 ];
 
-function wantsWidgetPush(subscriber: any) {
+function wantsWidgetPush(subscriber: Subscriber) {
   return isApnsToken(subscriber.widget_push_token) && subscriber.widget_push_token !== subscriber.widget_push_bad_token;
 }
 
 const LIVE_PUSHES: (Channel & {
-  push: (userStats: any, subscriber: any, apns: apn.Provider, effects?: PassEffects) => Promise<unknown>;
+  push: (userStats: any, subscriber: Subscriber, apns: apn.Provider, effects?: PassEffects) => Promise<unknown>;
 })[] = [
   { name: "la travel", needs: ["travel", "status"], on: (s) => s.la_travel_push_token, push: handleTravelLiveActivity },
   { name: "la racing", needs: ["icons", "race_timed"], on: (s) => s.la_racing_push_token, push: handleRacingLiveActivity },
@@ -153,7 +154,7 @@ const LIVE_PUSHES: (Channel & {
 // Odd keys would break the header
 export const fitsHeader = (apiKey: string) => /^\w+$/.test(apiKey);
 
-export function readsV2(subscriber: any, effects?: Pick<PassEffects, "uid" | "v2Percent">): boolean {
+export function readsV2(subscriber: Subscriber, effects?: Pick<PassEffects, "uid" | "v2Percent">): boolean {
   return effects?.uid !== undefined && inSample(effects.uid, effects.v2Percent) && fitsHeader(subscriber.apiKey);
 }
 
@@ -173,7 +174,7 @@ export type AlertResult = NotificationCheckResult & { name: string };
 
 export function evaluateAlerts(
   userStats: any,
-  subscriber: any,
+  subscriber: Subscriber,
   inputs: PassContext,
   reliable: (channel: Channel) => boolean
 ): AlertResult[] {
@@ -185,7 +186,7 @@ export function evaluateAlerts(
   return results;
 }
 
-const subscribedChannels = (subscriber: any) =>
+const subscribedChannels = (subscriber: Subscriber) =>
   [...ALERT_CHECKS, ...LIVE_PUSHES].filter((channel) => channel.on(subscriber)).map((channel) => channel.name);
 
 export const checkInMain: ProfileCheck = async (subscriber, context, keyTracking, effects) => {
@@ -218,7 +219,7 @@ export interface SubscriberQuery {
   query: (players: admin.firestore.CollectionReference) => admin.firestore.Query;
   // A failed read only skips these players
   optional?: boolean;
-  keep?: (subscriber: any) => boolean;
+  keep?: (subscriber: Subscriber) => boolean;
 }
 
 export const SUBSCRIBER_QUERIES: SubscriberQuery[] = [
@@ -299,10 +300,9 @@ export async function readPassInputs(): Promise<PassInputs> {
   return { stockMarket, foreignStocks };
 }
 
-export async function readSubscribers(query: SubscriberQuery): Promise<any[]> {
+export async function readSubscribers(query: SubscriberQuery): Promise<Subscriber[]> {
   try {
-    const snapshot = await query.query(admin.firestore().collection("players")).get();
-    const subscribers = snapshot.docs.map((d) => ({ ...d.data(), uid: d.id }));
+    const subscribers = await readSubscriberDocs(query.query(admin.firestore().collection("players")));
     return query.keep ? subscribers.filter(query.keep) : subscribers;
   } catch (e) {
     if (!query.optional) throw e;
@@ -313,7 +313,7 @@ export async function readSubscribers(query: SubscriberQuery): Promise<any[]> {
 
 export async function sweepSubscribers(
   label: string,
-  subscribers: any[],
+  subscribers: Subscriber[],
   inputs: PassInputs,
   { tracePercent, v2Percent }: { tracePercent: number; v2Percent: number }
 ): Promise<{ blocks: number; tornErrors: Record<string, number> }> {
@@ -402,7 +402,7 @@ export async function sweepGroups(
   return { blocks, tornErrors: countTornErrors(tornErrors) };
 }
 
-export async function readCityShopItems(subscribers: any[]): Promise<Record<string, CityShopItem>> {
+export async function readCityShopItems(subscribers: Subscriber[]): Promise<Record<string, CityShopItem>> {
   if (!subscribers.some((s) => s.cityShopRestockNotification === true)) return {};
   try {
     const json = (await admin.firestore().collection("cityshops").doc("items").get()).get("json");
@@ -414,7 +414,7 @@ export async function readCityShopItems(subscribers: any[]): Promise<Record<stri
 }
 
 export async function sendNotificationForProfile(
-  subscriber: any,
+  subscriber: Subscriber,
   foreignStocks: any,
   stockMarket: any,
   _forceTest: boolean = false,

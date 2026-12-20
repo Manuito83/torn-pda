@@ -6,6 +6,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import * as apn from "@parse/node-apn";
 import { sendTravelPushToStart } from "./apns";
 import { PassEffects, inPhase, mayAct, readOnce } from "../alerts/effects";
+import type { Subscriber } from "../alerts/subscriber";
 
 // NOTE: Travel Live Activities only use a push-to-start token (no updates)
 
@@ -16,7 +17,7 @@ import { PassEffects, inPhase, mayAct, readOnce } from "../alerts/effects";
  */
 export async function handleTravelLiveActivity(
   userStats: any,
-  subscriber: any,
+  subscriber: Subscriber,
   apns: apn.Provider,
   effects?: PassEffects
 ) {

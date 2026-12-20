@@ -5,6 +5,7 @@ import { logger } from "firebase-functions/v2";
 import * as apn from "@parse/node-apn";
 import { sendWidgetPush } from "../live_activities/apns";
 import { PassEffects, inPhase, mayAct, readOnce } from "../alerts/effects";
+import type { Subscriber } from "../alerts/subscriber";
 
 const TIME_TOLERANCE_SECONDS = 120;
 const MIN_MILLIS_BETWEEN_PUSHES = 10 * 60 * 1000;
@@ -98,7 +99,7 @@ function widgetDataChanged(last: WidgetSnapshot, current: WidgetSnapshot, now: n
   return last.messages !== current.messages || last.events !== current.events;
 }
 
-export async function handleWidgetPush(userStats: any, subscriber: any, apns: apn.Provider, effects?: PassEffects) {
+export async function handleWidgetPush(userStats: any, subscriber: Subscriber, apns: apn.Provider, effects?: PassEffects) {
   try {
     const now = Math.floor(Date.now() / 1000);
     const snapshot = buildWidgetSnapshot(userStats, now);

@@ -78,7 +78,7 @@ async function pass({ players = 1, control = { v2_shadow_count: 100 }, v1 = v1An
     return v1.error && { tornError: v1.error, ipBlock: false };
   };
   try {
-    const subscribers = Array.from({ length: players }, (_, i) => ({ ...player(i), odd }));
+    const subscribers = Array.from({ length: players }, (_, i) => ({ ...player(i), odd }) as any);
     const passControl = controlFrom(control) as SweeperControl;
     const shadow = withV2Shadow(check, [{ label: "iOS", subscribers }], passControl);
     const context = { foreignStocks: {}, stockMarket: {}, cityItems: {} };

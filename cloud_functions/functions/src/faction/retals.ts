@@ -4,6 +4,7 @@ import * as admin from "firebase-admin";
 import { FactionModel, Attack, State } from "./types";
 import { currentMembers, readMemberIds } from "./members";
 import { sendNotificationToUser } from "../alerts/notification";
+import { PUSH_FIELDS, Player, readPlayers } from "../players/player_docs";
 import { isDiscreetNow } from "../shared/helpers";
 import { RECIPIENT_FACTION_FIELD } from "../players/verified_players";
 import { getFactionSelections, INVALID_KEY_ERRORS, isApiKey } from "../shared/torn_api";
@@ -12,6 +13,12 @@ import { keepRejectedOf, keyHash, recentRejections, sameRejected } from "../shar
 
 const maxKeysPerCycle = 5;
 const tornTimeoutMs = 60 * 1000;
+
+const RETAL_FIELDS = [
+    ...PUSH_FIELDS, "apiKey", "name", "playerId", "lastActive", "retalsNotificationHost", "retalsNotificationDonor",
+    "verifiedPlayerId", "verifiedAt",
+] as const;
+type RetalPlayer = Player<typeof RETAL_FIELDS[number]>;
 
 export const evaluateRetals = onSchedule(
     {
@@ -73,7 +80,7 @@ async function checkFaction(id: any, factionsList: any, db: any, refFactions: an
         const currentDateInMillis = Math.floor(Date.now() / 1000);
         const factionTimeUpdated = factionsList[id].timestamp;
 
-        let subscribers: any[] = [];
+        let subscribers: RetalPlayer[] = [];
 
         // Is any API key available?
         let savedApi = isApiKey(factionsList[id].api) ? factionsList[id].api : "";
@@ -100,15 +107,12 @@ async function checkFaction(id: any, factionsList: any, db: any, refFactions: an
 
             // Get all members subscribed from this faction and get the API key of the last active
             // Later we can use this same subscribers if needed (if there are retals)
-            const factionsSubscribers = await admin
+            subscribers = await readPlayers(admin
                 .firestore()
                 .collection("players")
                 .where("active", "==", true)
                 .where(RECIPIENT_FACTION_FIELD, "==", ownFactionId)  // Parsed id
-                .where("retalsNotification", "==", true)
-                .get();
-
-            subscribers = factionsSubscribers.docs.map((d) => ({ ...d.data(), uid: d.id }));
+                .where("retalsNotification", "==", true), RETAL_FIELDS);
 
             // If there are no subscribers, get rid of this faction in the database
             if (subscribers.length === 0) {
@@ -262,15 +266,12 @@ async function checkFaction(id: any, factionsList: any, db: any, refFactions: an
 
         // If we didn't fill the subscribers before, do it now and also update the apiKey
         if (subscribers.length === 0) {
-            const refillSubscribers = await admin
+            subscribers = await readPlayers(admin
                 .firestore()
                 .collection("players")
                 .where("active", "==", true)
                 .where(RECIPIENT_FACTION_FIELD, "==", ownFactionId)  // Parsed id
-                .where("retalsNotification", "==", true)
-                .get();
-
-            subscribers = refillSubscribers.docs.map((d) => ({ ...d.data(), uid: d.id }));
+                .where("retalsNotification", "==", true), RETAL_FIELDS);
 
             // If there are no subscribers, get rid of this faction in the database
             if (subscribers.length === 0) {
@@ -404,7 +405,7 @@ async function getFactionAttacks(factionId: number, apiKey: string) {
     return getFactionSelections(factionId, "basic,attacks", apiKey, "PDA-App", tornTimeoutMs);
 }
 
-function warnNoHost(subscribers: any[]) {
+function warnNoHost(subscribers: RetalPlayer[]) {
     return subscribers.map((subscriber) => {
         let title = "Retaliation notifications inactive";
         let body = "No users in this faction detected with faction API access permits " +
@@ -439,6 +440,7 @@ async function isUnusableKey(apiAttacks: any, apiKey: string) {
         .firestore()
         .collection("players")
         .where("apiKey", "==", apiKey)
+        .select()
         .get();
     await Promise.all(sameKeyUsers.docs.map((d) => d.ref.update({ retalsNotificationHost: false })));
     return true;

@@ -2,6 +2,7 @@ import { onDocumentCreated, onDocumentDeleted, onDocumentUpdated } from "firebas
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
 import { RECIPIENT_FACTION_FIELD, verifyAfterWrite } from "./verified_players";
+import { pauseOversized } from "./player_docs";
 import { TORN_EXTRA_SECRETS } from "../shared/keys";
 import { HEADLINES_FACTIONS_PATH, HEADLINES_FIELD } from "../faction/headlines";
 
@@ -41,6 +42,8 @@ export const onPlayerAdded = onDocumentCreated(
     }
 
     promises.push(deactivateOtherDocsWithToken(event.params.uid, beforeStat.token, beforeStat.playerId));
+
+    promises.push(pauseOversized(event.params.uid, beforeStat));
 
     promises.push(
       verifyAfterWrite(event.params.uid, {}, beforeStat)
@@ -198,6 +201,8 @@ export const onPlayerUpdated = onDocumentUpdated({
 
   if (afterStat.active !== false && (beforeStat.token !== afterStat.token || beforeStat.active !== afterStat.active))
     promises.push(deactivateOtherDocsWithToken(event.params.uid, afterStat.token, afterStat.playerId));
+
+  promises.push(pauseOversized(event.params.uid, afterStat));
 
   promises.push(
     verifyAfterWrite(event.params.uid, beforeStat, afterStat)
@@ -437,7 +442,8 @@ async function deactivateOtherDocsWithToken(uid: string, token: any, playerId: a
   if (typeof token !== "string" || !token || token === "windows" || token === "error") return;
   if (!playerId) return;
   try {
-    const snapshot = await admin.firestore().collection("players").where("token", "==", token).get();
+    const snapshot = await admin.firestore().collection("players").where("token", "==", token)
+      .select("active", "playerId").get();
     const stale = snapshot.docs.filter(
       (doc) => doc.id !== uid && doc.get("active") === true && doc.get("playerId") === playerId
     );

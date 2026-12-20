@@ -6,6 +6,7 @@ import type { PassContext, ProfileCheck, ProfileResult } from "../pass";
 import type { KeyTracking } from "../../players/key_failures";
 import { PassEffects, passEffects, playerHash } from "../effects";
 import { apnsProvider } from "../../live_activities/apns";
+import type { Subscriber } from "../subscriber";
 
 const TIMESTAMP = "__sweeperTimestamp";
 const REMOVE = "__sweeperDelete";
@@ -15,7 +16,7 @@ const DEATHS_IN_ROW = 3;
 
 interface CheckRequest {
   id: number;
-  subscriber: any;
+  subscriber: Subscriber;
   effects?: Pick<PassEffects, "who" | "send" | "write" | "uid" | "tracePercent" | "v2Percent"> & { wantsStats: boolean };
   tracking?: { since?: number };
 }

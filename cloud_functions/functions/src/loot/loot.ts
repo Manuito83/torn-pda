@@ -2,6 +2,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
 import { sendNotificationToUser } from "../alerts/notification";
+import { PUSH_FIELDS, readPlayers } from "../players/player_docs";
 import { isDiscreetNow } from "../shared/helpers";
 import { tornUrl } from "../shared/torn_api";
 import { TORN_EXTRA_SECRETS, TORN_SECRETS, tornKey } from "../shared/keys";
@@ -146,14 +147,13 @@ export const lootAlerts = onSchedule(
                         const warnMessage = `${npcName} will reach level ${warnLevel} in about ${minutesRemaining} minutes!`;
 
                         // Notify users subscribed to this NPC/level
-                        const response = await admin
+                        const query = admin
                             .firestore()
                             .collection("players")
                             .where("active", "==", true)
-                            .where("lootAlerts", "array-contains", `${npcId}:${warnLevel}`)
-                            .get();
+                            .where("lootAlerts", "array-contains", `${npcId}:${warnLevel}`);
 
-                        const subscribers = response.docs.map((d) => ({ ...d.data(), uid: d.id }) as any);
+                        const subscribers = await readPlayers(query, [...PUSH_FIELDS, "lootAlertAheadSeconds"]);
                         let usersNotified = 0;
 
                         const bucketMapRef = db.ref(`loot/alertsTimestamp/${npcId}/${warnLevel}`);

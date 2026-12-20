@@ -3,22 +3,27 @@ import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
 import { isApiKey } from "../shared/torn_api";
 import { returnRateLimitSlot, takeRateLimitSlot } from "../shared/rate_limit";
-import { CHECKS_PER_HOUR, recentlyVerified, verifyPlayer } from "../players/verified_players";
+import { CHECKS_PER_HOUR, MAX_RECHECK_MS, recentlyVerified, verifyPlayer } from "../players/verified_players";
 import { aDayInMilliseconds, anHourInMilliseconds } from "../shared/helpers";
 import { modSessionUntil } from "./mod_session";
 import { cleanText, deny, invalid } from "./input";
 
-const VERIFIES_PER_HOUR = 600;
-const RECHECKS_PER_HOUR = 1200;
+const VERIFY_CAP = { id: "feedback_verify_total", perHour: 600 };
+const RECHECK_CAP = { id: "feedback_recheck_total", perHour: 1200 };
 const TORN_TIMEOUT_MS = 4000;
 
 interface Recheck {
   afterMs: number;
   // Oldest accepted while Torn is silent
   graceMs?: number;
+  // Own hourly cap for known players
+  cap?: { id: string; perHour: number };
 }
 
 export const PLAYER_RECHECK: Recheck = { afterMs: anHourInMilliseconds * 6, graceMs: aDayInMilliseconds };
+export const SESSION_RECHECK: Recheck = {
+  ...PLAYER_RECHECK, graceMs: MAX_RECHECK_MS, cap: { id: "session_recheck_total", perHour: 600 },
+};
 export const RECENT_KEY: Recheck = { afterMs: anHourInMilliseconds };
 
 export interface Author {
@@ -54,20 +59,19 @@ function verifiedAuthor(player: any, now: number): Author | undefined {
 }
 
 // Per uid first, then the global cap
-async function takeVerifySlot(uid: string, known: boolean): Promise<Unanswered | undefined> {
+async function takeVerifySlot(uid: string, known: boolean, cap = RECHECK_CAP): Promise<Unanswered | undefined> {
   const id = `verify_${uid}`;
   const windowStart = await takeRateLimitSlot(id, CHECKS_PER_HOUR, anHourInMilliseconds);
   if (windowStart === undefined) return "rate_limited";
-  const [total, limit] = known ? ["feedback_recheck_total", RECHECKS_PER_HOUR] as const
-    : ["feedback_verify_total", VERIFIES_PER_HOUR] as const;
-  if (await takeRateLimitSlot(total, limit, anHourInMilliseconds) !== undefined) return undefined;
+  const { id: total, perHour } = known ? cap : VERIFY_CAP;
+  if (await takeRateLimitSlot(total, perHour, anHourInMilliseconds) !== undefined) return undefined;
   logger.warn(`Feedback: verify cap reached, ${uid} not verified`);
   await returnRateLimitSlot(id, windowStart, anHourInMilliseconds).catch((e) => logger.warn(`Feedback: slot ${id} not returned: ${e}`));
   return "torn_unavailable";
 }
 
-async function verifyAuthorNow(uid: string, apiKey: string, known: boolean): Promise<Author | "not_verified" | Unanswered> {
-  const refused = await takeVerifySlot(uid, known);
+async function verifyAuthorNow(uid: string, apiKey: string, known: boolean, cap?: Recheck["cap"]): Promise<Author | "not_verified" | Unanswered> {
+  const refused = await takeVerifySlot(uid, known, cap);
   if (refused !== undefined) return refused;
   const outcome = await verifyPlayer(uid, apiKey, 1, false, TORN_TIMEOUT_MS);
   logger.info(`Feedback: verify ${uid} ${outcome}`);
@@ -92,7 +96,7 @@ async function checkedAuthor(uid: string, verifyNow: boolean, recheck?: Recheck)
   if (known !== undefined && isFresh(known)) return known;
   if (!isApiKey(player.apiKey)) return "no_key";
   if (!verifyNow) return "not_verified";
-  const checked = await verifyAuthorNow(uid, player.apiKey, known !== undefined);
+  const checked = await verifyAuthorNow(uid, player.apiKey, known !== undefined, recheck?.cap);
   if (typeof checked === "object" || checked === "not_verified") return checked;
   // A parallel call may have settled it
   const latest = verifiedAuthor((await playerRef(uid).get()).data() ?? {}, Date.now());

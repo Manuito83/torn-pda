@@ -3,6 +3,7 @@ import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
 import { sendNotificationToUser } from "../alerts/notification";
 import { isDiscreetNow } from "../shared/helpers";
+import { PUSH_FIELDS, readPlayers } from "../players/player_docs";
 import { RECIPIENT_FACTION_FIELD } from "../players/verified_players";
 import { getFactionHeadlines, isApiKey } from "../shared/torn_api";
 import { TORN_EXTRA_SECRETS } from "../shared/keys";
@@ -143,15 +144,13 @@ async function checkFaction(db: admin.database.Database, id: string, node: any) 
 }
 
 async function factionSubscribers(factionId: number) {
-    const snapshot = await admin
+    const query = admin
         .firestore()
         .collection("players")
         .where("active", "==", true)
         .where(RECIPIENT_FACTION_FIELD, "==", factionId)
-        .where(HEADLINES_FIELD, "==", true)
-        .select("apiKey", "lastActive", "token", "vibration", "discrete", "discreetSchedule", "verifiedPlayerId", "verifiedAt")
-        .get();
-    return snapshot.docs.map((d) => ({ ...d.data(), uid: d.id }) as any);
+        .where(HEADLINES_FIELD, "==", true);
+    return readPlayers(query, [...PUSH_FIELDS, "apiKey", "lastActive", "verifiedPlayerId", "verifiedAt"]);
 }
 
 function notify(subscribers: any[], fresh: Headline[]) {

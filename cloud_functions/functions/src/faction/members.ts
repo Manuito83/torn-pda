@@ -15,7 +15,8 @@ export function readMemberIds(response: any): Set<number> | undefined {
 }
 
 // Without a list, only recently verified players
-export function currentMembers(players: any[], memberIds: Set<number> | undefined, now: number): any[] {
+export function currentMembers<Member extends { verifiedPlayerId: any; verifiedAt: any }>(
+    players: Member[], memberIds: Set<number> | undefined, now: number): Member[] {
     return players.filter((player) =>
         memberIds ? memberIds.has(player.verifiedPlayerId) : recentlyVerified(player, now));
 }

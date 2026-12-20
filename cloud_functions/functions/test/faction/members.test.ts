@@ -18,7 +18,7 @@ test("no list is not an empty faction", () => {
 });
 
 test("only current members", () => {
-  const players = [
+  const players: any[] = [
     { verifiedPlayerId: 11, verifiedAt: NOW - 60 * DAY },
     { verifiedPlayerId: 12, verifiedAt: NOW - DAY },
     { playerId: 11, verifiedAt: NOW },
@@ -27,7 +27,7 @@ test("only current members", () => {
 });
 
 test("without a list, only recently verified players", () => {
-  const players = [
+  const players: any[] = [
     { verifiedPlayerId: 11, verifiedAt: NOW - 60 * DAY },
     { verifiedPlayerId: 12, verifiedAt: NOW - DAY },
     { verifiedPlayerId: 13 },

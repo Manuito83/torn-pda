@@ -2,6 +2,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
 import { sendNotificationToUser } from "./notification";
+import { PUSH_FIELDS, readPlayers } from "../players/player_docs";
 import { isDiscreetNow } from "../shared/helpers";
 
 // Max number of items named in the landing notification before summarizing the rest
@@ -76,21 +77,21 @@ export const sendTravelNotifications = onSchedule(
       const nextTwoMinutes = currentDateInSeconds + 140;
 
       // Get the list of subscribers
-      const response = await admin
+      const query = admin
         .firestore()
         .collection("players")
         .where("active", "==", true)
         .where("travelNotification", "==", true)
         .where("travelTimeNotification", ">", 0)
-        .where("travelTimeNotification", "<", nextTwoMinutes)
-        .get();
+        .where("travelTimeNotification", "<", nextTwoMinutes);
 
-      const docs = response.docs;
-      console.log("Sending travel to: " + docs.length + " users");
+      const subscribers = await readPlayers(query, [
+        ...PUSH_FIELDS, "travelTimeArrival", "travelDestination", "travelStocksInNotification", "restockActiveAlerts",
+      ]);
+      console.log("Sending travel to: " + subscribers.length + " users");
 
-      for (const doc of docs) {
-        const thisUser = doc.data();
-        const docId = doc.id; // Always valid — this is the Firestore document ID
+      for (const thisUser of subscribers) {
+        const docId = thisUser.uid;
 
         try {
           // Skip users without a valid FCM token

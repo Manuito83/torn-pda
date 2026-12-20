@@ -1,4 +1,5 @@
 import { playerHash } from "./effects";
+import type { Subscriber } from "./subscriber";
 
 export interface TraceBefore {
   state: Record<string, unknown>;
@@ -19,7 +20,7 @@ const count = (value: unknown) =>
 const orNull = (value: unknown) => (value === undefined ? null : value);
 
 // Read before the checks change it
-export function traceBefore(subscriber: any, subs: string[]): TraceBefore {
+export function traceBefore(subscriber: Subscriber, subs: string[]): TraceBefore {
   return {
     state: {
       eFull: orNull(subscriber.energyLastCheckFull),

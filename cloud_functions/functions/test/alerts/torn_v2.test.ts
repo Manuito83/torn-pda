@@ -170,7 +170,7 @@ async function shadowCheck(subscriber: object, v2Percent: number, status: number
   }) as typeof fetch;
   try {
     const result = await sendNotificationForProfile(
-      { uid: "u1", apiKey: "k", ...subscriber }, {}, {}, false, {}, undefined, { ...effects, uid: "u1" }
+      { uid: "u1", apiKey: "k", ...subscriber } as any, {}, {}, false, {}, undefined, { ...effects, uid: "u1" }
     );
     return { result, updates, sends: effects.sends, skips: effects.skips, v2: calls[0].includes("/v2/user?") };
   } finally {

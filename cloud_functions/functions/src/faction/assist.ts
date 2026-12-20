@@ -6,6 +6,7 @@ import { anHourInMilliseconds, isDiscreetNow } from "../shared/helpers";
 import { getUserSelections, INVALID_KEY_ERRORS, TOO_MANY_REQUESTS, isApiKey } from "../shared/torn_api";
 import { TORN_EXTRA_SECRETS } from "../shared/keys";
 import { takeRateLimitSlot } from "../shared/rate_limit";
+import { PUSH_FIELDS, readPlayers } from "../players/player_docs";
 import { RECIPIENT_FACTION_FIELD, recentlyVerified } from "../players/verified_players";
 import { currentMembers, keptMemberIds } from "./members";
 
@@ -173,12 +174,12 @@ export const sendAssistMessage = onCall({
         .where("factionAssistMessage", "==", true)
         //.where("name", "==", `Manuito`)  // DEBUG (change also 'main.dart' to redirect functions)
         .where("name", "!=", name); // Not the requestor's own name
-    const [response, memberIds] = await Promise.all([
-        subscribed.get(),
+    const [members, memberIds] = await Promise.all([
+        readPlayers(subscribed, [...PUSH_FIELDS, "verifiedPlayerId", "verifiedAt"]),
         assistMemberIds(faction, apiKey, MEMBERS_TIMEOUT_MS),
     ]);
 
-    const subscribers = response.docs.filter((d) => d.id !== request.auth!.uid).map((d) => d.data());
+    const subscribers = members.filter((member) => member.uid !== request.auth!.uid);
     const factionMembers = currentMembers(subscribers, memberIds, Date.now());
     if (factionMembers.length === 0) {
         logger.info(`Call from ${name} [${playerId}]: 0 receptors`);

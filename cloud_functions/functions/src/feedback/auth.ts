@@ -2,7 +2,7 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import * as admin from "firebase-admin";
 import { timingSafeEqual } from "crypto";
-import { INVALID_KEY_ERRORS, getUserBasic } from "../shared/torn_api";
+import { INVALID_KEY_ERRORS, getUserBasic, isTornKey } from "../shared/torn_api";
 import { anHourInMilliseconds } from "../shared/helpers";
 import { OPTIONS, Slot, forPlayer, signedIn, withSlots } from "./feedback";
 import { Author, PLAYER_RECHECK, RECENT_KEY, authorError, isModerator, requireAuthor } from "./author";
@@ -17,7 +17,6 @@ const PIN_CHANGES_PER_HOUR = 10;
 const LOCK_MS = 15 * 60 * 1000;
 const MAX_FAILURES = 5;
 const TORN_TIMEOUT_MS = 8000;
-const TORN_KEY = /^[A-Za-z0-9]{16}$/;
 const PIN = /^\d{6,12}$/;
 const PIN_OPTIONS = { ...OPTIONS, secrets: [...OPTIONS.secrets, ...pinSecrets] };
 
@@ -130,7 +129,7 @@ async function requirePin(player: Author, pin: unknown): Promise<boolean> {
 
 // Checked before spending a login slot
 export function tornKey(value: unknown): string {
-  return typeof value === "string" && TORN_KEY.test(value) ? value : deny("bad_key");
+  return isTornKey(value) ? value : deny("bad_key");
 }
 
 export async function login(apiKey: string, pin: unknown) {

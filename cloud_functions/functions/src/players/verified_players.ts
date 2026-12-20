@@ -1,7 +1,7 @@
 import * as admin from "firebase-admin";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions/v2";
-import { getUserSelections, INVALID_KEY_ERRORS, isApiKey } from "../shared/torn_api";
+import { getUserSelections, INVALID_KEY_ERRORS, isApiKey, isTornKey } from "../shared/torn_api";
 import { returnRateLimitSlot, takeRateLimitSlot } from "../shared/rate_limit";
 import { aDayInMilliseconds, anHourInMilliseconds } from "../shared/helpers";
 import { TORN_EXTRA_SECRETS } from "../shared/keys";
@@ -37,11 +37,15 @@ const RECHECK_AFTER_MS = 30 * aDayInMilliseconds;
 const RECHECK_SPREAD_MINUTES = 7 * 24 * 60;
 export const MAX_RECHECK_MS = RECHECK_AFTER_MS + RECHECK_SPREAD_MINUTES * 60 * 1000;
 export const CHECKS_PER_HOUR = 10;
-const TOTAL_CHECKS_PER_HOUR = 600;
-const UNAVAILABLE_STREAK = 3;
+const POOL_CHECKS_PER_HOUR = { known: 300, new: 300 };
+export type VerifyPool = keyof typeof POOL_CHECKS_PER_HOUR;
+export const UNAVAILABLE_STREAK = 3;
 const RETRY_PAUSE_MS = 2000;
 const TORN_TIMEOUT_MS = 10 * 1000;
-const VERIFIED_FIELDS = ["verifiedPlayerId", "verifiedFaction", "verifiedAt", "verifiedName"];
+const VERIFIED_FIELDS = ["verifiedPlayerId", "verifiedFaction", "verifiedAt", "verifiedName"] as const;
+type Verified = Record<typeof VERIFIED_FIELDS[number], any>;
+
+export const pendingChecks = () => admin.firestore().collection("verify_pending");
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -71,7 +75,7 @@ function needsVerifiedName(player: any) {
 }
 
 // Undefined when nothing to write
-export function verifiedUpdate(uid: string, player: any, profile: any, now: number): Record<string, number | string> | undefined {
+export function verifiedUpdate(uid: string, player: Verified, profile: any, now: number): Record<string, number | string> | undefined {
   const ids = profileIds(profile);
   if (!ids) return undefined;
   const { playerId, faction, name } = ids;
@@ -88,10 +92,15 @@ function wantsVerification(player: any) {
     player.factionHeadlinesNotification === true;
 }
 
+const isVerified = (player: any) => VERIFIED_FIELDS.some((field) => player[field] !== undefined);
+
 // "key" also clears when Torn is down
-export function verifyReason(uid: string, before: any, after: any): "key" | "check" | undefined {
-  if (after.active === false) return undefined;
-  if (before.apiKey !== after.apiKey) return "key";
+export function verifyReason(uid: string, before: any, after: any): "clear" | "key" | "check" | undefined {
+  const keyChanged = before.apiKey !== after.apiKey;
+  const canAsk = after.active !== false && isTornKey(after.apiKey);
+  if (!isApiKey(after.apiKey) || (keyChanged && !canAsk)) return isVerified(after) ? "clear" : undefined;
+  if (!canAsk) return undefined;
+  if (keyChanged) return "key";
   if (before.playerId !== after.playerId || before.faction !== after.faction || before.active === false) return "check";
   if (before.lastActive !== after.lastActive && wantsVerification(after) &&
     !checkedRecently(uid, after.verifiedAt, Date.now())) return "check";
@@ -150,6 +159,9 @@ function dryRunSummary(probes: Probe[], seconds: number) {
   };
 }
 
+const noVerifiedFields = () =>
+  Object.fromEntries(VERIFIED_FIELDS.map((field) => [field, admin.firestore.FieldValue.delete()]));
+
 export async function verifyPlayer(uid: string, apiKey: unknown, attempts = 2, clearIfUnavailable = false,
   timeoutMs?: number): Promise<string> {
   const answer = isApiKey(apiKey) ? await askTorn(apiKey, attempts, timeoutMs) : { error: { code: 2 } };
@@ -162,12 +174,11 @@ export async function verifyPlayer(uid: string, apiKey: unknown, attempts = 2, c
     const snap = await t.get(ref);
     // Key changed while asking
     if (!snap.exists || snap.get("apiKey") !== apiKey) return "stale";
-    const player = snap.data();
+    const player = snap.data() as Verified;
     if (profile === undefined || profile.error) {
       const outcome = profile === undefined ? "unavailable" : "rejected";
-      if (!VERIFIED_FIELDS.some((field) => player[field] !== undefined)) return outcome;
-      const remove = admin.firestore.FieldValue.delete();
-      t.update(ref, Object.fromEntries(VERIFIED_FIELDS.map((field) => [field, remove])));
+      if (!isVerified(player)) return outcome;
+      t.update(ref, noVerifiedFields());
       return outcome === "rejected" ? "cleared" : outcome;
     }
     const update = verifiedUpdate(uid, player, profile, Date.now());
@@ -177,24 +188,48 @@ export async function verifyPlayer(uid: string, apiKey: unknown, attempts = 2, c
   });
 }
 
+// Keeps a check made after that write
+async function clearVerified(uid: string, verifiedAt: unknown) {
+  const db = admin.firestore();
+  const ref = db.collection("players").doc(uid);
+  return db.runTransaction(async (t) => {
+    const snap = await t.get(ref);
+    if (!snap.exists || snap.get("verifiedAt") !== verifiedAt) return "stale";
+    t.update(ref, noVerifiedFields());
+    return "cleared";
+  });
+}
+
+export async function takeVerifySlot(uid: string, pool: VerifyPool): Promise<"player" | "total" | undefined> {
+  const uidSlot = await takeRateLimitSlot(`verify_${uid}`, CHECKS_PER_HOUR, anHourInMilliseconds);
+  if (uidSlot === undefined) {
+    logger.info(`Verify ${uid}: hourly limit reached`);
+    return "player";
+  }
+  const total = `verify_${pool}_total`;
+  if (await takeRateLimitSlot(total, POOL_CHECKS_PER_HOUR[pool], anHourInMilliseconds).catch((): undefined => undefined)) {
+    return undefined;
+  }
+  await returnRateLimitSlot(`verify_${uid}`, uidSlot, anHourInMilliseconds).catch((): undefined => undefined);
+  if (await takeRateLimitSlot(`${total}_warned`, 1, anHourInMilliseconds).catch((): undefined => undefined)) {
+    logger.warn(`Verify: hourly limit reached for ${pool} players`);
+  }
+  return "total";
+}
+
 export async function verifyAfterWrite(uid: string, before: any, after: any) {
   const reason = verifyReason(uid, before, after);
   if (reason === undefined) return undefined;
-  const hasKey = isApiKey(after.apiKey);
-  const uidSlot = hasKey ? await takeRateLimitSlot(`verify_${uid}`, CHECKS_PER_HOUR, anHourInMilliseconds) : undefined;
-  let limited = hasKey && uidSlot === undefined;
-  if (limited) logger.info(`Verify ${uid}: hourly limit reached`);
-  if (uidSlot !== undefined &&
-    !await takeRateLimitSlot("verify_total", TOTAL_CHECKS_PER_HOUR, anHourInMilliseconds).catch((): undefined => undefined)) {
-    limited = true;
-    await returnRateLimitSlot(`verify_${uid}`, uidSlot, anHourInMilliseconds).catch((): undefined => undefined);
-    if (await takeRateLimitSlot("verify_total_warned", 1, anHourInMilliseconds).catch((): undefined => undefined)) {
-      logger.warn("Verify: global hourly limit reached");
-    }
-  }
-  if (limited && reason !== "key") return "limited";
+  if (reason === "clear") return clearVerified(uid, after.verifiedAt);
+  const pool = isVerified(after) ? "known" : "new";
+  const limited = await takeVerifySlot(uid, pool) !== undefined;
   // Over the limit only clears
-  return verifyPlayer(uid, after.apiKey, limited ? 0 : 2, reason === "key");
+  const outcome = limited && reason !== "key" ? "limited" : await verifyPlayer(uid, after.apiKey, limited ? 0 : 2, reason === "key");
+  if (limited || outcome === "unavailable") {
+    const now = Date.now();
+    await pendingChecks().doc(uid).set({ [pool]: now, since: now }, { merge: true });
+  }
+  return outcome;
 }
 
 export async function runVerifyBackfill(requested: BackfillLimits = BACKFILL_LIMITS, dryRun = BACKFILL_DRY_RUN) {

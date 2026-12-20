@@ -11,6 +11,7 @@ import {
   sendNotificationForProfile,
   sweepSubscribers,
 } from "./pass";
+import { readSubscriberDocs } from "./subscriber";
 import { functionsOwnPass } from "./sweeper/control";
 import { sharedApnsProvider } from "../live_activities/apns";
 import { APNS_SECRETS, TORN_EXTRA_SECRETS, TORN_SECRETS } from "../shared/keys";
@@ -144,14 +145,9 @@ export const runForUser = onCall(
 
     const { stockMarket, foreignStocks } = await readPassInputs();
 
-    const response = await admin
-      .firestore()
-      .collection("players")
-      .where("active", "==", true)
-      .where("name", "==", userName)
-      .get();
-
-    const subscribers = response.docs.map((d) => ({ ...d.data(), uid: d.id }));
+    const subscribers = await readSubscriberDocs(
+      admin.firestore().collection("players").where("active", "==", true).where("name", "==", userName)
+    );
 
     if (subscribers.length === 0) {
       const message = `No player found with name: ${userName}`;
@@ -221,6 +217,7 @@ export const sendTestNotification = onCall(
       .firestore()
       .collection("players")
       .where("name", "==", userName)
+      .select("token", "vibration")
       .get();
     if (userDoc.empty) {
       throw new HttpsError(

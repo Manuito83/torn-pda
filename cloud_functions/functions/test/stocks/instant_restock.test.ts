@@ -176,7 +176,7 @@ test("a restock alert writes only the keys it notified", () => {
     "jap-Xanax": { name: "Xanax", country: "Japan", restock: 3 },
   };
 
-  const result = sendForeignRestockNotification({}, dbStocks, { token: "t", restockActiveAlerts: alerts });
+  const result = sendForeignRestockNotification({}, dbStocks, { token: "t", restockActiveAlerts: alerts } as any);
 
   assert.deepEqual(result.firestoreUpdate, { "restockActiveAlerts.arg-Cannabis": 2000 });
   assert.deepEqual(alerts, { "arg-Cannabis": 1000, "jap-Xanax": 5000 });

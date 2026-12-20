@@ -3,6 +3,7 @@ import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
 import { getUsersForums } from "../shared/torn_api";
 import { sendNotificationToUser } from "../alerts/notification";
+import { readPlayers } from "../players/player_docs";
 import { ForumsApiResponse } from "./types";
 import { TORN_EXTRA_SECRETS } from "../shared/keys";
 
@@ -16,15 +17,14 @@ export const sendForumsSubscription = onSchedule({
 }, async () => {
   try {
     // Get the list of subscribers
-    const response = await admin
+    const query = admin
       .firestore()
       .collection("players")
       .where("active", "==", true)
-      .where("forumsSubscriptionsNotification", "==", true)
       //.where("name", "==", "Manuito")
-      .get();
+      .where("forumsSubscriptionsNotification", "==", true);
 
-    const subscribers = response.docs.map((d) => ({ ...d.data(), uid: d.id }) as any);
+    const subscribers = await readPlayers(query, ["token", "vibration", "apiKey", "forumsSubscriptionsNotified"]);
 
     let ipBlocks = 0;
     let sent = 0;

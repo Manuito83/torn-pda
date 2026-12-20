@@ -2,7 +2,8 @@ import { randomBytes } from "crypto";
 import { CallableOptions, HttpsError, onCall } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions/v2";
 import * as admin from "firebase-admin";
-import { Author, requireAuthor } from "../feedback/author";
+import { Author, SESSION_RECHECK, findAuthor, requireAuthor } from "../feedback/author";
+import { recentlyVerified } from "../players/verified_players";
 import { aDayInMilliseconds } from "../shared/helpers";
 import {
   MAP_SECRETS, SQUAWK_TICKET_SECRETS, TORN_EXTRA_SECRETS, squawkTicketKey, territoryMapKey,
@@ -102,7 +103,8 @@ async function listedLevel(playerId: unknown): Promise<number> {
 export async function asPlayer<T>(
   uid: string,
   needed: number,
-  write: (player: Author, level: number) => Promise<T>
+  write: (player: Author, level: number) => Promise<T>,
+  recheck?: typeof SESSION_RECHECK
 ): Promise<T> {
   const closed = new HttpsError("failed-precondition", "closed", { reason: "closed" });
   const remote = await remoteLevel();
@@ -115,10 +117,19 @@ export async function asPlayer<T>(
     const saved = (await playerDocs().doc(uid).get()).get("verifiedPlayerId");
     if (effectiveLevel(remote, await levelOf(saved)) < needed) throw closed;
   }
-  const player = await requireAuthor(uid);
+  const player = await requireAuthor(uid, recheck);
   const level = remote >= MAX_LEVEL ? remote : effectiveLevel(remote, await levelOf(player.playerId));
   if (level < needed) throw closed;
   return write(player, level);
+}
+
+export async function recheckSaved(uid: string) {
+  try {
+    const saved = (await playerDocs().doc(uid).get()).data();
+    if (saved !== undefined && recentlyVerified(saved, Date.now())) await findAuthor(uid, true, SESSION_RECHECK);
+  } catch (e) {
+    logger.warn(`Session recheck of ${uid} failed: ${e}`);
+  }
 }
 
 export const beginSession = onCall(beginOptions, async (request) => {
@@ -141,8 +152,11 @@ export const beginSession = onCall(beginOptions, async (request) => {
       const issued = newTicket(uid, playerId, task, seed, metar, now, extras);
       return { ticket: signTicket(issued, squawkTicketKey()), seed, metar, at: now, expiresAt: issued.expiresAt, ...extras };
     };
-    if (await remoteLevel() >= level) return issue(0);
-    return asPlayer(uid, level, async (player) => issue(player.playerId));
+    if (await remoteLevel() >= level) {
+      await recheckSaved(uid);
+      return issue(0);
+    }
+    return asPlayer(uid, level, async (player) => issue(player.playerId), SESSION_RECHECK);
   }
   return asPlayer(uid, level, async (player) => {
     const badgeRef = badgeDocs().doc(`${player.playerId}`);
@@ -163,7 +177,7 @@ export const beginSession = onCall(beginOptions, async (request) => {
       transaction.set(badgeRef, { calls: withCall(badge.get("calls"), "begin", now) }, { mergeFields: ["calls"] });
     });
     return { token, seed };
-  });
+  }, SESSION_RECHECK);
 });
 
 async function endWithToken(checker: CheckerFiles, uid: string, player: Author, playerLevel: number, task: string,
