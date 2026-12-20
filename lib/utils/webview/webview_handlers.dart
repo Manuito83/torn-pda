@@ -825,7 +825,7 @@ class WebviewHandlers {
 
           final bytes = base64Decode(cleanBase64);
           final tempDir = await getTemporaryDirectory();
-          final file = File('${tempDir.path}/$fileName');
+          final file = File('${tempDir.path}/${fileName.split(RegExp(r'[/\\]')).last}');
           await file.writeAsBytes(bytes);
 
           await SharePlus.instance.share(
