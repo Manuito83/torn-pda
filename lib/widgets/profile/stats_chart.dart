@@ -786,6 +786,8 @@ LineChartData buildStatsLineChartData({
         sideTitles: SideTitles(
           reservedSize: 50,
           showTitles: true,
+          minIncluded: false,
+          maxIncluded: false,
           getTitlesWidget: (position, meta) {
             if (position == 0) return const SizedBox.shrink();
             return Text(

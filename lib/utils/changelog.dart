@@ -181,6 +181,7 @@ List<_MVersion> _modernChangelog() => [
         items: [
           _MItem('Browser: fixed a crash when changing some settings', iosOnly: true),
           _MItem('Alerts: fixed forum alerts not opening the thread'),
+          _MItem('Profile: fixed overlapping labels in the stats chart'),
         ],
       ),
     ],
