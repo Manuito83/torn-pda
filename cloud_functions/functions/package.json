@@ -16,7 +16,7 @@
   },
   "main": "lib/index.js",
   "dependencies": {
-    "@parse/node-apn": "^7.0.1",
+    "@parse/node-apn": "^8.2.0",
     "firebase-admin": "^13.4.0",
     "firebase-functions": "^6.4.0",
     "fix-esm": "^1.0.1",
@@ -31,6 +31,23 @@
     "eslint": "^9.34.0",
     "firebase-functions-test": "^3.4.1",
     "node": "^24.6.0"
+  },
+  "overrides": {
+    "@parse/node-apn": {
+      "node-forge": "^1.4.5"
+    },
+    "nodemon": {
+      "minimatch": "^11.0.10"
+    },
+    "google-gax": {
+      "uuid": "^11.1.1"
+    },
+    "gaxios": {
+      "uuid": "^11.1.1"
+    },
+    "teeny-request": {
+      "uuid": "^11.1.1"
+    }
   },
   "watch": {
     "build": {
