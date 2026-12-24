@@ -3,6 +3,7 @@ package com.manuito.tornpda;
 import androidx.annotation.NonNull;
 import androidx.annotation.RequiresApi;
 import io.flutter.embedding.android.FlutterActivity;
+import io.flutter.embedding.android.FlutterSurfaceView;
 import io.flutter.embedding.engine.FlutterEngine;
 import io.flutter.plugins.GeneratedPluginRegistrant;
 import android.app.NotificationChannel;
@@ -81,6 +82,7 @@ public class MainActivity extends FlutterActivity {
     private MethodChannel shareChannel;
     private Map<String, String> pendingShare;
     private boolean hcppLaunch;
+    private RefreshRateController refreshRate;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -119,7 +121,14 @@ public class MainActivity extends FlutterActivity {
             pendingShare = readShare(getIntent());
         }
 
+        refreshRate = new RefreshRateController(getWindow(), Build.VERSION.SDK_INT);
         super.onCreate(savedInstanceState);
+    }
+
+    @Override
+    public void onFlutterSurfaceViewCreated(@NonNull FlutterSurfaceView view) {
+        super.onFlutterSurfaceViewCreated(view);
+        view.getHolder().addCallback(refreshRate);
     }
 
     @Override
@@ -283,6 +292,15 @@ public class MainActivity extends FlutterActivity {
                                         null
                                 );
                             }
+                            break;
+
+                        case "setHighRefreshRate":
+                            refreshRate.setEnabled(Boolean.TRUE.equals(call.arguments));
+                            result.success(null);
+                            break;
+
+                        case "getRefreshRateInfo":
+                            result.success(refreshRate.info());
                             break;
 
                         case "probeWebViewPixels":
@@ -492,6 +510,7 @@ public class MainActivity extends FlutterActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        refreshRate.reapplyIfEnabled();
         pipOwnLaunch = false;
         if (pipAutoPending && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isInPictureInPictureMode()
                 && pipChannel != null) {
