@@ -1165,6 +1165,18 @@
       "matches": [
         "https://*.torn.com/gym.php*"
       ]
+    },
+    {
+      "id": "torntools.no-outside-link-alert",
+      "greasyforkId": 612671,
+      "name": "No Outside Link Alert",
+      "description": "Skip Torn's confirmation prompt for links that lead outside Torn.",
+      "category": "general",
+      "downloadUrl": "https://update.greasyfork.org/scripts/612671/TORN%3A%20TornTools%20-%20No%20Outside%20Link%20Alert.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/612671-torn-torntools-no-outside-link-alert",
+      "matches": [
+        "https://*.torn.com/*"
+      ]
     }
   ]
 }
