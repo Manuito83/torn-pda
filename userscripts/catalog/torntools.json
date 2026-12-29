@@ -1177,6 +1177,212 @@
       "matches": [
         "https://*.torn.com/*"
       ]
+    },
+    {
+      "id": "torntools.auction-house-move-pagination",
+      "greasyforkId": 613510,
+      "name": "Auction House Move Pagination",
+      "description": "Move pagination to the top of the list.",
+      "category": "items",
+      "downloadUrl": "https://update.greasyfork.org/scripts/613510/TORN%3A%20TornTools%20-%20Auction%20House%20Move%20Pagination.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/613510-torn-torntools-auction-house-move-pagination",
+      "matches": [
+        "https://*.torn.com/amarket.php*"
+      ]
+    },
+    {
+      "id": "torntools.chat-font-size",
+      "greasyforkId": 613511,
+      "name": "Chat Font Size",
+      "description": "Change the font size used in chat.",
+      "category": "general",
+      "downloadUrl": "https://update.greasyfork.org/scripts/613511/TORN%3A%20TornTools%20-%20Chat%20Font%20Size.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/613511-torn-torntools-chat-font-size",
+      "matches": [
+        "https://*.torn.com/*"
+      ]
+    },
+    {
+      "id": "torntools.chat-highlight",
+      "greasyforkId": 613512,
+      "name": "Chat Highlight",
+      "description": "Highlight chat messages containing specific words or sent by specific senders.",
+      "category": "general",
+      "downloadUrl": "https://update.greasyfork.org/scripts/613512/TORN%3A%20TornTools%20-%20Chat%20Highlight.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/613512-torn-torntools-chat-highlight",
+      "matches": [
+        "https://*.torn.com/*"
+      ]
+    },
+    {
+      "id": "torntools.clean-flight",
+      "greasyforkId": 613513,
+      "name": "Clean Flight",
+      "description": "Hide plane and funfact box while flying.",
+      "category": "travel",
+      "downloadUrl": "https://update.greasyfork.org/scripts/613513/TORN%3A%20TornTools%20-%20Clean%20Flight.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/613513-torn-torntools-clean-flight",
+      "matches": [
+        "https://*.torn.com/page.php?sid=travel*"
+      ]
+    },
+    {
+      "id": "torntools.fold-faction-infobox",
+      "greasyforkId": 613514,
+      "name": "Fold Infobox",
+      "description": "Make faction infobox foldable.",
+      "category": "faction",
+      "downloadUrl": "https://update.greasyfork.org/scripts/613514/TORN%3A%20TornTools%20-%20Fold%20Infobox.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/613514-torn-torntools-fold-infobox",
+      "matches": [
+        "https://*.torn.com/factions.php*"
+      ]
+    },
+    {
+      "id": "torntools.full-faction-infobox",
+      "greasyforkId": 613515,
+      "name": "Full Infobox",
+      "description": "Show full faction description without scroll bar.",
+      "category": "faction",
+      "downloadUrl": "https://update.greasyfork.org/scripts/613515/TORN%3A%20TornTools%20-%20Full%20Infobox.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/613515-torn-torntools-full-infobox",
+      "matches": [
+        "https://*.torn.com/factions.php*"
+      ]
+    },
+    {
+      "id": "torntools.gym-progress",
+      "greasyforkId": 613516,
+      "name": "Gym Progress",
+      "description": "Display estimated gym energy progress.",
+      "category": "gym",
+      "usesApiKey": true,
+      "downloadUrl": "https://update.greasyfork.org/scripts/613516/TORN%3A%20TornTools%20-%20Gym%20Progress.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/613516-torn-torntools-gym-progress",
+      "matches": [
+        "https://*.torn.com/gym.php*"
+      ]
+    },
+    {
+      "id": "torntools.hide-bazaar-banner",
+      "greasyforkId": 613517,
+      "name": "Hide Bazaar Banner",
+      "description": "Hide bazaar banner (except your own).",
+      "category": "items",
+      "downloadUrl": "https://update.greasyfork.org/scripts/613517/TORN%3A%20TornTools%20-%20Hide%20Bazaar%20Banner.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/613517-torn-torntools-hide-bazaar-banner",
+      "matches": [
+        "https://*.torn.com/bazaar.php*"
+      ]
+    },
+    {
+      "id": "torntools.hide-travel-inventory",
+      "greasyforkId": 613518,
+      "name": "Hide Travel Inventory",
+      "description": "Show button to hide the travel inventory.",
+      "category": "travel",
+      "downloadUrl": "https://update.greasyfork.org/scripts/613518/TORN%3A%20TornTools%20-%20Hide%20Travel%20Inventory.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/613518-torn-torntools-hide-travel-inventory",
+      "matches": [
+        "https://*.torn.com/page.php?sid=travel*"
+      ]
+    },
+    {
+      "id": "torntools.museum-auto-fill",
+      "greasyforkId": 613519,
+      "name": "Museum Auto Fill",
+      "description": "Autofill number of sets in museum.",
+      "category": "items",
+      "downloadUrl": "https://update.greasyfork.org/scripts/613519/TORN%3A%20TornTools%20-%20Museum%20Auto%20Fill.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/613519-torn-torntools-museum-auto-fill",
+      "matches": [
+        "https://*.torn.com/museum.php*"
+      ]
+    },
+    {
+      "id": "torntools.museum-market-link",
+      "greasyforkId": 613520,
+      "name": "Museum Market Link",
+      "description": "Show a link to the Item Market when viewing an item's details.",
+      "category": "items",
+      "downloadUrl": "https://update.greasyfork.org/scripts/613520/TORN%3A%20TornTools%20-%20Museum%20Market%20Link.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/613520-torn-torntools-museum-market-link",
+      "matches": [
+        "https://*.torn.com/museum.php*"
+      ]
+    },
+    {
+      "id": "torntools.resizable-chat",
+      "greasyforkId": 613521,
+      "name": "Resizable Chat",
+      "description": "Make chat input boxes resizable.",
+      "category": "general",
+      "downloadUrl": "https://update.greasyfork.org/scripts/613521/TORN%3A%20TornTools%20-%20Resizable%20Chat.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/613521-torn-torntools-resizable-chat",
+      "matches": [
+        "https://*.torn.com/*"
+      ]
+    },
+    {
+      "id": "torntools.search-chat",
+      "greasyforkId": 613522,
+      "name": "Search Chat",
+      "description": "Search messages in chat.",
+      "category": "general",
+      "downloadUrl": "https://update.greasyfork.org/scripts/613522/TORN%3A%20TornTools%20-%20Search%20Chat.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/613522-torn-torntools-search-chat",
+      "matches": [
+        "https://*.torn.com/*"
+      ]
+    },
+    {
+      "id": "torntools.status-indicator",
+      "greasyforkId": 613523,
+      "name": "Status Indicator",
+      "description": "Show user's status indicator next to their name.",
+      "category": "profile",
+      "downloadUrl": "https://update.greasyfork.org/scripts/613523/TORN%3A%20TornTools%20-%20Status%20Indicator.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/613523-torn-torntools-status-indicator",
+      "matches": [
+        "https://*.torn.com/profiles.php*"
+      ]
+    },
+    {
+      "id": "torntools.stock-acronyms",
+      "greasyforkId": 613524,
+      "name": "Stock Acronyms",
+      "description": "Display acronyms beside stock names.",
+      "category": "items",
+      "usesApiKey": true,
+      "downloadUrl": "https://update.greasyfork.org/scripts/613524/TORN%3A%20TornTools%20-%20Stock%20Acronyms.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/613524-torn-torntools-stock-acronyms",
+      "matches": [
+        "https://*.torn.com/page.php?sid=stocks*"
+      ]
+    },
+    {
+      "id": "torntools.total-challenge-contributions",
+      "greasyforkId": 613525,
+      "name": "Total Challenge Contributions",
+      "description": "Show total challenge contributions.",
+      "category": "faction",
+      "downloadUrl": "https://update.greasyfork.org/scripts/613525/TORN%3A%20TornTools%20-%20Total%20Challenge%20Contributions.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/613525-torn-torntools-total-challenge-contributions",
+      "matches": [
+        "https://*.torn.com/factions.php*"
+      ]
+    },
+    {
+      "id": "torntools.age-to-words",
+      "greasyforkId": 613532,
+      "name": "Age to Words",
+      "description": "Show age of profile in words.",
+      "category": "profile",
+      "downloadUrl": "https://update.greasyfork.org/scripts/613532/TORN%3A%20TornTools%20-%20Age%20to%20Words.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/613532-torn-torntools-age-to-words",
+      "matches": [
+        "https://*.torn.com/profiles.php*"
+      ]
     }
   ]
 }
