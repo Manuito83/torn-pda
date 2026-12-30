@@ -2575,9 +2575,12 @@ class SettingsPageState extends State<SettingsPage> {
                 ],
               ),
               Text(
-                'Enables the highest available refresh rate on supported devices (e.g., 90Hz, 120Hz). '
-                'May increase battery consumption and device heat but provides smoother animations.'
-                '\n\nNOTE: it might be necessary to restart the app after disabling this feature.',
+                Platform.isAndroid
+                    ? 'Requests the highest available refresh rate for smoother scrolling. Android may lower it '
+                        'when idle or to save power. Higher rates may increase battery use and device heat.'
+                    : 'Enables the highest available refresh rate on supported devices (e.g., 90Hz, 120Hz). '
+                        'May increase battery consumption and device heat but provides smoother animations.'
+                        '\n\nNOTE: it might be necessary to restart the app after disabling this feature.',
                 style: TextStyle(
                   color: Colors.grey[600],
                   fontSize: 12,

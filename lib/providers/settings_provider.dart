@@ -88,6 +88,7 @@ class SettingsProvider extends ChangeNotifier {
   StreamController willPopShouldOpenDrawerStream = StreamController.broadcast();
   StreamController willPopShouldGoBackStream = StreamController.broadcast();
 
+  static const _androidChannel = MethodChannel('tornpda.channel');
   final FlutterRefreshRateControl _refreshRateControl = FlutterRefreshRateControl();
 
   String deviceBrand = "";
@@ -2629,11 +2630,12 @@ class SettingsProvider extends ChangeNotifier {
   }
 
   Future<void> configureRefreshRate() async {
-    // The plugin calls View.getRootSurfaceControl() (API 31) unguarded, and the
-    // resulting NoSuchMethodError is an Error
-    if (Platform.isAndroid && kSdkAndroid < 31) return;
-
     try {
+      if (Platform.isAndroid) {
+        await _androidChannel.invokeMethod<void>('setHighRefreshRate', _highRefreshRateEnabled);
+        return;
+      }
+
       if (_highRefreshRateEnabled) {
         final success = await _refreshRateControl.requestHighRefreshRate();
         if (success) {
@@ -2656,6 +2658,9 @@ class SettingsProvider extends ChangeNotifier {
 
   Future<Map<String, dynamic>> getRefreshRateInfo() async {
     try {
+      if (Platform.isAndroid) {
+        return await _androidChannel.invokeMapMethod<String, dynamic>('getRefreshRateInfo') ?? {};
+      }
       return await _refreshRateControl.getRefreshRateInfo();
     } catch (e) {
       log('Error getting refresh rate info: $e');
