@@ -2834,6 +2834,8 @@ class WebViewFullState extends State<WebViewFull>
   Future<void> _addUserScriptsAvoidDuplicates(Iterable<UserScript> scripts) {
     final result = _scriptLock.then((_) async {
       if (webViewController == null) return;
+      // Closing the browser wipes the handler bundle too, scripts run in the order they were added
+      await _ensureHandlersInjected();
       final changed = [
         for (final s in scripts)
           if (needsRegistering(s.groupName, s.source, _registeredSources)) s,
