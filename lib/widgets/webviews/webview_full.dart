@@ -252,6 +252,7 @@ class WebViewFullState extends State<WebViewFull>
   String _lastReportedUrl = '';
   // From onLoadStart and onUpdateVisitedHistory
   WebUri? _latestUrl;
+  bool _visitedOtherSite = false;
   bool _pullRefreshing = false;
   Timer? _showCaseTimer;
   late final String _tabUid;
@@ -1746,7 +1747,10 @@ class WebViewFullState extends State<WebViewFull>
             return true;
           },
           onCloseWindow: (controller) async {
-            await Future.delayed(const Duration(seconds: 2));
+            // This wait is probably for login popups (e.g. Google), which can end on a Torn page
+            if (_visitedOtherSite || !isTornHost(_latestUrl?.host)) {
+              await Future.delayed(const Duration(seconds: 2));
+            }
             _removeThisTab();
           },
           onLoadStart: (c, uri) async {
@@ -1759,7 +1763,7 @@ class WebViewFullState extends State<WebViewFull>
             // Ignore the parking placeholder; a real page taking over unparks the tab
             if (_isParkingBlank(uri)) return;
             if (_isParked && uri != null) _isParked = false;
-            if (uri != null) _latestUrl = uri;
+            _setLatestUrl(uri);
             _recovery?.onLoadStart();
 
             _heightExtendInjected = false;
@@ -2132,7 +2136,7 @@ class WebViewFullState extends State<WebViewFull>
             if (!mounted) return;
             if (_isParkingBlank(uri)) return;
             if (_isParked && uri != null) _isParked = false;
-            if (uri != null) _latestUrl = uri;
+            _setLatestUrl(uri);
 
             if (_quickItemsActive && uri != null && !isPersonalQuickItemsPage(uri.toString())) {
               setState(() {
@@ -2563,6 +2567,12 @@ class WebViewFullState extends State<WebViewFull>
   void _removeThisTab() {
     final int index = _webViewProvider.tabList.indexWhere((t) => t.id == _tabUid);
     if (index > 0) _webViewProvider.removeTab(position: index);
+  }
+
+  void _setLatestUrl(WebUri? uri) {
+    if (uri == null) return;
+    _latestUrl = uri;
+    if (!_isBlankUrl(uri.toString()) && !isTornHost(uri.host)) _visitedOtherSite = true;
   }
 
   bool _isBlankUrl(String? url) => url == null || url.isEmpty || url == _blankUrl;
