@@ -1821,7 +1821,13 @@ class WebViewProvider extends ChangeNotifier {
       // Notify listeners first so that the tab changes
       notifyListeners();
       // Then wait 200 milliseconds so that the animated stack view changes its child
+      final TabDetails removed = _tabList[position];
+      final int shownTab = currentTab;
       await Future.delayed(const Duration(milliseconds: 200));
+      // Tabs can open, close or change during the wait
+      position = _tabList.indexOf(removed);
+      if (position == -1) return;
+      if (currentTab != shownTab && currentTab > position) currentTab = currentTab - 1;
       // As we have changed the tab, call assess methods
       _callAssessMethods(currentTab);
       // Only then remove the tab and notify again below
