@@ -1383,6 +1383,212 @@
       "matches": [
         "https://*.torn.com/profiles.php*"
       ]
+    },
+    {
+      "id": "torntools.armory-worth",
+      "greasyforkId": 614120,
+      "name": "Armory Worth",
+      "description": "Show total worth of faction armory.",
+      "category": "faction",
+      "usesApiKey": true,
+      "downloadUrl": "https://update.greasyfork.org/scripts/614120/TORN%3A%20TornTools%20-%20Armory%20Worth.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/614120-torn-torntools-armory-worth",
+      "matches": [
+        "https://*.torn.com/factions.php*"
+      ]
+    },
+    {
+      "id": "torntools.bank-investment-due-time",
+      "greasyforkId": 614121,
+      "name": "Bank Investment Due Time",
+      "description": "Show when your bank investment will be completed.",
+      "category": "general",
+      "usesApiKey": true,
+      "downloadUrl": "https://update.greasyfork.org/scripts/614121/TORN%3A%20TornTools%20-%20Bank%20Investment%20Due%20Time.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/614121-torn-torntools-bank-investment-due-time",
+      "matches": [
+        "https://*.torn.com/bank.php*"
+      ]
+    },
+    {
+      "id": "torntools.easter-eggs",
+      "greasyforkId": 614122,
+      "name": "Easter Eggs",
+      "description": "Highlight easter eggs during the Easter Egg Hunt event and show where they are.",
+      "category": "general",
+      "usesApiKey": true,
+      "downloadUrl": "https://update.greasyfork.org/scripts/614122/TORN%3A%20TornTools%20-%20Easter%20Eggs.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/614122-torn-torntools-easter-eggs",
+      "matches": [
+        "https://*.torn.com/*"
+      ]
+    },
+    {
+      "id": "torntools.education-finish-time",
+      "greasyforkId": 614123,
+      "name": "Education Finish Time",
+      "description": "Show education course finish time.",
+      "category": "general",
+      "usesApiKey": true,
+      "downloadUrl": "https://update.greasyfork.org/scripts/614123/TORN%3A%20TornTools%20-%20Education%20Finish%20Time.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/614123-torn-torntools-education-finish-time",
+      "matches": [
+        "https://*.torn.com/page.php?sid=education*"
+      ]
+    },
+    {
+      "id": "torntools.energy-warning",
+      "greasyforkId": 614124,
+      "name": "Energy Warning",
+      "description": "Warn when using an item would push your energy above 1000.",
+      "category": "items",
+      "downloadUrl": "https://update.greasyfork.org/scripts/614124/TORN%3A%20TornTools%20-%20Energy%20Warning.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/614124-torn-torntools-energy-warning",
+      "matches": [
+        "https://*.torn.com/factions.php*",
+        "https://*.torn.com/item.php*"
+      ]
+    },
+    {
+      "id": "torntools.event-worth",
+      "greasyforkId": 614125,
+      "name": "Event Worth",
+      "description": "Show the worth of points, bazaar sales and item market sales on event hover.",
+      "category": "general",
+      "downloadUrl": "https://update.greasyfork.org/scripts/614125/TORN%3A%20TornTools%20-%20Event%20Worth.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/614125-torn-torntools-event-worth",
+      "matches": [
+        "https://*.torn.com/events.php*"
+      ]
+    },
+    {
+      "id": "torntools.friendly-fire",
+      "greasyforkId": 614126,
+      "name": "Friendly Fire",
+      "description": "Show a warning on profiles of faction members and allied factions.",
+      "category": "profile",
+      "usesApiKey": true,
+      "downloadUrl": "https://update.greasyfork.org/scripts/614126/TORN%3A%20TornTools%20-%20Friendly%20Fire.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/614126-torn-torntools-friendly-fire",
+      "matches": [
+        "https://*.torn.com/profiles.php*"
+      ]
+    },
+    {
+      "id": "torntools.hide-attack-buttons",
+      "greasyforkId": 614127,
+      "name": "Hide Attack Buttons",
+      "description": "Hide selected attack buttons on the attack page.",
+      "category": "combat",
+      "downloadUrl": "https://update.greasyfork.org/scripts/614127/TORN%3A%20TornTools%20-%20Hide%20Attack%20Buttons.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/614127-torn-torntools-hide-attack-buttons",
+      "matches": [
+        "https://*.torn.com/page.php?sid=attack*"
+      ]
+    },
+    {
+      "id": "torntools.hide-casino-games",
+      "greasyforkId": 614128,
+      "name": "Hide Casino Games",
+      "description": "Hide selected casino games from the casino page.",
+      "category": "casino",
+      "downloadUrl": "https://update.greasyfork.org/scripts/614128/TORN%3A%20TornTools%20-%20Hide%20Casino%20Games.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/614128-torn-torntools-hide-casino-games",
+      "matches": [
+        "https://*.torn.com/casino.php*"
+      ]
+    },
+    {
+      "id": "torntools.highlight-oc",
+      "greasyforkId": 614129,
+      "name": "Highlight OC",
+      "description": "Highlight your own organized crime on the faction page.",
+      "category": "faction",
+      "usesApiKey": true,
+      "downloadUrl": "https://update.greasyfork.org/scripts/614129/TORN%3A%20TornTools%20-%20Highlight%20OC.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/614129-torn-torntools-highlight-oc",
+      "matches": [
+        "https://*.torn.com/factions.php*"
+      ]
+    },
+    {
+      "id": "torntools.lottery-chance",
+      "greasyforkId": 614130,
+      "name": "Lottery Chance",
+      "description": "Show current lottery chances.",
+      "category": "casino",
+      "downloadUrl": "https://update.greasyfork.org/scripts/614130/TORN%3A%20TornTools%20-%20Lottery%20Chance.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/614130-torn-torntools-lottery-chance",
+      "matches": [
+        "https://*.torn.com/page.php?sid=lottery*"
+      ]
+    },
+    {
+      "id": "torntools.market-icons",
+      "greasyforkId": 614131,
+      "name": "Market Icons",
+      "description": "Link to the item market from your items.",
+      "category": "items",
+      "downloadUrl": "https://update.greasyfork.org/scripts/614131/TORN%3A%20TornTools%20-%20Market%20Icons.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/614131-torn-torntools-market-icons",
+      "matches": [
+        "https://*.torn.com/item.php*"
+      ]
+    },
+    {
+      "id": "torntools.medical-life",
+      "greasyforkId": 614132,
+      "name": "Medical Life",
+      "description": "Show life information when consuming medical items.",
+      "category": "items",
+      "usesApiKey": true,
+      "downloadUrl": "https://update.greasyfork.org/scripts/614132/TORN%3A%20TornTools%20-%20Medical%20Life.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/614132-torn-torntools-medical-life",
+      "matches": [
+        "https://*.torn.com/factions.php*",
+        "https://*.torn.com/item.php*"
+      ]
+    },
+    {
+      "id": "torntools.member-info",
+      "greasyforkId": 614133,
+      "name": "Member Info",
+      "description": "Show the money and points balance of faction members.",
+      "category": "faction",
+      "usesApiKey": true,
+      "downloadUrl": "https://update.greasyfork.org/scripts/614133/TORN%3A%20TornTools%20-%20Member%20Info.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/614133-torn-torntools-member-info",
+      "matches": [
+        "https://*.torn.com/factions.php*"
+      ]
+    },
+    {
+      "id": "torntools.url-fill",
+      "greasyforkId": 614134,
+      "name": "URL Fill",
+      "description": "Prefill forms from URL parameters on profiles and properties.",
+      "category": "general",
+      "downloadUrl": "https://update.greasyfork.org/scripts/614134/TORN%3A%20TornTools%20-%20URL%20Fill.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/614134-torn-torntools-url-fill",
+      "matches": [
+        "https://*.torn.com/*"
+      ]
+    },
+    {
+      "id": "torntools.war-report-highlight",
+      "greasyforkId": 614135,
+      "name": "War Report Highlight",
+      "description": "Highlight yourself in war reports.",
+      "category": "faction",
+      "usesApiKey": true,
+      "downloadUrl": "https://update.greasyfork.org/scripts/614135/TORN%3A%20TornTools%20-%20War%20Report%20Highlight.user.js",
+      "pageUrl": "https://greasyfork.org/en/scripts/614135-torn-torntools-war-report-highlight",
+      "matches": [
+        "https://*.torn.com/war.php?step=chainreport*",
+        "https://*.torn.com/war.php?step=raidreport*",
+        "https://*.torn.com/war.php?step=rankreport*",
+        "https://*.torn.com/war.php?step=warreport*"
+      ]
     }
   ]
 }
