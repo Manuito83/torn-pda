@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 import 'package:torn_chat/chat_engine.dart';
-import 'package:torn_chat/torn_chat_source.dart';
 import 'package:torn_pda/main.dart' show selectNotificationStream;
 import 'package:torn_pda/models/chat/chat_models.dart';
 import 'package:torn_pda/models/chat/chat_share.dart';
@@ -15,6 +14,8 @@ import 'package:torn_pda/models/chat/chat_faction_ops.dart';
 import 'package:torn_pda/providers/chat/chat_faction_ops.dart';
 import 'package:torn_pda/providers/chat/chat_past_chains.dart';
 import 'package:torn_pda/providers/chat/chat_prefs_store.dart';
+import 'package:torn_pda/providers/chat/hub/hub_link.dart';
+import 'package:torn_pda/providers/chat/hub/hub_source.dart';
 import 'package:torn_pda/providers/chat/pda_chat_engine_host.dart';
 import 'package:torn_pda/providers/chat/pda_chat_hosts.dart';
 import 'package:torn_pda/providers/webview_provider.dart';
@@ -55,16 +56,29 @@ class NativeChat extends ChatRuntime {
   @override
   ChatFeatureSlots createSlots() => buildPdaChatFeatureSlots(this);
 
+  late final hubSource = HubChatSource(
+    engine,
+    HubLink.restore,
+    clearDraft: (id) => prefs.setDraft(id, ''),
+  );
+
   @override
-  ChatSource createSource() => TornChatSource(engine);
+  ChatSource createSource() => hubSource;
 
   @override
   ChatSession createSession() => ChatSession(
     onStartShareIn: ChatShareIn.start,
     onStarted: () => factionOps.start(),
-    onStopped: () => factionOps.stop(),
-    onAccountChanged: () => factionOps.dropJoin(),
+    onStopped: () {
+      hubSource.stopHub();
+      factionOps.stop();
+    },
+    onAccountChanged: () {
+      hubSource.stopHub();
+      factionOps.dropJoin();
+    },
     onAccountWiped: () {
+      hubSource.stopHub();
       factionOps.forget();
       pastChains.forget();
     },
