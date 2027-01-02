@@ -330,9 +330,60 @@ class HubChatSource extends TornChatSource with WidgetsBindingObserver {
   }
 
   @override
+  Future<void> markAllRead() async {
+    await Future.wait([super.markAllRead(), _readInbox()]);
+  }
+
+  // Capture the displayed cursors before awaiting anything. Never open rooms
+  // or put their histories into the controller just to clear an inbox badge.
+  Future<void> _readInbox([String? roomId]) async {
+    final session = _session;
+    final snapshot = _snapshot;
+    if (session == null || snapshot == null || !_foreground) return;
+    final targets = snapshot.rooms.values
+        .where((c) => c.unread > 0 && (roomId == null || c.room.id == roomId))
+        .toList();
+    if (targets.isEmpty) return;
+    final epoch = _epoch;
+    bool current() => epoch == _epoch && session == _session && _foreground && _snapshot != null;
+    for (final channel in targets) {
+      if (!current()) return;
+      final id = channel.room.id;
+      if (_snapshot?.rooms.containsKey(id) != true) continue;
+      try {
+        var through = channel.lastUnreadId;
+        if (through == null) {
+          // Original v1 servers only expose message IDs in the room snapshot.
+          final page = await session.sync(channel.channel);
+          if (!current()) return;
+          if (page.active?.unread != channel.unread ||
+              page.messages.isEmpty ||
+              _snapshot?.rooms.containsKey(id) != true) {
+            continue;
+          }
+          through = int.parse(page.messages.last.id.split(':').last);
+        }
+        if (through > 0) await session.read(channel, through);
+      } catch (_) {
+        // Reconcile below, including partial failures. Never retry a POST.
+      }
+    }
+    if (!current()) return;
+    await refreshHub();
+    if (!current()) return;
+    // The controller optimistically cleared the counts. Even an unchanged
+    // server count must be replayed after a failed write or a newer arrival.
+    for (final target in targets) {
+      final room = _snapshot?.rooms[target.room.id];
+      if (room != null) _events.add(ChatReadEvent(room.room.id, room.unread));
+    }
+  }
+
+  @override
   Future<void> markRead(String roomId) async {
     if (!isHubRoom(roomId)) return super.markRead(roomId);
-    if (_open != roomId || !_foreground) return;
+    if (!_foreground) return;
+    if (_open != roomId) return _readInbox(roomId);
     _reading = roomId;
     final current = _snapshot;
     final channel = current?.active;
@@ -341,11 +392,11 @@ class HubChatSource extends TornChatSource with WidgetsBindingObserver {
     _read = last.id;
     final epoch = _epoch;
     try {
-      await _session!.read(channel, last);
+      await _session!.read(channel, int.parse(last.id.split(':').last));
       if (epoch == _epoch && _read == last.id) {
         _events.add(ChatReadEvent(roomId, 0));
         if (_snapshot?.messages.lastOrNull?.id == last.id) {
-          _snapshot?.rooms[roomId] = HubChannel(channel.channel, 0, channel.room);
+          _snapshot?.rooms[roomId] = channel.cleared();
         }
       }
     } catch (_) {

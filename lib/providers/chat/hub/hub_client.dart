@@ -14,7 +14,8 @@ bool validHubHost(String host) =>
     host == 'hub.tri.ovh' || RegExp(r'^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]\.tornhub\.app$').hasMatch(host);
 
 class HubSession {
-  HubSession(this.player, this.faction, this.request, {String? tenant, this.watch}) : _tenant = tenant;
+  HubSession(this.player, this.faction, this.request, {String? tenant, this.watch, this.host}) : _tenant = tenant;
+  final String? host;
   final int player;
   final int faction;
   final HubRequest request;
@@ -69,6 +70,7 @@ class HubSession {
         if (!current()) throw StateError('Account changed');
         return response.data!;
       },
+      host: host,
       tenant: tenant,
       watch: () => _watch(host, player, credential),
     );
@@ -104,6 +106,8 @@ class HubSession {
           reportTyping: false,
           blockers: writable ? const [] : const ['read_only'],
         ),
+        lastUnreadId: c['last_unread_id'] as int?,
+        host: host,
       );
     }
     final room = active == null ? null : rooms.values.firstWhere((r) => r.channel == active);
@@ -118,8 +122,8 @@ class HubSession {
     return room.message(data, reqId: reqId);
   }
 
-  Future<void> read(HubChannel room, ChatMessage last) async {
-    await request('$root/read', {'channel_id': room.channel, 'message_id': int.parse(last.id.split(':').last)});
+  Future<void> read(HubChannel room, int messageId) async {
+    await request('$root/read', {'channel_id': room.channel, 'message_id': messageId});
   }
 }
 
@@ -131,20 +135,50 @@ class HubSnapshot {
 }
 
 class HubChannel {
-  const HubChannel(this.channel, this.unread, this.room);
+  const HubChannel(this.channel, this.unread, this.room, {this.lastUnreadId, this.host});
+  final int? lastUnreadId;
+  final String? host;
   final int channel;
   final int unread;
   final ChatRoom room;
+
+  HubChannel cleared() => HubChannel(channel, 0, room, host: host);
+
+  static final _photo = RegExp(r'^\[Photo [a-f0-9]{32}\](?:\n|$)');
+
+  String _content(Map data) {
+    var text = data['content'] as String;
+    if (_photo.hasMatch(text)) {
+      final caption = text.replaceFirst(_photo, '');
+      final workspace = host;
+      final link = workspace != null && validHubHost(workspace)
+          ? '[View photo](https://$workspace/chat?channel=$channel&message=${data['id'] as int})'
+          : 'Photo';
+      text = caption.isEmpty ? link : '$link\n$caption';
+    }
+    if (!data.containsKey('quote')) return text;
+    final quote = data['quote'];
+    if (quote == null) return '↪ Original message unavailable\n$text';
+    var preview = quote['content'] as String;
+    if (_photo.hasMatch(preview)) {
+      final caption = preview.replaceFirst(_photo, '');
+      preview = caption.isEmpty ? 'Photo' : 'Photo · $caption';
+    }
+    return "↪ ${quote['player_name']}: ${preview.replaceAll(RegExp(r'\s+'), ' ')}\n$text";
+  }
 
   ChatMessage message(Map data, {String? reqId}) => ChatMessage(
     id: '${room.id}:${data['id'] as int}',
     reqId: reqId,
     roomId: room.id,
     sender: ChatUser(id: data['player_id'] as int, name: data['player_name'] as String),
-    content: data['content'] as String,
+    content: _content(data),
     createdAt: DateTime.fromMillisecondsSinceEpoch((data['created_at'] as int) * 1000),
   );
 }
+
+bool hubChatChanged(Object? event) =>
+    event is Map && const {'message', 'edit', 'delete', 'read_cursor'}.contains(event['type']);
 
 /// The socket is only an invalidation signal. REST remains authoritative for
 /// membership, visible rooms, deletions and read cursors.
@@ -156,7 +190,7 @@ Stream<void> _watch(String host, int player, Future<String> Function() credentia
       final token = await credential();
       if (!changes.hasListener) return;
       final ws = await WebSocket.connect(
-        'wss://$host/api/chat/ws',
+        'wss://$host/api/chat/ws?watch=1',
         headers: {'Authorization': 'Bearer $token', 'X-Player-Id': '$player'},
       );
       if (!changes.hasListener) {
@@ -169,7 +203,7 @@ Stream<void> _watch(String host, int player, Future<String> Function() credentia
         if (!changes.hasListener) break;
         if (frame is! String) continue;
         final event = jsonDecode(frame);
-        if (event is Map && event['type'] != 'typing' && event['type'] != 'presence') changes.add(null);
+        if (hubChatChanged(event)) changes.add(null);
       }
     } catch (_) {
       // The next successful snapshot can reconnect. Do not log request headers.

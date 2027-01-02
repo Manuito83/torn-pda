@@ -98,6 +98,150 @@ void main() {
     expect(calls, contains('$root/sync?channel=7'));
   });
 
+  for (final all in [false, true]) {
+    test('inbox read (all=$all) uses the displayed cursor without opening a room', () async {
+      final reads = <Map<String, dynamic>>[];
+      final unread = {7: 42, 8: 55};
+      await start(
+        handler: (path, body) async {
+          if (path == '$root/read') {
+            reads.add(body!);
+            unread.remove(body['channel_id']);
+            return {'status': 'ok'};
+          }
+          final data = snapshot();
+          for (final c in data['channels'] as List) {
+            c['last_unread_id'] = unread[c['id']] ?? 0;
+            c['unread'] = unread.containsKey(c['id']) ? 1 : 0;
+          }
+          return data;
+        },
+      );
+      await source.refreshRooms();
+      await pumpEventQueue();
+      expect(chat.unreadFor(id), 1);
+      if (all) {
+        chat.markAllRead();
+      } else {
+        chat.markRead(id);
+      }
+      await pumpEventQueue();
+      expect(reads, [
+        {'channel_id': 7, 'message_id': 42},
+        if (all) {'channel_id': 8, 'message_id': 55},
+      ]);
+      expect(chat.unreadFor(id), 0);
+      expect(chat.unreadFor('hub:legacy:9000001:8'), all ? 0 : 1);
+      expect(chat.messagesFor(id), isEmpty);
+      expect(calls.where((path) => path.contains('?channel=')), isEmpty);
+    });
+  }
+
+  test('an older Hub resolves the inbox cursor privately and a failed write restores unread', () async {
+    await start(
+      handler: (path, body) async {
+        if (path == '$root/read') {
+          expect(body, {'channel_id': 7, 'message_id': 42});
+          throw StateError('offline');
+        }
+        return snapshot(path.contains('?') ? 7 : null);
+      },
+    );
+    chat.markRead(id);
+    await pumpEventQueue();
+    expect(calls, containsAllInOrder(['$root/sync?channel=7', '$root/read']));
+    expect(chat.messagesFor(id), isEmpty);
+    expect(chat.unreadFor(id), 1);
+  });
+
+  test('an inbox read cannot clear a newer arrival with the same unread count', () async {
+    var latest = 42;
+    await start(
+      handler: (path, body) async {
+        if (path == '$root/read') {
+          latest = 43;
+          return {'status': 'ok'};
+        }
+        final data = snapshot();
+        (data['channels'] as List).first['last_unread_id'] = latest;
+        return data;
+      },
+    );
+    chat.markRead(id);
+    await pumpEventQueue();
+    expect(calls.where((path) => path == '$root/read'), hasLength(1));
+    expect(latest, 43);
+    expect(chat.unreadFor(id), 1);
+  });
+
+  test('a read on another device clears the inbox without posting back', () async {
+    final live = StreamController<void>.broadcast();
+    addTearDown(live.close);
+    var unread = 1;
+    await start(
+      watch: () => live.stream,
+      handler: (path, body) async {
+        final data = snapshot();
+        (data['channels'] as List).first['unread'] = unread;
+        return data;
+      },
+    );
+    expect(chat.unreadFor(id), 1);
+    unread = 0;
+    live.add(null);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(chat.unreadFor(id), 0);
+    expect(calls, isNot(contains('$root/read')));
+  });
+
+  test('disconnect cancels a pending inbox read before POST', () async {
+    final pending = Completer<Map<String, dynamic>>();
+    await start(handler: (path, body) async => path.contains('?') ? pending.future : snapshot());
+    final read = source.markRead(id);
+    expect(calls, contains('$root/sync?channel=7'));
+    source.stopHub();
+    pending.complete(snapshot(7));
+    await read;
+    expect(calls, isNot(contains('$root/read')));
+  });
+
+  test('only live text updates and read cursors invalidate the inbox', () {
+    for (final type in ['read_cursor', 'message', 'edit', 'delete']) {
+      expect(hubChatChanged({'type': type}), isTrue);
+    }
+    for (final type in ['typing', 'presence', 'draft_changed', 'private_read', 'private_update', 'discussion']) {
+      expect(hubChatChanged({'type': type}), isFalse);
+    }
+  });
+
+  test('photo and quote previews keep captions, omit tokens and link to the selected workspace', () async {
+    const marker = '[Photo 0123456789abcdef0123456789abcdef]';
+    final session = HubSession(
+      9000001,
+      11559,
+      (_, _) async => {
+        ...snapshot(7),
+        'messages': [
+          {
+            ...scout,
+            'content': '$marker\nPlan',
+            'quote': {'player_name': 'Ace', 'content': '$marker\nMap'},
+          },
+          {...scout, 'id': 43, 'quote': null},
+          {...scout, 'id': 44, 'content': 'Plain $marker'},
+        ],
+      },
+      host: 'tm.tornhub.app',
+    );
+    final lines = (await session.sync(7)).messages;
+    expect(
+      lines.first.content,
+      '↪ Ace: Photo · Map\n[View photo](https://tm.tornhub.app/chat?channel=7&message=42)\nPlan',
+    );
+    expect(lines[1].content, '↪ Original message unavailable\nHold the next hit.');
+    expect(lines.last.content, 'Plain $marker');
+  });
+
   test('opt-out and different PDA accounts never contact the Hub', () async {
     await start(enabled: false);
     expect(calls, isEmpty);
