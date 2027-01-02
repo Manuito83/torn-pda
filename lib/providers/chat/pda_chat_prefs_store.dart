@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:provider/provider.dart';
 import 'package:torn_pda/main.dart' show navigatorKey;
@@ -39,7 +40,11 @@ class PdaChatPrefsStore extends ChatPrefsStore {
   Future<String> getString(String key, String defaultValue) => PrefsDatabase.getString(key, defaultValue);
 
   @override
-  Future<void> setString(String key, String value) => PrefsDatabase.setString(key, value);
+  Future<void> setString(String key, String value) => PrefsDatabase.setString(key, switch (key) {
+    'pda_nativeChatInbox' => withoutHubInbox(value),
+    'pda_nativeChatDrafts' => withoutHubDrafts(value),
+    _ => value,
+  });
 
   @override
   Future<List<String>> getStringList(String key, List<String> defaultValue) =>
@@ -47,4 +52,30 @@ class PdaChatPrefsStore extends ChatPrefsStore {
 
   @override
   Future<void> setStringList(String key, List<String> value) => PrefsDatabase.setStringList(key, value);
+}
+
+/// Hub previews must not outlive the browser session.
+String withoutHubInbox(String raw) {
+  if (!raw.contains('hub:')) return raw;
+  try {
+    final data = jsonDecode(raw) as Map;
+    (data['rooms'] as List).removeWhere((r) => (r['id'] as String).startsWith('hub:'));
+    for (final key in ['last', 'unread']) {
+      (data[key] as Map).removeWhere((id, _) => (id as String).startsWith('hub:'));
+    }
+    return jsonEncode(data);
+  } catch (_) {
+    return '';
+  }
+}
+
+String withoutHubDrafts(String raw) {
+  if (!raw.contains('hub:')) return raw;
+  try {
+    final drafts = jsonDecode(raw) as Map;
+    drafts.removeWhere((id, _) => (id as String).startsWith('hub:'));
+    return jsonEncode(drafts);
+  } catch (_) {
+    return '{}';
+  }
 }

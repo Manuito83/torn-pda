@@ -29,6 +29,7 @@ import 'package:torn_pda/utils/territory_map/territory_map_chat.dart';
 import 'package:torn_pda/utils/user_helper.dart';
 import 'package:torn_pda/utils/webview_dialog_helper.dart';
 import 'package:torn_pda/widgets/chat/chat_chain_sheets.dart';
+import 'package:torn_pda/widgets/chat/hub_settings.dart';
 import 'package:torn_pda/widgets/chat/chat_faction_cards.dart';
 import 'package:torn_pda/widgets/chat/chat_faction_ops_widgets.dart';
 import 'package:torn_pda/widgets/chat/chat_feature_slots.dart';
@@ -97,6 +98,7 @@ ChatFeatureSlots buildPdaChatFeatureSlots(NativeChat chat) {
     factionOpsSettingsBuilder: (context) {
       final prefs = chat.prefs;
       return [
+        HubSettings(chat.hubSource),
         SwitchListTile(
           title: const Text('Chain in faction chat'),
           subtitle: const Text('Hits and timeout in the header, a note when it gets low, a summary when it ends'),
